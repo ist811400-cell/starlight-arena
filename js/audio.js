@@ -1,0 +1,1786 @@
+// 별빛 아레나 — Kenney CC0 실샘플 + 교실 16~30인 멀티플레이 최적화 Web Audio 사운드 엔진
+// (42종 Kenney CC0 .ogg 프리로드 · 미지원/오프라인 자동 합성 폴백 · 마스터 DynamicsCompressorNode · 60~90ms 쿨다운 & 최대 4동시 상한 · ±8% playbackRate 변조 · 0.25s 25% BGM 덕킹 · 2페이즈 1.08x 배속)
+window.Starlight = window.Starlight || {};
+
+window.Starlight.Audio = (() => {
+  let ctx = null;
+  let masterCompressor = null;
+  let masterGain = null;
+  let sfxBusGain = null;
+  let bgmBusGain = null;
+
+  let enabled = true;
+  let bgmEnabled = true;
+  let roleProfile = 'solo'; // 'solo' | 'teacher' | 'student'
+  let noiseBuf = null;
+
+  // ===== Kenney CC0 (Public Domain) 상황별 사운드 42종 (무손실 바이너리 팩 2개로 경량 통합!) =====
+  const SFX_PACKS = {
+    student: 'assets/sfx/sfx_student.bin',
+    extra:   'assets/sfx/sfx_extra.bin'
+  };
+
+  // 학생 기기(크롬북)에서는 본인 재생 대상 20종(sfx_student.bin 1회 요청 ~185KB)만 초경량 프리로드!
+  const STUDENT_SAMPLE_KEYS = [
+    'shoot_splash', 'shoot_spark', 'shoot_bloom', 'shoot_dash', 'shoot_popo',
+    'hit_heavy', 'hit_medium', 'hit_sharp', 'hit_soft',
+    'super_splash', 'super_spark', 'super_bloom', 'super_dash', 'super_popo',
+    'player_hurt', 'knockout', 'pickup_star', 'quiz_ok', 'quiz_no', 'ui_click'
+  ];
+
+  // 42종 Kenney CC0 효과음 키 -> 소속 팩 ('student' | 'extra')
+  const SAMPLE_MAP = {
+    shoot_splash: 'student',
+    shoot_spark: 'student',
+    shoot_bloom: 'student',
+    shoot_dash: 'student',
+    shoot_popo: 'student',
+    hit_heavy: 'student',
+    hit_medium: 'student',
+    hit_sharp: 'student',
+    hit_soft: 'student',
+    player_hurt: 'student',
+    wall_impact: 'extra',
+    crate_break: 'extra',
+    bush_rustle: 'extra',
+    super_splash: 'student',
+    super_spark: 'student',
+    super_bloom: 'student',
+    super_dash: 'student',
+    super_popo: 'student',
+    super_ready: 'extra',
+    pickup_heal: 'extra',
+    pickup_star: 'student',
+    rescue: 'extra',
+    knockout: 'student',
+    boss_intro: 'extra',
+    boss_slime: 'extra',
+    boss_storm: 'extra',
+    boss_lava: 'extra',
+    boss_frost: 'extra',
+    boss_dragon: 'extra',
+    boss_phase: 'extra',
+    boss_warn: 'extra',
+    charge_warn: 'extra',
+    shield_up: 'extra',
+    ult_boom: 'extra',
+    stage_clear: 'extra',
+    victory: 'extra',
+    defeat: 'extra',
+    quiz_ok: 'student',
+    quiz_no: 'student',
+    ui_click: 'student',
+    countdown: 'extra',
+    countdown_urgent: 'extra'
+  };
+
+  const sampleRawCache = new Map();     // key -> ArrayBuffer
+  const packFetchPending = new Set();   // packName ('student' | 'extra')
+  const loadedPacks = new Set();        // packName
+  const sampleBuffers = new Map();      // key -> AudioBuffer
+  const sampleDecodePending = new Set();// key
+  let lastSamplePlayed = null;
+
+  // ===== 상황별 고음질 외부 MP3 BGM (Kevin MacLeod, CC-BY 4.0) + 오프라인 합성 폴백 =====
+  const BGM_FILE_MAP = {
+    lobby:   'assets/bgm/bgm_lobby.mp3',
+    battle:  'assets/bgm/bgm_battle.mp3',
+    royale:  'assets/bgm/bgm_royale.mp3',
+    intense: 'assets/bgm/bgm_intense.mp3'
+  };
+  const BGM_BASE_VOL = {
+    lobby:   0.38,
+    battle:  0.34,
+    royale:  0.36,
+    intense: 0.36
+  };
+  const BGM_CROSSFADE_SEC = 0.35;
+
+  // BGM 시퀀서 & 미디어 스트리밍 상태
+  let bgmMode = null; // null | 'lobby' | 'battle' | 'royale' | 'intense'
+  let bgmRate = 1.0;  // 기본 1.0, 보스 2페이즈(HP <= 50%) / 쇼다운 TOP4 진입 시 1.08배!
+  let bgmTimerId = null;
+  let bgmStep = 0;
+  const bgmMediaTracks = new Map(); // mode -> { el, srcNode, gainNode, failed, pauseTimer, directVol }
+  let activeMediaBgmMode = null;
+  let mediaBgmNeedsUnlock = false;
+
+  // BGM 상황별 덕킹 상태 (퀴즈 / K.O.!! / STAGE CLEAR! 중첩 안전 관리)
+  const duckReasons = new Set();
+  const DUCK_TARGET_GAIN = 0.25;
+  const DUCK_RAMP_SEC = 0.25;
+  let currentBgmGainTarget = 1.0;
+
+  // 빈번한 효과음 쿨다운(60~90ms) & 동시 재생 상한(최대 4개) 관리
+  const SFX_LIMITS = {
+    hit:     { cooldownMs: 65, maxConcurrent: 4, voiceDurMs: 110 },
+    shoot:   { cooldownMs: 75, maxConcurrent: 4, voiceDurMs: 120 },
+    wall:    { cooldownMs: 85, maxConcurrent: 4, voiceDurMs: 75 },
+    hurt:    { cooldownMs: 85, maxConcurrent: 4, voiceDurMs: 130 },
+    crate:   { cooldownMs: 80, maxConcurrent: 4, voiceDurMs: 165 },
+    bush:    { cooldownMs: 90, maxConcurrent: 4, voiceDurMs: 100 },
+    barrage: { cooldownMs: 85, maxConcurrent: 4, voiceDurMs: 130 },
+    click:   { cooldownMs: 60, maxConcurrent: 4, voiceDurMs: 55 }
+  };
+  const HEAL_SFX_COOLDOWN_MS = 420; // 꽃밭 힐 틱 중복 재생 방지 전용 쿨다운
+  let lastHealSfxAt = -1e9;
+  const sfxThrottleState = new Map(); // cat -> { lastTs, activeEnds: number[] }
+  let lastPitchFactor = 1.0;
+  let activeSfxPitch = 1.0;
+
+  function nowMs() {
+    return (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+  }
+
+  function acquireSfxSlot(category) {
+    const cfg = SFX_LIMITS[category];
+    if (!cfg) return true;
+    const t = nowMs();
+    let st = sfxThrottleState.get(category);
+    if (!st) {
+      st = { lastTs: -1e9, activeEnds: [] };
+      sfxThrottleState.set(category, st);
+    }
+    if (t - st.lastTs < cfg.cooldownMs) return false;
+    let w = 0;
+    for (let i = 0; i < st.activeEnds.length; i++) {
+      if (st.activeEnds[i] > t) st.activeEnds[w++] = st.activeEnds[i];
+    }
+    st.activeEnds.length = w;
+    if (st.activeEnds.length >= cfg.maxConcurrent) return false;
+
+    st.lastTs = t;
+    st.activeEnds.push(t + cfg.voiceDurMs);
+    return true;
+  }
+
+  // 같은 효과음 반복 시 ±8% 범위(0.92 ~ 1.08) 랜덤 피치/playbackRate 변조!
+  function rollPitchJitter(range = 0.08) {
+    const factor = 1 + (Math.random() * 2 - 1) * range;
+    lastPitchFactor = factor;
+    return factor;
+  }
+
+  function withPitchJitter(range, fn) {
+    const prev = activeSfxPitch;
+    activeSfxPitch = rollPitchJitter(range);
+    try {
+      return fn(activeSfxPitch);
+    } finally {
+      activeSfxPitch = prev;
+    }
+  }
+
+  function getActivePreloadKeys() {
+    return roleProfile === 'student' ? STUDENT_SAMPLE_KEYS : Object.keys(SAMPLE_MAP);
+  }
+
+  function canFetchSamples() {
+    if (typeof fetch !== 'function') return false;
+    if (typeof location !== 'undefined' && location && location.protocol === 'file:') return false;
+    return true;
+  }
+
+  function decodeCachedSample(key) {
+    if (!ctx || sampleBuffers.has(key) || sampleDecodePending.has(key)) return;
+    const raw = sampleRawCache.get(key);
+    if (!raw || typeof ctx.decodeAudioData !== 'function') return;
+    sampleDecodePending.add(key);
+    try {
+      const copy = raw.slice(0);
+      const p = ctx.decodeAudioData(
+        copy,
+        (decoded) => {
+          sampleDecodePending.delete(key);
+          if (decoded) sampleBuffers.set(key, decoded);
+        },
+        () => { sampleDecodePending.delete(key); }
+      );
+      if (p && typeof p.then === 'function') {
+        p.then((decoded) => {
+          sampleDecodePending.delete(key);
+          if (decoded) sampleBuffers.set(key, decoded);
+        }).catch(() => { sampleDecodePending.delete(key); });
+      }
+    } catch (e) {
+      sampleDecodePending.delete(key);
+    }
+  }
+
+  function unpackSfxPack(arrayBuf) {
+    if (!arrayBuf || arrayBuf.byteLength < 12) return 0;
+    const bytes = new Uint8Array(arrayBuf);
+    // 매직 헤더 'SFXP' (0x53 0x46 0x58 0x50) 검증
+    if (bytes[0] !== 0x53 || bytes[1] !== 0x46 || bytes[2] !== 0x58 || bytes[3] !== 0x50) return 0;
+    const view = new DataView(arrayBuf);
+    const hdrLen = view.getUint32(4, true);
+    if (8 + hdrLen > arrayBuf.byteLength) return 0;
+    const hdrBytes = bytes.subarray(8, 8 + hdrLen);
+    let hdrStr = '';
+    if (typeof TextDecoder === 'function') {
+      hdrStr = new TextDecoder('utf-8').decode(hdrBytes);
+    } else {
+      for (let i = 0; i < hdrBytes.length; i++) hdrStr += String.fromCharCode(hdrBytes[i]);
+    }
+    let index = null;
+    try { index = JSON.parse(hdrStr); } catch (e) { return 0; }
+    const dataStart = 8 + hdrLen;
+    let count = 0;
+    for (const key of Object.keys(index)) {
+      const entry = index[key];
+      if (!Array.isArray(entry) || entry.length < 2) continue;
+      const off = entry[0];
+      const len = entry[1];
+      if (dataStart + off + len > arrayBuf.byteLength) continue;
+      if (!sampleRawCache.has(key)) {
+        sampleRawCache.set(key, arrayBuf.slice(dataStart + off, dataStart + off + len));
+      }
+      if (ctx && !sampleBuffers.has(key)) decodeCachedSample(key);
+      count++;
+    }
+    return count;
+  }
+
+  function preloadSamples(keys = null) {
+    if (!canFetchSamples()) return;
+    const neededPacks = new Set();
+    if (Array.isArray(keys)) {
+      for (let i = 0; i < keys.length; i++) {
+        const p = SAMPLE_MAP[keys[i]];
+        if (p) neededPacks.add(p);
+      }
+    } else {
+      neededPacks.add('student');
+      if (roleProfile !== 'student') neededPacks.add('extra');
+    }
+
+    for (const packName of neededPacks) {
+      const url = SFX_PACKS[packName];
+      if (!url || loadedPacks.has(packName) || packFetchPending.has(packName)) continue;
+      packFetchPending.add(packName);
+      fetch(url)
+        .then((r) => (r && r.ok ? r.arrayBuffer() : null))
+        .then((buf) => {
+          packFetchPending.delete(packName);
+          if (!buf) return;
+          if (unpackSfxPack(buf) > 0) loadedPacks.add(packName);
+        })
+        .catch(() => { packFetchPending.delete(packName); });
+    }
+  }
+
+  function ensureRawCtx() {
+    if (!ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return null;
+      ctx = new AudioCtx();
+    }
+    if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+      ctx.resume().catch(() => {});
+    }
+
+    // 마스터 출력단: [sfxBusGain | bgmBusGain] -> DynamicsCompressorNode -> masterGain -> destination
+    if (ctx && !masterGain) {
+      masterGain = ctx.createGain();
+      if (masterGain.gain && typeof masterGain.gain.setValueAtTime === 'function') {
+        masterGain.gain.setValueAtTime(0.95, ctx.currentTime);
+      } else if (masterGain.gain) {
+        masterGain.gain.value = 0.95;
+      }
+      masterGain.connect(ctx.destination);
+
+      if (typeof ctx.createDynamicsCompressor === 'function') {
+        masterCompressor = ctx.createDynamicsCompressor();
+        const t = ctx.currentTime;
+        if (masterCompressor.threshold && masterCompressor.threshold.setValueAtTime) {
+          masterCompressor.threshold.setValueAtTime(-16, t);
+          masterCompressor.knee.setValueAtTime(20, t);
+          masterCompressor.ratio.setValueAtTime(8, t);
+          masterCompressor.attack.setValueAtTime(0.003, t);
+          masterCompressor.release.setValueAtTime(0.18, t);
+        }
+        masterCompressor.connect(masterGain);
+      } else {
+        masterCompressor = masterGain;
+      }
+
+      sfxBusGain = ctx.createGain();
+      if (sfxBusGain.gain && sfxBusGain.gain.setValueAtTime) {
+        sfxBusGain.gain.setValueAtTime(1.0, ctx.currentTime);
+      }
+      sfxBusGain.connect(masterCompressor);
+
+      bgmBusGain = ctx.createGain();
+      const initBgmGain = duckReasons.size > 0 ? DUCK_TARGET_GAIN : 1.0;
+      currentBgmGainTarget = initBgmGain;
+      if (bgmBusGain.gain && bgmBusGain.gain.setValueAtTime) {
+        bgmBusGain.gain.setValueAtTime(initBgmGain, ctx.currentTime);
+      } else if (bgmBusGain.gain) {
+        bgmBusGain.gain.value = initBgmGain;
+      }
+      bgmBusGain.connect(masterCompressor);
+    }
+
+    if (!noiseBuf && ctx && typeof ctx.createBuffer === 'function') {
+      const len = Math.floor((ctx.sampleRate || 44100) * 0.9);
+      noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate || 44100);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    }
+
+    // 미리 받아둔 샘플 즉시 디코딩 + 미수신 샘플 백그라운드 로드
+    for (const key of sampleRawCache.keys()) {
+      if (!sampleBuffers.has(key)) decodeCachedSample(key);
+    }
+    preloadSamples();
+    return ctx;
+  }
+
+  function ensureCtx() {
+    if (!enabled) return null;
+    return ensureRawCtx();
+  }
+
+  function getBus(isBgm, c) {
+    if (isBgm) return bgmBusGain || masterCompressor || c.destination;
+    return sfxBusGain || masterCompressor || c.destination;
+  }
+
+  function applyBgmDuckRamp() {
+    const target = duckReasons.size > 0 ? DUCK_TARGET_GAIN : 1.0;
+    currentBgmGainTarget = target;
+    if (ctx && bgmBusGain && bgmBusGain.gain) {
+      const g = bgmBusGain.gain;
+      const now = ctx.currentTime;
+      const curVal = typeof g.value === 'number' ? g.value : target;
+      if (typeof g.cancelScheduledValues === 'function') g.cancelScheduledValues(now);
+      if (typeof g.setValueAtTime === 'function') g.setValueAtTime(curVal, now);
+      if (typeof g.linearRampToValueAtTime === 'function') {
+        g.linearRampToValueAtTime(target, now + DUCK_RAMP_SEC);
+      } else {
+        g.value = target;
+      }
+    }
+    // file:// 직결 미디어 트랙(gainNode 미사용)에도 덕킹 즉시 반영
+    if (activeMediaBgmMode) {
+      const tr = bgmMediaTracks.get(activeMediaBgmMode);
+      if (tr && !tr.gainNode && tr.el) {
+        tr.el.volume = Math.max(0, Math.min(1, (BGM_BASE_VOL[activeMediaBgmMode] || 0.35) * target));
+      }
+    }
+  }
+
+  // Kenney CC0 실샘플 재생 헬퍼 (마스터 컴프레서 경유 · playbackRate ±8% 변조 · 미로드/미지원 시 합성 폴백!)
+  function playSample(key, opts = {}) {
+    const c = ensureCtx();
+    if (!c) return false;
+    const buf = sampleBuffers.get(key);
+    if (!buf) {
+      if (typeof opts.fallback === 'function') opts.fallback();
+      return false;
+    }
+    const vol = opts.vol !== undefined ? opts.vol : 0.52;
+    const baseRate = opts.rate !== undefined ? opts.rate : 1.0;
+    const useJitter = opts.jitter !== false;
+    const delay = opts.delay || 0;
+    const now = c.currentTime + delay;
+
+    const src = c.createBufferSource();
+    src.buffer = buf;
+    const finalRate = Math.max(0.5, Math.min(2.2, baseRate * (useJitter ? activeSfxPitch : 1.0)));
+    if (src.playbackRate && typeof src.playbackRate.setValueAtTime === 'function') {
+      src.playbackRate.setValueAtTime(finalRate, now);
+    } else if (src.playbackRate) {
+      src.playbackRate.value = finalRate;
+    }
+
+    const gain = c.createGain();
+    if (gain.gain && typeof gain.gain.setValueAtTime === 'function') {
+      gain.gain.setValueAtTime(vol, now);
+    } else if (gain.gain) {
+      gain.gain.value = vol;
+    }
+
+    src.connect(gain);
+    gain.connect(getBus(false, c));
+    src.start(now);
+    lastSamplePlayed = key;
+    return true;
+  }
+
+  // 부드러운 저음 펀치 바디 (합성 폴백 & BGM 베이스·킥)
+  function punchBody(startFreq, endFreq, dur, vol = 0.22, delay = 0, type = 'sine', cOverride = null, isBgm = false) {
+    const c = cOverride || ensureCtx();
+    if (!c) return;
+    const pitch = isBgm ? 1.0 : activeSfxPitch;
+    const now = c.currentTime + delay;
+    const osc = c.createOscillator();
+    const gain = c.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(Math.max(22, startFreq * pitch), now);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq * pitch), now + dur);
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(vol, now + 0.006);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+    osc.connect(gain);
+    gain.connect(getBus(isBgm, c));
+    osc.start(now);
+    osc.stop(now + dur + 0.02);
+  }
+
+  // 필터링된 타격감/속성 노이즈 버스트 (합성 폴백 & BGM 하이햇)
+  function filteredNoise(dur, vol = 0.16, filterType = 'bandpass', freqStart = 1200, freqEnd = 400, q = 1.4, delay = 0, cOverride = null, isBgm = false) {
+    const c = cOverride || ensureCtx();
+    if (!c || !noiseBuf) return;
+    const pitch = isBgm ? 1.0 : activeSfxPitch;
+    const now = c.currentTime + delay;
+    const src = c.createBufferSource();
+    src.buffer = noiseBuf;
+    if (src.playbackRate && typeof src.playbackRate.setValueAtTime === 'function') {
+      src.playbackRate.setValueAtTime(pitch, now);
+    } else if (src.playbackRate) {
+      src.playbackRate.value = pitch;
+    }
+
+    const filter = c.createBiquadFilter();
+    filter.type = filterType;
+    filter.Q.value = q;
+    filter.frequency.setValueAtTime(Math.max(40, freqStart * pitch), now);
+    if (freqEnd !== freqStart) {
+      filter.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd * pitch), now + dur);
+    }
+
+    const gain = c.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(vol, now + 0.006);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(getBus(isBgm, c));
+    src.start(now);
+    src.stop(now + dur + 0.02);
+  }
+
+  // 따뜻한 어쿠스틱 마림바·일렉트릭 피아노 톤 (레트로 오락실 비프음 완전 탈피!)
+  function warmMarimba(freq, dur, vol = 0.06, delay = 0, cOverride = null, cutoff = 1750, isBgm = false) {
+    const c = cOverride || ensureCtx();
+    if (!c) return;
+    const pitch = isBgm ? 1.0 : activeSfxPitch;
+    const now = c.currentTime + delay;
+    const f = Math.max(40, freq * pitch);
+
+    // 기음(부드러운 사인파) + 짧은 2배음 말렛 어택
+    const osc1 = c.createOscillator();
+    const osc2 = c.createOscillator();
+    const lpf = c.createBiquadFilter();
+    const g1 = c.createGain();
+    const g2 = c.createGain();
+
+    osc1.type = 'sine';
+    osc1.frequency.setValueAtTime(f, now);
+    osc2.type = 'triangle';
+    osc2.frequency.setValueAtTime(f * 2, now);
+
+    lpf.type = 'lowpass';
+    lpf.frequency.setValueAtTime(cutoff, now);
+    lpf.Q.value = 0.6;
+
+    g1.gain.setValueAtTime(0.0008, now);
+    g1.gain.linearRampToValueAtTime(vol, now + 0.012);
+    g1.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+
+    g2.gain.setValueAtTime(0.0008, now);
+    g2.gain.linearRampToValueAtTime(vol * 0.22, now + 0.006);
+    g2.gain.exponentialRampToValueAtTime(0.0008, now + Math.min(dur * 0.45, 0.085));
+
+    osc1.connect(g1); g1.connect(lpf);
+    osc2.connect(g2); g2.connect(lpf);
+    lpf.connect(getBus(isBgm, c));
+
+    osc1.start(now); osc1.stop(now + dur + 0.025);
+    osc2.start(now); osc2.stop(now + Math.min(dur * 0.45, 0.085) + 0.02);
+  }
+
+  // 포근한 어쿠스틱 핑거 베이스 (둥글고 따뜻한 저음)
+  function warmPluckBass(freq, dur, vol = 0.055, delay = 0, cOverride = null, isBgm = false) {
+    const c = cOverride || ensureCtx();
+    if (!c) return;
+    const now = c.currentTime + delay;
+    const f = Math.max(36, freq);
+    const osc = c.createOscillator();
+    const lpf = c.createBiquadFilter();
+    const g = c.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(f * 1.01, now);
+    osc.frequency.exponentialRampToValueAtTime(f, now + 0.025);
+    lpf.type = 'lowpass';
+    lpf.frequency.setValueAtTime(480, now);
+    lpf.Q.value = 0.7;
+
+    g.gain.setValueAtTime(0.0008, now);
+    g.gain.linearRampToValueAtTime(vol, now + 0.014);
+    g.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+
+    osc.connect(lpf);
+    lpf.connect(g);
+    g.connect(getBus(isBgm, c));
+    osc.start(now);
+    osc.stop(now + dur + 0.025);
+  }
+
+  // 맑은 글로켄슈필/하프 차임 (부드러운 로우패스 + 사인파 기반)
+  function bell(freq, endFreq, dur, vol = 0.12, delay = 0, cOverride = null, cutoff = 2200, isBgm = false) {
+    const c = cOverride || ensureCtx();
+    if (!c) return;
+    const pitch = isBgm ? 1.0 : activeSfxPitch;
+    const now = c.currentTime + delay;
+    const osc = c.createOscillator();
+    const lpf = c.createBiquadFilter();
+    const gain = c.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(Math.max(40, freq * pitch), now);
+    if (endFreq !== freq) osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq * pitch), now + dur);
+    lpf.type = 'lowpass';
+    lpf.frequency.value = cutoff;
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(vol, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+    osc.connect(lpf);
+    lpf.connect(gain);
+    gain.connect(getBus(isBgm, c));
+    osc.start(now);
+    osc.stop(now + dur + 0.02);
+  }
+
+  // 벨벳 스트링·프렌치호른 오케스트라 패드 화음 (거친 톱니파 제거 → 자연스럽고 포근한 어쿠스틱 음색!)
+  function warmChord(freqs, dur, vol = 0.04, delay = 0, cOverride = null, cutoff = 1250, isBgm = false, wave = 'triangle') {
+    const c = cOverride || ensureCtx();
+    if (!c || !Array.isArray(freqs)) return;
+    const now = c.currentTime + delay;
+    const safeWave = (wave === 'sawtooth' || wave === 'square') ? 'triangle' : wave;
+    const eachVol = vol / Math.max(1, freqs.length);
+    for (let i = 0; i < freqs.length; i++) {
+      const f = freqs[i];
+      if (!f) continue;
+      const osc = c.createOscillator();
+      const lpf = c.createBiquadFilter();
+      const gain = c.createGain();
+      osc.type = safeWave;
+      // 미세 코러스 디튠으로 실제 현악기/호른 합주 같은 따뜻한 울림 생성
+      const detune = (i % 2 === 0 ? 1 : -1) * 1.4;
+      osc.frequency.setValueAtTime(Math.max(40, f + detune), now);
+      lpf.type = 'lowpass';
+      lpf.frequency.setValueAtTime(Math.min(cutoff, 1450), now);
+      lpf.Q.value = 0.65;
+
+      const atk = Math.min(0.11, dur * 0.28);
+      gain.gain.setValueAtTime(0.0008, now);
+      gain.gain.linearRampToValueAtTime(eachVol, now + atk);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+
+      osc.connect(lpf);
+      lpf.connect(gain);
+      gain.connect(getBus(isBgm, c));
+      osc.start(now);
+      osc.stop(now + dur + 0.03);
+    }
+  }
+
+  // ===== 상황별 멀티레이어 BGM 시퀀서 (로비 · 보스전 · 격노 · 배틀로얄 쇼다운 | 2페이즈 1.08배속 + 0.25s 덕킹!) =====
+  const BGM_TRACKS = {
+    // 1) 로비 대기실: 밝고 설레는 모험 대기 테마 (C-G-Am-F, ~112 BPM)
+    lobby: {
+      stepMs: 268,
+      lead: [
+        523, 0, 659, 0, 784, 659, 587, 0,
+        587, 0, 659, 784, 880, 0, 784, 0,
+        659, 0, 784, 0, 880, 784, 659, 523,
+        587, 659, 523, 0, 392, 0, 523, 0
+      ],
+      bass: [
+        131, 0, 0, 131, 196, 0, 0, 196,
+        196, 0, 0, 196, 147, 0, 0, 147,
+        220, 0, 0, 220, 165, 0, 0, 165,
+        175, 0, 196, 0, 131, 0, 196, 0
+      ],
+      chords: {
+        0: [262, 330, 392],
+        8: [196, 247, 294],
+        16: [220, 262, 330],
+        24: [175, 220, 262]
+      },
+      perc: 'light'
+    },
+    // 2) 보스 레이드 기본: 경쾌하고 영웅적인 협동 행진 테마 (C-F-G-Am, ~133 BPM, 2페이즈 1.08배속 = 208ms)
+    battle: {
+      stepMs: 225,
+      lead: [
+        523, 0, 659, 784, 0, 659, 587, 523,
+        659, 0, 784, 880, 784, 0, 659, 0,
+        880, 0, 784, 659, 698, 0, 659, 587,
+        523, 587, 659, 784, 1046, 0, 784, 0
+      ],
+      bass: [
+        131, 0, 131, 196, 175, 0, 175, 131,
+        196, 0, 196, 147, 131, 0, 196, 0,
+        175, 0, 175, 220, 196, 0, 196, 147,
+        220, 0, 196, 0, 131, 131, 196, 0
+      ],
+      chords: {
+        0: [262, 330, 392],
+        4: [175, 220, 262],
+        8: [196, 247, 294],
+        12: [262, 330, 392],
+        16: [175, 220, 262],
+        20: [196, 247, 294],
+        24: [220, 262, 330],
+        28: [262, 330, 392]
+      },
+      perc: 'march'
+    },
+    // 3) 16인 배틀로얄 (별빛 쇼다운): 스릴 넘치고 리드미컬한 서바이벌 어드벤처 (Dm-Bb-C-Am, ~138 BPM)
+    royale: {
+      stepMs: 216,
+      lead: [
+        587, 0, 698, 880, 0, 784, 698, 659,
+        587, 0, 523, 587, 698, 0, 659, 0,
+        880, 0, 784, 698, 784, 0, 659, 587,
+        523, 587, 659, 698, 880, 0, 587, 0
+      ],
+      bass: [
+        147, 147, 0, 147, 117, 117, 0, 117,
+        131, 131, 0, 131, 110, 110, 131, 0,
+        147, 0, 147, 175, 117, 0, 117, 147,
+        131, 0, 131, 165, 147, 147, 110, 0
+      ],
+      chords: {
+        0: [294, 349, 440],
+        4: [233, 294, 349],
+        8: [262, 330, 392],
+        12: [220, 262, 330],
+        16: [294, 349, 440],
+        20: [233, 294, 349],
+        24: [262, 330, 392],
+        28: [294, 349, 440]
+      },
+      perc: 'groove'
+    },
+    // 4) 격노 페이즈 / 쇼다운 결승전: 박진감 넘치는 긴장 클라이맥스 (Am-F-Dm-E, ~162 BPM)
+    intense: {
+      stepMs: 185,
+      lead: [
+        440, 523, 659, 523, 587, 659, 784, 659,
+        880, 0, 784, 659, 587, 523, 494, 587,
+        659, 784, 880, 784, 698, 784, 880, 1046,
+        988, 0, 880, 784, 659, 587, 659, 0
+      ],
+      bass: [
+        110, 110, 0, 110, 131, 131, 0, 131,
+        147, 147, 0, 147, 165, 165, 196, 0,
+        110, 110, 0, 110, 175, 175, 0, 175,
+        147, 147, 0, 147, 165, 165, 165, 0
+      ],
+      chords: {
+        0: [220, 262, 330],
+        8: [294, 349, 440],
+        12: [247, 330, 392],
+        16: [220, 262, 330],
+        20: [175, 220, 262],
+        24: [294, 349, 440],
+        28: [247, 330, 415]
+      },
+      perc: 'intense'
+    }
+  };
+
+  function getEffectiveBgmStepMs() {
+    const track = BGM_TRACKS[bgmMode || 'battle'] || BGM_TRACKS.battle;
+    return Math.max(80, Math.round(track.stepMs / Math.max(0.5, bgmRate)));
+  }
+
+  function tickBgm() {
+    if (!bgmEnabled || !bgmMode) return;
+    const c = ensureRawCtx();
+    if (!c || c.state !== 'running') return;
+    const track = BGM_TRACKS[bgmMode] || BGM_TRACKS.battle;
+    const idx = bgmStep % track.lead.length;
+    const leadFreq = track.lead[idx];
+    const bassFreq = track.bass[idx];
+    const chord = track.chords ? track.chords[idx] : null;
+    const durScale = 1 / Math.max(0.5, bgmRate);
+
+    if (chord) {
+      const chordDur = (track.stepMs * 4.2 / 1000) * durScale;
+      warmChord(chord, chordDur, bgmMode === 'lobby' ? 0.048 : 0.056, 0, c, bgmMode === 'intense' ? 1280 : 1050, true, 'triangle');
+    }
+    if (leadFreq > 0) {
+      const leadVol = bgmMode === 'lobby' ? 0.040 : (bgmMode === 'intense' ? 0.048 : 0.044);
+      warmMarimba(leadFreq, 0.28 * durScale, leadVol, 0, c, bgmMode === 'intense' ? 1950 : 1550, true);
+    }
+    if (bassFreq > 0) {
+      warmPluckBass(bassFreq, 0.22 * durScale, bgmMode === 'lobby' ? 0.040 : 0.056, 0, c, true);
+    }
+    if (track.perc === 'light') {
+      if (idx % 4 === 0) punchBody(78, 42, 0.08, 0.026, 0, 'sine', c, true);
+      else if (idx % 4 === 2) filteredNoise(0.028, 0.009, 'bandpass', 3800, 2600, 1.2, 0, c, true);
+    } else if (track.perc === 'groove') {
+      if (idx % 4 === 0 || idx % 8 === 6) punchBody(86, 38, 0.09, 0.046, 0, 'sine', c, true);
+      if (idx % 4 === 2) filteredNoise(0.052, 0.020, 'bandpass', 1800, 900, 1.1, 0, c, true);
+      else if (idx % 2 === 1) filteredNoise(0.022, 0.011, 'bandpass', 4200, 2800, 1.3, 0, c, true);
+    } else if (track.perc === 'intense') {
+      if (idx % 2 === 0) punchBody(92, 36, 0.085, 0.048, 0, 'sine', c, true);
+      if (idx % 4 === 2) filteredNoise(0.058, 0.022, 'bandpass', 1900, 850, 1.1, 0, c, true);
+      else filteredNoise(0.024, 0.012, 'bandpass', 4400, 2800, 1.3, 0, c, true);
+    } else {
+      if (idx % 2 === 1) filteredNoise(0.025, 0.011, 'bandpass', 4000, 2600, 1.2, 0, c, true);
+      else if (idx % 4 === 0) punchBody(84, 40, 0.085, 0.044, 0, 'sine', c, true);
+    }
+    bgmStep++;
+  }
+
+  function isFileProtocol() {
+    return typeof location !== 'undefined' && location && location.protocol === 'file:';
+  }
+
+  function canUseMediaBgm() {
+    return typeof window !== 'undefined' && typeof window.Audio === 'function';
+  }
+
+  function getOrCreateMediaTrack(mode) {
+    if (!canUseMediaBgm() || !BGM_FILE_MAP[mode]) return null;
+    let tr = bgmMediaTracks.get(mode);
+    if (tr) {
+      // ctx가 뒤늦게 생성되었을 때(http/https) Web Audio 그래프에 1회 연결
+      if (!tr.failed && !tr.gainNode && !isFileProtocol() && ctx && typeof ctx.createMediaElementSource === 'function') {
+        try {
+          tr.srcNode = ctx.createMediaElementSource(tr.el);
+          tr.gainNode = ctx.createGain();
+          if (tr.gainNode.gain && tr.gainNode.gain.setValueAtTime) {
+            tr.gainNode.gain.setValueAtTime(0, ctx.currentTime);
+          }
+          tr.srcNode.connect(tr.gainNode);
+          tr.gainNode.connect(getBus(true, ctx));
+          tr.el.volume = 1.0;
+        } catch (e) { /* 이미 연결되었거나 미지원 시 직결 유지 */ }
+      }
+      return tr;
+    }
+
+    try {
+      const el = new window.Audio(BGM_FILE_MAP[mode]);
+      el.loop = true;
+      el.preload = 'auto';
+      if ('preservesPitch' in el) el.preservesPitch = true;
+      if ('mozPreservesPitch' in el) el.mozPreservesPitch = true;
+      if ('webkitPreservesPitch' in el) el.webkitPreservesPitch = true;
+      tr = { el, srcNode: null, gainNode: null, failed: false, pauseTimer: null };
+
+      if (!isFileProtocol() && ctx && typeof ctx.createMediaElementSource === 'function') {
+        try {
+          tr.srcNode = ctx.createMediaElementSource(el);
+          tr.gainNode = ctx.createGain();
+          if (tr.gainNode.gain && tr.gainNode.gain.setValueAtTime) {
+            tr.gainNode.gain.setValueAtTime(0, ctx.currentTime);
+          }
+          tr.srcNode.connect(tr.gainNode);
+          tr.gainNode.connect(getBus(true, ctx));
+          el.volume = 1.0;
+        } catch (e) {
+          tr.srcNode = null;
+          tr.gainNode = null;
+          el.volume = 0;
+        }
+      } else {
+        el.volume = 0;
+      }
+
+      if (typeof el.addEventListener === 'function') {
+        el.addEventListener('error', () => {
+          tr.failed = true;
+          if (activeMediaBgmMode === mode) {
+            activeMediaBgmMode = null;
+            if (bgmEnabled && bgmMode === mode) restartSynthBgmInterval();
+          }
+        });
+      }
+      bgmMediaTracks.set(mode, tr);
+      return tr;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function fadeTrackOutAndPause(tr, immediate = false) {
+    if (!tr || !tr.el) return;
+    if (tr.pauseTimer) { clearTimeout(tr.pauseTimer); tr.pauseTimer = null; }
+    if (tr.gainNode && tr.gainNode.gain && ctx) {
+      const g = tr.gainNode.gain;
+      const now = ctx.currentTime;
+      const cur = typeof g.value === 'number' ? g.value : 0;
+      if (typeof g.cancelScheduledValues === 'function') g.cancelScheduledValues(now);
+      if (typeof g.setValueAtTime === 'function') g.setValueAtTime(immediate ? 0 : cur, now);
+      if (!immediate && typeof g.linearRampToValueAtTime === 'function') {
+        g.linearRampToValueAtTime(0, now + BGM_CROSSFADE_SEC);
+      }
+    } else {
+      tr.el.volume = 0;
+    }
+    if (immediate) {
+      try { if (typeof tr.el.pause === 'function') tr.el.pause(); } catch (e) {}
+    } else if (typeof setTimeout === 'function') {
+      tr.pauseTimer = setTimeout(() => {
+        tr.pauseTimer = null;
+        try { if (typeof tr.el.pause === 'function') tr.el.pause(); } catch (e) {}
+      }, Math.round(BGM_CROSSFADE_SEC * 1000) + 40);
+    } else {
+      try { if (typeof tr.el.pause === 'function') tr.el.pause(); } catch (e) {}
+    }
+  }
+
+  function stopAllMediaBgm(immediate = false) {
+    for (const tr of bgmMediaTracks.values()) {
+      fadeTrackOutAndPause(tr, immediate);
+    }
+    activeMediaBgmMode = null;
+    mediaBgmNeedsUnlock = false;
+  }
+
+  function restartSynthBgmInterval() {
+    if (bgmTimerId) {
+      clearInterval(bgmTimerId);
+      bgmTimerId = null;
+    }
+    if (!bgmEnabled || !bgmMode || typeof setInterval === 'undefined') return;
+    bgmTimerId = setInterval(tickBgm, getEffectiveBgmStepMs());
+  }
+
+  function syncBgmPlayback(immediateStop = false) {
+    if (!bgmEnabled || !bgmMode) {
+      if (bgmTimerId) { clearInterval(bgmTimerId); bgmTimerId = null; }
+      stopAllMediaBgm(immediateStop);
+      return;
+    }
+    ensureRawCtx();
+    const tr = getOrCreateMediaTrack(bgmMode);
+    if (!tr || tr.failed) {
+      activeMediaBgmMode = null;
+      restartSynthBgmInterval();
+      return;
+    }
+
+    // 실제 MP3 스트리밍 트랙 사용 시 합성 시퀀서 타이머는 중단 (중복 재생 ZERO!)
+    if (bgmTimerId) { clearInterval(bgmTimerId); bgmTimerId = null; }
+
+    for (const [m, other] of bgmMediaTracks.entries()) {
+      if (m !== bgmMode) fadeTrackOutAndPause(other, false);
+    }
+
+    if (tr.pauseTimer) { clearTimeout(tr.pauseTimer); tr.pauseTimer = null; }
+    tr.el.playbackRate = bgmRate;
+    const baseVol = BGM_BASE_VOL[bgmMode] || 0.35;
+    if (tr.gainNode && tr.gainNode.gain && ctx) {
+      const g = tr.gainNode.gain;
+      const now = ctx.currentTime;
+      const cur = typeof g.value === 'number' ? g.value : 0;
+      if (typeof g.cancelScheduledValues === 'function') g.cancelScheduledValues(now);
+      if (typeof g.setValueAtTime === 'function') g.setValueAtTime(cur, now);
+      if (typeof g.linearRampToValueAtTime === 'function') {
+        g.linearRampToValueAtTime(baseVol, now + BGM_CROSSFADE_SEC);
+      } else {
+        g.value = baseVol;
+      }
+    } else {
+      tr.el.volume = Math.max(0, Math.min(1, baseVol * currentBgmGainTarget));
+    }
+
+    activeMediaBgmMode = bgmMode;
+    mediaBgmNeedsUnlock = false;
+    try {
+      const p = typeof tr.el.play === 'function' ? tr.el.play() : null;
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {
+          // 첫 사용자 클릭 전 브라우저 자동재생 정책으로 막혔을 때 → unlock()에서 자동 재개!
+          mediaBgmNeedsUnlock = true;
+        });
+      }
+    } catch (e) {
+      mediaBgmNeedsUnlock = true;
+    }
+  }
+
+  function restartBgmInterval() {
+    syncBgmPlayback(false);
+  }
+
+  // 페이지 로드 시점에 역할별 필요 샘플 바이트 선행 프리패치 (첫 클릭 전 네트워크 대기 제거!)
+  if (typeof window !== 'undefined' && typeof setTimeout === 'function' && canFetchSamples()) {
+    setTimeout(() => preloadSamples(), 80);
+  }
+
+  return {
+    SAMPLE_MAP,
+    STUDENT_SAMPLE_KEYS,
+    SFX_PACKS,
+    BGM_FILE_MAP,
+
+    setRoleProfile(profile) {
+      roleProfile = profile === 'student' ? 'student' : (profile === 'teacher' ? 'teacher' : 'solo');
+      if (roleProfile === 'student') {
+        this.setBgmEnabled(false);
+        this.setEnabled(true);
+      } else if (roleProfile === 'teacher') {
+        this.setBgmEnabled(true);
+        this.setEnabled(true);
+      }
+      preloadSamples();
+    },
+    getRoleProfile() { return roleProfile; },
+
+    preloadSamples,
+
+    // 테스트/커스텀 확장용: 디코딩된 AudioBuffer 직접 주입
+    _injectSampleBuffer(key, audioBuffer) {
+      if (key && audioBuffer) sampleBuffers.set(key, audioBuffer);
+    },
+
+    setEnabled(flag) { enabled = !!flag; },
+    isEnabled() { return enabled; },
+
+    setBgmEnabled(flag) {
+      bgmEnabled = !!flag;
+      syncBgmPlayback(true);
+    },
+    isBgmEnabled() { return bgmEnabled; },
+
+    startBgm(mode = 'battle') {
+      const next = BGM_TRACKS[mode] ? mode : 'battle';
+      bgmRate = 1.0;
+      const alreadyPlaying = bgmMode === next && (bgmTimerId || (activeMediaBgmMode === next && !mediaBgmNeedsUnlock));
+      if (alreadyPlaying) return;
+      bgmMode = next;
+      bgmStep = 0;
+      if (bgmEnabled) {
+        syncBgmPlayback(false);
+      }
+    },
+
+    setBgmIntensity(mode) {
+      if (!bgmMode) return;
+      const next = BGM_TRACKS[mode] ? mode : 'battle';
+      if (bgmMode !== next) {
+        bgmMode = next;
+        if (bgmEnabled) syncBgmPlayback(false);
+      }
+    },
+
+    setBgmRate(rate = 1.0) {
+      const clamped = Math.max(0.5, Math.min(1.5, Number(rate) || 1.0));
+      if (Math.abs(clamped - bgmRate) < 0.001) return;
+      bgmRate = clamped;
+      if (activeMediaBgmMode) {
+        const tr = bgmMediaTracks.get(activeMediaBgmMode);
+        if (tr && tr.el) tr.el.playbackRate = bgmRate;
+      }
+      if (bgmMode && bgmEnabled && bgmTimerId) {
+        restartSynthBgmInterval();
+      }
+    },
+    getBgmRate() { return bgmRate; },
+
+    duckBgm(reason = 'default') {
+      const key = String(reason || 'default');
+      const had = duckReasons.size > 0;
+      duckReasons.add(key);
+      if (!had) applyBgmDuckRamp();
+    },
+
+    unduckBgm(reason = 'default') {
+      const key = String(reason || 'default');
+      if (!duckReasons.has(key)) return;
+      duckReasons.delete(key);
+      if (duckReasons.size === 0) applyBgmDuckRamp();
+    },
+
+    setBgmDuck(active, reason = 'default') {
+      if (active) this.duckBgm(reason);
+      else this.unduckBgm(reason);
+    },
+
+    clearBgmDuck() {
+      if (duckReasons.size === 0) return;
+      duckReasons.clear();
+      applyBgmDuckRamp();
+    },
+
+    isBgmDucked() { return duckReasons.size > 0; },
+
+    stopBgm() {
+      bgmMode = null;
+      bgmRate = 1.0;
+      duckReasons.clear();
+      applyBgmDuckRamp();
+      syncBgmPlayback(true);
+    },
+
+    unlock() {
+      const c = ensureRawCtx();
+      if (bgmEnabled && bgmMode && (!bgmTimerId && (!activeMediaBgmMode || mediaBgmNeedsUnlock))) {
+        syncBgmPlayback(false);
+      }
+      return c;
+    },
+
+    getDiagnostics() {
+      return {
+        roleProfile,
+        enabled,
+        bgmEnabled,
+        bgmMode,
+        bgmRate,
+        bgmEngine: activeMediaBgmMode ? 'media' : (bgmTimerId ? 'synth' : 'idle'),
+        activeMediaBgmMode,
+        effectiveBgmStepMs: getEffectiveBgmStepMs(),
+        bgmDucked: duckReasons.size > 0,
+        duckReasons: Array.from(duckReasons),
+        bgmGainTarget: currentBgmGainTarget,
+        duckRampSec: DUCK_RAMP_SEC,
+        hasCompressor: !!(masterCompressor && masterCompressor !== masterGain),
+        lastPitchFactor,
+        lastSamplePlayed,
+        loadedSampleCount: sampleBuffers.size,
+        totalSampleCount: Object.keys(SAMPLE_MAP).length,
+        sfxLimits: SFX_LIMITS
+      };
+    },
+
+    resetThrottles() {
+      sfxThrottleState.clear();
+      lastHealSfxAt = -1e9;
+    },
+
+    // ===== 캐릭터별 자연스러운 물리·어쿠스틱 발사음 (레트로 레이저음 제거 + 묵직한 발사 바디 레이어!) =====
+    playShoot(charId) {
+      if (!acquireSfxSlot('shoot')) return false;
+      withPitchJitter(0.08, () => {
+        const keyMap = {
+          splash: { k: 'shoot_splash', vol: 0.54, rate: 0.92 },
+          spark:  { k: 'shoot_spark',  vol: 0.44, rate: 1.06 },
+          bloom:  { k: 'shoot_bloom',  vol: 0.46, rate: 1.02 },
+          dash:   { k: 'shoot_dash',   vol: 0.44, rate: 1.12 },
+          popo:   { k: 'shoot_popo',   vol: 0.52, rate: 0.96 }
+        };
+        const cfg = keyMap[charId] || { k: 'shoot_spark', vol: 0.44, rate: 1.04 };
+        playSample(cfg.k, {
+          vol: cfg.vol,
+          rate: cfg.rate,
+          fallback: () => {
+            if (charId === 'splash') {
+              punchBody(210, 62, 0.12, 0.24);
+              filteredNoise(0.11, 0.15, 'bandpass', 1100, 420, 1.2);
+            } else if (charId === 'spark') {
+              punchBody(240, 82, 0.085, 0.18);
+              warmMarimba(880, 0.11, 0.08);
+            } else if (charId === 'bloom') {
+              warmMarimba(659, 0.14, 0.09);
+              filteredNoise(0.08, 0.07, 'bandpass', 1800, 1100, 1.5);
+            } else if (charId === 'dash') {
+              filteredNoise(0.11, 0.16, 'bandpass', 2200, 750, 1.1);
+            } else if (charId === 'popo') {
+              punchBody(165, 310, 0.08, 0.2);
+            } else {
+              punchBody(220, 75, 0.085, 0.18);
+            }
+          }
+        });
+        // 자연스러운 물리 발사 바디감 (스플래시·스파크·포포는 묵직한 반동음, 대시는 바람 소리)
+        if (charId === 'splash') punchBody(155, 52, 0.095, 0.18);
+        else if (charId === 'spark') punchBody(195, 70, 0.07, 0.13);
+        else if (charId === 'dash') filteredNoise(0.085, 0.09, 'bandpass', 2200, 850, 1.2);
+        else if (charId === 'popo') punchBody(150, 260, 0.065, 0.12);
+      });
+      return true;
+    },
+
+    // ===== 무기별 명중 타격음 (Kenney Impact Sounds + 콤보 피치 업 + 65ms 쿨다운 · 최대 4동시 · ±8% 변조) =====
+    playHit(combo = 0, weapon = '') {
+      if (!acquireSfxSlot('hit')) return false;
+      withPitchJitter(0.08, () => {
+        const comboRate = Math.pow(1.04, Math.min(8, combo));
+        const sampleKey = weapon === 'splash' ? 'hit_heavy'
+          : (weapon === 'dash' ? 'hit_sharp'
+            : (weapon === 'bloom' ? 'hit_soft' : 'hit_medium'));
+        playSample(sampleKey, {
+          vol: weapon === 'splash' ? 0.58 : 0.50,
+          rate: comboRate * (weapon === 'spark' ? 1.10 : 0.96),
+          fallback: () => {
+            const pitch = Math.pow(1.045, Math.min(8, combo));
+            punchBody(2100 * pitch, 340, 0.02, 0.24, 0, 'triangle');
+            if (weapon === 'splash') {
+              punchBody(160 * pitch, 40, 0.11, 0.32);
+              filteredNoise(0.09, 0.22, 'bandpass', 1250 * pitch, 420, 1.3);
+            } else if (weapon === 'spark') {
+              punchBody(205 * pitch, 50, 0.085, 0.28);
+              filteredNoise(0.06, 0.2, 'highpass', 2200 * pitch, 1000, 1.5);
+              bell(1120 * pitch, 780, 0.05, 0.09, 0, null, 4200);
+            } else if (weapon === 'bloom') {
+              punchBody(195 * pitch, 64, 0.09, 0.25);
+              bell(720 * pitch, 940 * pitch, 0.07, 0.1, 0, null, 3400);
+            } else if (weapon === 'dash') {
+              punchBody(180 * pitch, 48, 0.075, 0.27);
+              filteredNoise(0.075, 0.24, 'highpass', 2900 * pitch, 1200, 1.2);
+            } else if (weapon === 'popo') {
+              punchBody(155 * pitch, 260 * pitch, 0.065, 0.24);
+              punchBody(215 * pitch, 46, 0.085, 0.27, 0.02);
+              filteredNoise(0.08, 0.18, 'bandpass', 1100, 380, 1.4);
+            } else {
+              punchBody(190 * pitch, 46, 0.09, 0.30);
+              filteredNoise(0.07, 0.2, 'bandpass', 1700 * pitch, 680, 1.5);
+            }
+          }
+        });
+        // 묵직한 타격 바디감: 모든 명중에 깊은 저음 펀치("퍽!") 레이어 보강 (마스터 컴프레서 경유)
+        const thumpFreq = weapon === 'splash' ? 115 : (weapon === 'dash' ? 145 : 130);
+        punchBody(thumpFreq, 38, 0.095, weapon === 'splash' ? 0.25 : 0.20);
+      });
+      return true;
+    },
+
+    // 내 캐릭터 피격 둔탁한 경고음
+    playPlayerHurt() {
+      if (!acquireSfxSlot('hurt')) return false;
+      withPitchJitter(0.08, () => {
+        playSample('player_hurt', {
+          vol: 0.52,
+          rate: 0.94,
+          fallback: () => {
+            punchBody(140, 48, 0.12, 0.22);
+            filteredNoise(0.08, 0.14, 'lowpass', 720, 240, 1.0);
+          }
+        });
+      });
+      return true;
+    },
+
+    playKillChime(streak = 1) {
+      const rate = Math.pow(1.06, Math.min(6, Math.max(0, streak - 1)));
+      playSample('pickup_star', {
+        vol: 0.44,
+        rate,
+        jitter: false,
+        fallback: () => {
+          const base = 523 * Math.pow(1.1, Math.min(6, Math.max(0, streak - 1)));
+          punchBody(220, 65, 0.11, 0.2);
+          bell(base, base * 1.25, 0.12, 0.14, 0.02);
+          bell(base * 1.25, base * 1.5, 0.18, 0.15, 0.09);
+        }
+      });
+    },
+
+    playWallImpact() {
+      if (!acquireSfxSlot('wall')) return false;
+      withPitchJitter(0.08, () => {
+        playSample('wall_impact', {
+          vol: 0.34,
+          rate: 1.15,
+          fallback: () => {
+            punchBody(165, 62, 0.05, 0.14);
+            filteredNoise(0.045, 0.11, 'highpass', 1700, 1100, 1.0);
+          }
+        });
+      });
+      return true;
+    },
+
+    playCrateBreak() {
+      if (!acquireSfxSlot('crate')) return false;
+      withPitchJitter(0.08, () => {
+        playSample('crate_break', {
+          vol: 0.54,
+          rate: 1.0,
+          fallback: () => {
+            punchBody(155, 44, 0.13, 0.26);
+            filteredNoise(0.15, 0.2, 'bandpass', 1100, 320, 0.9);
+            filteredNoise(0.09, 0.14, 'highpass', 2200, 1200, 1.0, 0.03);
+          }
+        });
+      });
+      return true;
+    },
+
+    playBushRustle() {
+      if (!acquireSfxSlot('bush')) return false;
+      withPitchJitter(0.08, () => {
+        playSample('bush_rustle', {
+          vol: 0.24,
+          rate: 1.25,
+          fallback: () => {
+            filteredNoise(0.09, 0.06, 'bandpass', 2600, 1600, 1.2);
+          }
+        });
+      });
+      return true;
+    },
+
+    playRegenPulse() {
+      playSample('pickup_heal', {
+        vol: 0.22,
+        rate: 1.2,
+        jitter: false,
+        fallback: () => bell(620, 880, 0.14, 0.08)
+      });
+    },
+
+    playHeal() {
+      const t = nowMs();
+      if (t - lastHealSfxAt < HEAL_SFX_COOLDOWN_MS) return false;
+      lastHealSfxAt = t;
+      withPitchJitter(0.05, () => {
+        playSample('pickup_heal', {
+          vol: 0.20,
+          rate: 0.98,
+          fallback: () => {
+            bell(523, 659, 0.12, 0.055, 0, null, 2400);
+            bell(659, 784, 0.14, 0.05, 0.06, null, 2400);
+          }
+        });
+      });
+      return true;
+    },
+
+    playPickup(kind = 'heal_berry') {
+      const isStar = kind === 'super_star';
+      playSample(isStar ? 'pickup_star' : 'pickup_heal', {
+        vol: 0.46,
+        jitter: false,
+        fallback: () => {
+          if (isStar) {
+            [659, 880, 1046, 1318].forEach((n, i) => bell(n, n * 1.06, 0.13, 0.14, i * 0.055, null, 3400));
+            punchBody(260, 480, 0.1, 0.14);
+          } else {
+            bell(523, 659, 0.1, 0.13, 0);
+            bell(659, 880, 0.14, 0.13, 0.06);
+            bell(880, 1046, 0.18, 0.12, 0.12);
+          }
+        }
+      });
+    },
+
+    playGem() {
+      playSample('pickup_star', {
+        vol: 0.38,
+        rate: 1.18,
+        jitter: false,
+        fallback: () => {
+          bell(880, 1174, 0.1, 0.12, 0);
+          bell(1174, 1568, 0.16, 0.12, 0.06);
+        }
+      });
+    },
+
+    playSuperReady() {
+      playSample('super_ready', {
+        vol: 0.48,
+        jitter: false,
+        fallback: () => {
+          bell(523, 659, 0.1, 0.12, 0);
+          bell(659, 784, 0.1, 0.12, 0.07);
+          bell(784, 1046, 0.2, 0.15, 0.14);
+        }
+      });
+    },
+
+    // 5종 캐릭터별 웅장한 필살기 효과음! (블룸: 부드러운 꽃잎 바람 + 맑은 오르골 하프로 편안하게!)
+    playSuperCast(charId = 'spark') {
+      if (charId === 'bloom') {
+        withPitchJitter(0.04, () => {
+          filteredNoise(0.24, 0.055, 'bandpass', 1500, 900, 1.4, 0);
+          [523, 659, 784].forEach((n, i) => {
+            bell(n, n * 1.01, 0.22, 0.065, i * 0.055, null, 2400);
+          });
+        });
+        return;
+      }
+      withPitchJitter(0.05, () => {
+        const key = ['splash', 'spark', 'dash', 'popo'].includes(charId)
+          ? `super_${charId}`
+          : 'super_spark';
+        playSample(key, {
+          vol: 0.56,
+          rate: charId === 'splash' ? 1.15 : 1.0,
+          fallback: () => {
+            if (charId === 'splash') {
+              punchBody(150, 560, 0.24, 0.28, 0);
+              filteredNoise(0.28, 0.22, 'bandpass', 700, 2200, 1.3, 0.02);
+              bell(523, 784, 0.16, 0.12, 0.08);
+            } else if (charId === 'spark') {
+              bell(440, 1320, 0.14, 0.16, 0, null, 4200);
+              punchBody(145, 30, 0.42, 0.38, 0.06);
+              punchBody(360, 75, 0.28, 0.26, 0.08);
+              filteredNoise(0.38, 0.28, 'bandpass', 2600, 420, 1.1, 0.06);
+              bell(1046, 1568, 0.26, 0.14, 0.12, null, 4200);
+            } else if (charId === 'bloom') {
+              [523, 659, 784, 1046, 1318, 1568].forEach((n, i) => {
+                bell(n, n * 1.04, 0.26, 0.14, i * 0.048, null, 4200);
+              });
+              filteredNoise(0.32, 0.12, 'highpass', 2800, 1600, 1.2, 0.04);
+            } else if (charId === 'dash') {
+              punchBody(260, 45, 0.22, 0.32, 0);
+              filteredNoise(0.11, 0.26, 'highpass', 3200, 1200, 1.3, 0);
+              filteredNoise(0.11, 0.24, 'bandpass', 3600, 1100, 1.4, 0.08);
+              filteredNoise(0.14, 0.26, 'highpass', 4000, 1400, 1.2, 0.16);
+              bell(987, 1480, 0.16, 0.12, 0.14, null, 4200);
+            } else if (charId === 'popo') {
+              for (let i = 0; i < 4; i++) {
+                punchBody(170 + i * 45, 420 + i * 60, 0.08, 0.2, i * 0.055);
+                filteredNoise(0.07, 0.14, 'bandpass', 1800 + i * 250, 700, 1.4, i * 0.055);
+              }
+              bell(784, 1174, 0.2, 0.13, 0.18);
+            } else {
+              punchBody(190, 520, 0.16, 0.26);
+              punchBody(420, 62, 0.24, 0.3, 0.08);
+              filteredNoise(0.24, 0.22, 'bandpass', 2400, 520, 1.1, 0.05);
+            }
+          }
+        });
+      });
+    },
+
+    playSuperImpact(charId = 'splash') {
+      if (charId === 'bloom') {
+        // 생명의 별빛 꽃밭 착지: 포근한 Cmaj9 하프 아르페지오 + 잔잔한 꽃잎 산들바람 (시끄러운 금속/레이저음 완전 제거!)
+        withPitchJitter(0.03, () => {
+          warmChord([261.6, 329.6, 392.0, 493.9], 0.58, 0.055, 0.0, null, 1450, false, 'triangle');
+          [523.3, 659.3, 784.0, 987.8, 1174.7].forEach((n, i) => {
+            bell(n, n, 0.34, 0.068 - i * 0.006, i * 0.055, null, 2600);
+          });
+          filteredNoise(0.28, 0.04, 'bandpass', 1800, 1100, 1.8, 0.04);
+        });
+        return;
+      }
+      withPitchJitter(0.06, () => {
+        const key = charId === 'splash' ? 'super_splash' : 'hit_heavy';
+        playSample(key, {
+          vol: charId === 'splash' ? 0.62 : 0.48,
+          rate: charId === 'splash' ? 0.88 : 1.05,
+          fallback: () => {
+            if (charId === 'splash') {
+              punchBody(130, 28, 0.38, 0.38, 0);
+              filteredNoise(0.42, 0.3, 'bandpass', 1700, 320, 0.9, 0);
+              filteredNoise(0.24, 0.22, 'highpass', 2400, 1000, 1.2, 0.04);
+            } else if (charId === 'bloom') {
+              [659, 880, 1046, 1318].forEach((n, i) => bell(n, n * 1.05, 0.28, 0.13, i * 0.05, null, 4200));
+            } else {
+              punchBody(220, 58, 0.14, 0.24, 0);
+              filteredNoise(0.14, 0.18, 'bandpass', 2000, 650, 1.2, 0);
+            }
+          }
+        });
+      });
+    },
+
+    playKnockout() {
+      playSample('knockout', {
+        vol: 0.48,
+        jitter: false,
+        fallback: () => {
+          punchBody(220, 48, 0.22, 0.28);
+          filteredNoise(0.18, 0.16, 'lowpass', 900, 220, 1.0);
+        }
+      });
+    },
+
+    playRescue() {
+      playSample('rescue', {
+        vol: 0.52,
+        jitter: false,
+        fallback: () => {
+          punchBody(240, 480, 0.09, 0.16);
+          bell(659, 987, 0.13, 0.13, 0.05);
+          bell(987, 1318, 0.2, 0.14, 0.13);
+        }
+      });
+    },
+
+    playCountdown(urgent = false) {
+      playSample(urgent ? 'countdown_urgent' : 'countdown', {
+        vol: urgent ? 0.5 : 0.38,
+        jitter: false,
+        fallback: () => punchBody(urgent ? 640 : 480, urgent ? 580 : 440, 0.09, 0.14)
+      });
+    },
+
+    playBossIntro() {
+      playSample('boss_intro', {
+        vol: 0.56,
+        jitter: false,
+        fallback: () => {
+          punchBody(135, 42, 0.32, 0.28, 0);
+          filteredNoise(0.28, 0.14, 'lowpass', 800, 220, 1.0, 0.05);
+          bell(392, 523, 0.25, 0.12, 0.16);
+        }
+      });
+    },
+
+    // ===== 보스 5종 속성별 전용 스킬 효과음 (Kenney Sci-Fi & Impact CC0) =====
+    playBossSkill(style = 'slime', kind = 'slam') {
+      if (kind === 'minion') {
+        playSample('boss_slime', {
+          vol: 0.42,
+          rate: 1.32,
+          fallback: () => {
+            punchBody(210, 460, 0.11, 0.18, 0);
+            bell(523, 784, 0.12, 0.11, 0.05);
+          }
+        });
+        return;
+      }
+      if (kind === 'phase') {
+        playSample('boss_phase', {
+          vol: 0.62,
+          jitter: false,
+          fallback: () => {
+            punchBody(120, 34, 0.42, 0.34, 0);
+            punchBody(180, 95, 0.34, 0.24, 0.06, 'triangle');
+            filteredNoise(0.45, 0.24, 'bandpass', 950, 260, 1.2, 0.04);
+            bell(311, 233, 0.35, 0.14, 0.18);
+          }
+        });
+        return;
+      }
+      const styleKey = ['slime', 'storm', 'lava', 'frost', 'dragon'].includes(style) ? `boss_${style}` : 'boss_slime';
+      if (kind === 'barrage') {
+        if (!acquireSfxSlot('barrage')) return;
+        withPitchJitter(0.08, () => {
+          playSample(styleKey, {
+            vol: 0.34,
+            rate: 1.26,
+            fallback: () => {
+              if (style === 'storm') {
+                filteredNoise(0.08, 0.14, 'highpass', 2600, 1100, 1.5);
+                punchBody(240, 90, 0.07, 0.14);
+              } else if (style === 'frost') {
+                bell(1560, 1980, 0.09, 0.1, 0, null, 3800);
+                filteredNoise(0.09, 0.1, 'bandpass', 2400, 1200, 1.8);
+              } else if (style === 'lava') {
+                punchBody(150, 52, 0.11, 0.19);
+                filteredNoise(0.11, 0.14, 'lowpass', 900, 320, 1.1);
+              } else if (style === 'dragon') {
+                bell(740, 440, 0.12, 0.12, 0, null, 3200);
+                punchBody(220, 75, 0.1, 0.16);
+              } else {
+                punchBody(170, 310, 0.07, 0.15);
+                punchBody(290, 95, 0.07, 0.13, 0.05);
+              }
+            }
+          });
+        });
+        return;
+      }
+
+      withPitchJitter(0.06, () => {
+        playSample(styleKey, {
+          vol: kind === 'charge' ? 0.48 : 0.56,
+          rate: kind === 'charge' ? 1.12 : 1.0,
+          fallback: () => {
+            if (style === 'storm') {
+              filteredNoise(0.07, 0.26, 'highpass', 3200, 1400, 1.2, 0);
+              punchBody(115, 28, 0.42, 0.34, 0.02);
+              filteredNoise(0.55, 0.28, 'lowpass', 540, 110, 0.85, 0.06);
+            } else if (style === 'frost') {
+              [1760, 2349, 2793, 2093].forEach((f, i) => bell(f, f * 0.92, 0.16, 0.11, i * 0.032, null, 4500));
+              filteredNoise(0.24, 0.22, 'highpass', 2900, 1300, 1.4, 0);
+              punchBody(155, 48, 0.22, 0.24, 0);
+            } else if (style === 'lava') {
+              punchBody(92, 24, 0.44, 0.38, 0);
+              filteredNoise(0.45, 0.3, 'lowpass', 1050, 160, 0.9, 0);
+            } else if (style === 'dragon') {
+              punchBody(130, 32, 0.38, 0.34, 0);
+              bell(1240, 320, 0.34, 0.16, 0, null, 4200);
+              filteredNoise(0.36, 0.24, 'bandpass', 2400, 480, 1.5, 0);
+            } else {
+              punchBody(165, 48, 0.2, 0.3, 0);
+              filteredNoise(0.22, 0.22, 'bandpass', 950, 320, 1.5, 0);
+            }
+          }
+        });
+      });
+    },
+
+    // 보스 격파 히트스톱 충격 파열음
+    playBossDefeatBoom(stepIdx = 0) {
+      playSample('super_splash', {
+        vol: 0.56,
+        rate: 0.92 + stepIdx * 0.08,
+        jitter: false,
+        fallback: () => {
+          const pitch = 1 + stepIdx * 0.13;
+          punchBody(148 * pitch, 32, 0.28, 0.3, 0);
+          punchBody(900 * pitch, 240, 0.04, 0.18, 0, 'triangle');
+          filteredNoise(0.22, 0.22, 'highpass', 1750 * pitch, 680, 1.3, 0);
+          bell(440 * pitch, 680 * pitch, 0.22, 0.13, 0.03, null, 3800);
+        }
+      });
+    },
+
+    // 보스 격파 K.O.!! 클라이맥스 (Kenney 초대형 폭발 + 장엄한 승리 화음 팡파르!)
+    playBossDefeatFinale() {
+      const used = playSample('boss_lava', { vol: 0.64, rate: 0.86, jitter: false });
+      if (used) {
+        // 폭발 잔향 위로 반짝이는 상승 팡파르 화음 레이어!
+        const notes = [523, 659, 784, 1046, 1318, 1568];
+        notes.forEach((n, i) => {
+          bell(n, n * 1.01, i === 5 ? 0.65 : 0.32, 0.12, 0.14 + i * 0.08, null, 4600);
+        });
+        return;
+      }
+      punchBody(112, 22, 0.88, 0.46, 0);
+      punchBody(175, 34, 0.68, 0.36, 0.06);
+      punchBody(84, 20, 0.92, 0.34, 0.16);
+      filteredNoise(0.86, 0.36, 'lowpass', 1750, 120, 0.75, 0);
+      filteredNoise(0.45, 0.26, 'highpass', 2900, 950, 1.0, 0.04);
+      const notes = [523, 659, 784, 1046, 1318, 1568, 2093];
+      notes.forEach((n, i) => {
+        const isLast = i === notes.length - 1;
+        bell(n, n * 1.015, isLast ? 0.85 : 0.42, isLast ? 0.17 : 0.14, 0.16 + i * 0.095, null, 4800);
+      });
+      bell(1046, 1046, 0.78, 0.12, 0.74, null, 4200);
+      bell(1318, 1318, 0.78, 0.12, 0.74, null, 4200);
+      bell(1568, 1568, 0.78, 0.12, 0.74, null, 4200);
+    },
+
+    playBossWarning(style = 'slime') {
+      playSample('boss_warn', {
+        vol: 0.44,
+        rate: style === 'dragon' ? 0.92 : (style === 'storm' ? 1.12 : 1.0),
+        jitter: false,
+        fallback: () => {
+          if (style === 'storm') {
+            filteredNoise(0.13, 0.14, 'highpass', 2500, 1300, 1.8);
+            punchBody(280, 190, 0.14, 0.16);
+          } else if (style === 'frost') {
+            bell(1480, 1174, 0.15, 0.1, 0, null, 3800);
+            filteredNoise(0.14, 0.11, 'bandpass', 2100, 1000, 1.5);
+          } else if (style === 'lava') {
+            punchBody(140, 72, 0.18, 0.2);
+            filteredNoise(0.15, 0.13, 'lowpass', 720, 260, 1.1);
+          } else if (style === 'dragon') {
+            bell(880, 587, 0.18, 0.12, 0, null, 3400);
+            punchBody(200, 110, 0.16, 0.18);
+          } else {
+            punchBody(260, 175, 0.16, 0.16);
+            filteredNoise(0.12, 0.09, 'bandpass', 900, 500, 1.5);
+          }
+        }
+      });
+    },
+
+    playBossSlam(style = 'slime') {
+      this.playBossSkill(style, 'slam');
+    },
+
+    playShieldUp() {
+      playSample('shield_up', {
+        vol: 0.5,
+        jitter: false,
+        fallback: () => {
+          bell(330, 587, 0.2, 0.12, 0);
+          bell(440, 784, 0.24, 0.12, 0.09);
+        }
+      });
+    },
+
+    playShieldBreak() {
+      const used = playSample('boss_frost', { vol: 0.56, rate: 0.95, jitter: false });
+      if (used) {
+        bell(784, 1174, 0.15, 0.13, 0.05);
+        bell(1174, 1568, 0.22, 0.14, 0.12);
+        return;
+      }
+      punchBody(180, 45, 0.2, 0.3);
+      filteredNoise(0.22, 0.22, 'highpass', 1600, 700, 1.0);
+      bell(784, 1174, 0.15, 0.14, 0.06);
+      bell(1174, 1568, 0.24, 0.15, 0.14);
+    },
+
+    // 웅장하고 따뜻한 오케스트라 오프닝 팡파르! (팀파니 + 현악·호른 패드 + 마림바 상승 멜로디!)
+    playMatchStart() {
+      playSample('boss_intro', { vol: 0.44, rate: 1.0, jitter: false });
+      punchBody(110, 48, 0.28, 0.28, 0.0);
+      punchBody(122, 50, 0.26, 0.24, 0.16);
+      punchBody(128, 42, 0.46, 0.34, 0.32);
+      warmChord([196, 247, 294, 392], 0.44, 0.15, 0.0, null, 1250, false, 'triangle');
+      warmChord([262, 330, 392, 523, 659], 1.25, 0.20, 0.32, null, 1400, false, 'triangle');
+      const notes = [392, 523, 659, 784, 1046];
+      const times = [0.02, 0.16, 0.30, 0.44, 0.58];
+      notes.forEach((n, i) => {
+        warmMarimba(n, i === 4 ? 0.85 : 0.28, i === 4 ? 0.15 : 0.12, times[i], null, 2400);
+      });
+    },
+
+    // 배틀로얄 파워 스타 획득 능력치 업그레이드 반짝임!
+    playPowerStar(count = 1) {
+      const boost = Math.pow(1.03, Math.min(10, Math.max(0, count - 1)));
+      playSample('pickup_star', {
+        vol: 0.52,
+        rate: boost,
+        jitter: false,
+        fallback: () => {
+          [587, 784, 1046, 1318].forEach((n, i) => warmMarimba(n * boost, 0.22, 0.12, i * 0.055, null, 2400));
+        }
+      });
+      warmMarimba(1046 * boost, 0.28, 0.09, 0.07, null, 2400);
+    },
+
+    // 배틀로얄 단발·지속 버프 아이템 획득음 (⚡ 번개 부츠 / 🛡️ 황금 보호막 / 🔥 광폭 물약)
+    playBuffPickup(kind = 'speed_boots') {
+      playSample('pickup_heal', { vol: 0.44, rate: kind === 'power_fury' ? 0.92 : (kind === 'speed_boots' ? 1.12 : 1.0), jitter: false });
+      if (kind === 'speed_boots') {
+        filteredNoise(0.22, 0.12, 'bandpass', 1200, 2600, 1.3, 0);
+        [523, 659, 880, 1175].forEach((n, i) => warmMarimba(n, 0.18, 0.09, i * 0.045, null, 2200));
+      } else if (kind === 'golden_shield') {
+        warmChord([262, 330, 392, 523], 0.55, 0.13, 0, null, 1350, false, 'triangle');
+        warmMarimba(784, 0.34, 0.10, 0.05, null, 2000);
+      } else {
+        punchBody(145, 58, 0.18, 0.22, 0);
+        [440, 554, 659, 880].forEach((n, i) => warmMarimba(n, 0.20, 0.10, i * 0.05, null, 2200));
+      }
+    },
+
+    // 배틀로얄 독구름 수축 시작 저음 오케스트라 경고 호른!
+    playGasWarn() {
+      playSample('boss_warn', { vol: 0.44, rate: 0.86, jitter: false });
+      warmChord([147, 175, 220], 0.85, 0.16, 0.0, null, 980, false, 'triangle');
+      warmChord([110, 147, 165], 0.95, 0.15, 0.36, null, 880, false, 'triangle');
+      filteredNoise(0.75, 0.08, 'bandpass', 620, 320, 1.4, 0.06);
+    },
+
+    // 배틀로얄 TOP 3 결승전 돌입 스팅!
+    playTop3Sting() {
+      playSample('boss_phase', { vol: 0.50, rate: 1.06, jitter: false });
+      punchBody(118, 44, 0.24, 0.26, 0.0);
+      punchBody(132, 42, 0.36, 0.30, 0.18);
+      warmChord([220, 262, 330, 440], 0.78, 0.16, 0.14, null, 1380, false, 'triangle');
+      [440, 587, 659, 880].forEach((n, i) => warmMarimba(n, 0.30, 0.11, i * 0.075, null, 2300));
+    },
+
+    playStageClear() {
+      playSample('stage_clear', {
+        vol: 0.56,
+        jitter: false,
+        fallback: () => {
+          [523, 659, 784, 1046, 1318].forEach((n, i) => {
+            bell(n, n, i === 4 ? 0.45 : 0.16, 0.14, i * 0.085);
+          });
+        }
+      });
+      // 황금빛 메이저 화음 패드로 클리어 성취감 보강!
+      warmChord([262, 330, 392, 523], 0.95, 0.14, 0.05, null, 2000, false, 'triangle');
+      bell(1046, 1046, 0.58, 0.11, 0.36, null, 4400);
+    },
+
+    playChargeWarn(style = 'slime') {
+      playSample('charge_warn', {
+        vol: 0.44,
+        rate: style === 'frost' ? 1.08 : 1.0,
+        jitter: false,
+        fallback: () => {
+          if (style === 'storm') filteredNoise(0.14, 0.16, 'highpass', 2800, 1500, 1.6, 0);
+          else if (style === 'frost') bell(1318, 1760, 0.16, 0.1, 0, null, 3800);
+          punchBody(190, 320, 0.15, 0.18, 0);
+          punchBody(260, 420, 0.18, 0.18, 0.11);
+        }
+      });
+    },
+
+    playUltimateBoom() {
+      playSample('ult_boom', {
+        vol: 0.68,
+        jitter: false,
+        fallback: () => {
+          punchBody(115, 26, 0.52, 0.4, 0);
+          punchBody(85, 24, 0.45, 0.3, 0.07);
+          filteredNoise(0.46, 0.3, 'lowpass', 1300, 140, 0.8);
+        }
+      });
+    },
+
+    playBossEnrage() {
+      playSample('boss_phase', {
+        vol: 0.52,
+        rate: 1.15,
+        jitter: false,
+        fallback: () => {
+          punchBody(165, 65, 0.22, 0.26, 0);
+          filteredNoise(0.2, 0.16, 'bandpass', 750, 260, 1.1, 0.05);
+        }
+      });
+    },
+
+    playQuizCorrect() {
+      playSample('quiz_ok', {
+        vol: 0.56,
+        jitter: false,
+        fallback: () => {
+          [523, 659, 784, 1046].forEach((n, i) => bell(n, n, i === 3 ? 0.28 : 0.1, 0.14, i * 0.08));
+        }
+      });
+    },
+
+    playQuizWrong() {
+      playSample('quiz_no', {
+        vol: 0.52,
+        jitter: false,
+        fallback: () => {
+          punchBody(220, 130, 0.18, 0.18, 0);
+          punchBody(170, 95, 0.22, 0.16, 0.14);
+        }
+      });
+    },
+
+    // 웅장하고 따뜻한 최종 승리 어쿠스틱 심포니 팡파르! (팀파니 + 스틸드럼 + 현악/호른 3단 화음 + 마림바·하프 아르페지오!)
+    playVictory() {
+      playSample('victory', { vol: 0.58, jitter: false });
+      punchBody(110, 42, 0.36, 0.30, 0.0);
+      punchBody(124, 44, 0.36, 0.28, 0.34);
+      punchBody(138, 38, 0.65, 0.36, 0.68);
+      warmChord([175, 220, 262, 349], 0.46, 0.16, 0.0, null, 1250, false, 'triangle');
+      warmChord([196, 247, 294, 392], 0.46, 0.18, 0.34, null, 1320, false, 'triangle');
+      warmChord([262, 330, 392, 523, 659, 784], 1.65, 0.24, 0.68, null, 1450, false, 'triangle');
+      const notes = [523, 659, 784, 880, 784, 1046, 1318, 1568];
+      const delays = [0.02, 0.14, 0.26, 0.38, 0.52, 0.68, 0.86, 1.04];
+      notes.forEach((n, i) => {
+        const last = i === notes.length - 1;
+        warmMarimba(n, last ? 1.15 : 0.36, last ? 0.16 : 0.12, delays[i], null, 2400);
+      });
+    },
+
+    playDefeat() {
+      playSample('defeat', {
+        vol: 0.56,
+        jitter: false,
+        fallback: () => {
+          bell(392, 349, 0.18, 0.12, 0);
+          bell(349, 311, 0.18, 0.12, 0.18);
+          bell(311, 261, 0.35, 0.12, 0.36);
+        }
+      });
+    },
+
+    playClick() {
+      if (!acquireSfxSlot('click')) return false;
+      withPitchJitter(0.08, () => {
+        playSample('ui_click', {
+          vol: 0.4,
+          rate: 1.05,
+          fallback: () => punchBody(420, 240, 0.04, 0.1)
+        });
+      });
+      return true;
+    }
+  };
+})();

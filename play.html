@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>🎮 별빛 아레나 — 학생 멀티플레이 입장</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/mp.css" />
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- 1. 학생 입장 및 대기 화면 -->
+  <div id="student-lobby" class="screen active">
+    <div class="lobby-bg-stars" aria-hidden="true"></div>
+    <div class="lobby-container">
+      <header class="lobby-header">
+        <div class="brand-wrap">
+          <div id="conn-badge" class="brand-badge">🔄 교실 서버에 연결 중...</div>
+          <h1 class="brand-title">⭐ 별빛 아레나 <span id="stu-mode-label" class="brand-sub">학급 협동 레이드</span></h1>
+        </div>
+        <div class="header-actions">
+          <button id="btn-bgm-student" class="btn-pill" title="교실 에코 방지를 위해 기본 OFF (헤드셋 사용 시 켜기)">🔇 BGM OFF</button>
+          <button id="btn-sound-student" class="btn-pill">🔊 효과음 ON</button>
+        </div>
+      </header>
+
+      <main class="lobby-grid">
+        <section class="panel left-panel">
+          <div class="field-group">
+            <label for="stu-name" class="field-label">내 번호 · 이름 (별명)</label>
+            <input id="stu-name" type="text" maxlength="12" placeholder="예: 5번 민수" />
+          </div>
+
+          <button id="btn-join-room" class="btn-play">
+            <span>🚀</span>
+            <span id="btn-join-text">교실 방 입장하기!</span>
+          </button>
+
+          <div id="waiting-box" class="student-waiting-box hidden">
+            <div style="font-size:18px;font-weight:900;color:#a7f3d0;">✅ 입장 완료! 준비되었습니다!</div>
+            <p id="waiting-count-text" style="margin:6px 0 0;font-size:14px;color:#e2e8f0;">선생님이 시작 버튼을 누르면 바로 보스 레이드가 시작됩니다!</p>
+          </div>
+
+          <div class="controls-strip" style="margin-top:16px;">
+            <span><strong>WASD/화살표</strong> 이동</span>
+            <span><strong>클릭</strong> 공격</span>
+            <span><strong>F</strong> 자동공격</span>
+            <span><strong>Space/우클릭</strong> 궁극기</span>
+            <span><strong>Q</strong> 개인 퀴즈(📖 무적 보호막)</span>
+            <span><strong>태블릿</strong> 터치 조이스틱 자동지원</span>
+          </div>
+
+          <div style="margin-top:14px;">
+            <div class="field-label">현재 접속한 우리 반 친구들 (<span id="stu-roster-count">0</span>명)</div>
+            <div id="stu-roster-pills" class="settings-summary"></div>
+          </div>
+        </section>
+
+        <section class="panel right-panel">
+          <div class="panel-head-row">
+            <span class="field-label" style="margin:0;">내 캐릭터 선택 (5종)</span>
+            <span class="hint-text">대기 중에도 바꿀 수 있어요!</span>
+          </div>
+          <div id="stu-char-grid" class="character-grid"></div>
+          <div id="stu-char-detail" class="character-detail"></div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- 2. 학생 인게임 HUD -->
+  <div id="student-hud" class="hud hidden">
+    <div class="hud-top">
+      <div class="hud-top-left">
+        <button id="btn-stu-autoaim" class="hud-icon-btn">🎯 마우스 조준</button>
+        <button id="btn-stu-autofire" class="hud-icon-btn" title="자동 공격 켜기/끄기 (F)">🔫 자동공격 OFF</button>
+      </div>
+
+      <div class="hud-top-center">
+        <div id="stu-boss-board" class="scoreboard boss-scoreboard">
+          <div class="boss-header-row">
+            <span id="stu-stage-badge" class="stage-pill">🏰 1단계</span>
+            <span id="stu-boss-title" class="boss-title">☁️ 보스 준비 중</span>
+            <span id="stu-timer" class="match-timer-sm">01:45</span>
+            <span id="stu-alive" class="allies-badge">👥 0/0 활동</span>
+          </div>
+          <div class="boss-hp-track">
+            <div id="stu-boss-hp-fill" class="boss-hp-fill" style="width:100%;"></div>
+            <span id="stu-boss-hp-text" class="boss-hp-text">0 / 0</span>
+          </div>
+        </div>
+        <div id="stu-royale-board" class="scoreboard royale-scoreboard hidden">
+          <span class="stage-pill royale-pill">🏆 쇼다운</span>
+          <span id="stu-royale-alive" class="royale-stat royale-alive">👥 생존 16 / 16</span>
+          <span id="stu-royale-stars" class="royale-stat royale-stars">⭐ 파워 0</span>
+          <span id="stu-royale-kills" class="royale-stat royale-kills">💥 처치 0</span>
+          <span id="stu-royale-gas" class="royale-stat royale-gas">☠️ 안전</span>
+        </div>
+        <div id="stu-banner" class="hud-banner hidden"></div>
+      </div>
+
+      <div class="hud-top-right">
+        <button id="btn-stu-bgm" class="hud-icon-btn" title="배경음악 토글 (교실 에코 방지 기본 OFF)">🔇🎵</button>
+        <button id="btn-stu-sound" class="hud-icon-btn" title="효과음 토글">🔊</button>
+      </div>
+    </div>
+
+    <div class="hud-bottom">
+      <div id="touch-joystick-zone" class="touch-joystick-zone hidden">
+        <div class="joystick-base"><div id="joystick-knob" class="joystick-knob"></div></div>
+      </div>
+
+      <div id="stu-player-dock" class="player-dock">
+        <div id="stu-buff-bar" class="hud-buff-bar hidden"></div>
+        <div class="dock-char">
+          <span id="stu-hud-emoji" class="dock-emoji">✨</span>
+          <div class="dock-bars">
+            <div class="dock-hp-track">
+              <div id="stu-hp-fill" class="dock-hp-fill" style="width:100%"></div>
+              <span id="stu-hp-text" class="dock-hp-text">3450 / 3450</span>
+            </div>
+            <div class="dock-ammo-row">
+              <div class="ammo-slot"><div id="stu-ammo-0" class="ammo-fill"></div></div>
+              <div class="ammo-slot"><div id="stu-ammo-1" class="ammo-fill"></div></div>
+              <div class="ammo-slot"><div id="stu-ammo-2" class="ammo-fill"></div></div>
+            </div>
+          </div>
+        </div>
+
+        <button id="btn-stu-super" class="action-btn btn-super" disabled>
+          <span class="qbi qbi-md qbi-boost" aria-hidden="true"></span>
+          <span class="action-label">궁극기 <small>[Space]</small></span>
+          <span id="stu-super-pct" class="action-sub">0%</span>
+        </button>
+
+        <button id="btn-stu-quiz" class="action-btn btn-quiz">
+          <span class="qbi qbi-md qbi-shield" aria-hidden="true"></span>
+          <span class="action-label">개인 퀴즈 <small>[Q]</small></span>
+          <span id="stu-quiz-cd" class="action-sub">준비 중</span>
+        </button>
+      </div>
+
+      <div id="stu-spectate-bar" class="spectate-bar hidden">
+        <span id="stu-spectate-text" class="spectate-text">👀 생존 중인 친구를 관전하고 있어요!</span>
+        <button id="btn-spectate-next" class="btn-pill">👀 다음 친구 관전</button>
+      </div>
+
+      <div id="touch-actions" class="touch-actions hidden">
+        <button id="btn-touch-fire" class="touch-circle-btn touch-fire">🎯<br/>공격</button>
+        <button id="btn-touch-super" class="touch-circle-btn touch-super" disabled>⚡<br/>필살</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2-B. K.O.!! 0.9초 중앙 펀치-인 배너 오버레이 -->
+  <div id="ko-banner-overlay" class="ko-banner-overlay hidden">
+    <img src="assets/ui/ko_banner.png" alt="K.O.!!" class="ko-banner-img" />
+  </div>
+
+  <!-- 3. 개인 퀴즈 모달 (전투 중 무적 공부 보호막 가동!) -->
+  <div id="personal-quiz-modal" class="modal-backdrop hidden">
+    <div class="modal-card quiz-card">
+      <div class="study-bubble-banner"><span class="qbi qbi-sm qbi-shield" aria-hidden="true"></span> 무적 공부 보호막 가동 중! 문제를 푸는 동안 보스 공격에 안전해요!</div>
+      <div class="quiz-top-row">
+        <span id="pq-subject" class="quiz-subject-pill">수학</span>
+        <span class="quiz-reward-pill"><span class="qbi qbi-sm qbi-boost" aria-hidden="true"></span> 궁극기 100% + <span class="qbi qbi-sm qbi-potion" aria-hidden="true"></span> 회복 & 구출!</span>
+      </div>
+      <div class="quiz-timer-track"><div id="pq-timer-fill" class="quiz-timer-fill"></div></div>
+      <h2 id="pq-question" class="quiz-question"></h2>
+      <div id="pq-choices" class="quiz-choices"></div>
+      <div id="pq-feedback" class="quiz-feedback hidden"></div>
+    </div>
+  </div>
+
+  <!-- 4. 전원 동시 학급 협동 퀴즈 모달 (보스 대필살기 저지 / 스테이지 보너스) -->
+  <div id="global-quiz-modal" class="modal-backdrop hidden">
+    <div class="modal-card coop-quiz-card">
+      <div class="quiz-top-row">
+        <span id="gq-subject" class="quiz-subject-pill">학급 협동 퀴즈</span>
+        <span id="gq-title-tag" class="quiz-reward-pill">🚨 전원 동시 대필살기 저지!</span>
+      </div>
+      <div class="coop-progress-wrap">
+        <div class="coop-progress-head">
+          <span id="gq-progress-text">우리 반 정답: 0 / 목표 1명</span>
+          <span id="gq-timer-text">14초</span>
+        </div>
+        <div class="coop-progress-track"><div id="gq-progress-fill" class="coop-progress-fill"></div></div>
+      </div>
+      <h2 id="gq-question" class="quiz-question"></h2>
+      <div id="gq-choices" class="quiz-choices"></div>
+      <div id="gq-feedback" class="quiz-feedback hidden"></div>
+    </div>
+  </div>
+
+  <!-- 5. 스테이지 클리어 16인 다수결 업그레이드 투표 모달 -->
+  <div id="vote-modal" class="modal-backdrop hidden">
+    <div class="modal-card stage-clear-card">
+      <div class="stage-clear-banner-wrap">
+        <img src="assets/ui/stage_clear_banner.png" alt="STAGE CLEAR!" class="stage-clear-banner-img" />
+      </div>
+      <p id="vote-sub" class="stage-clear-sub">다음 단계를 위해 원하는 강화 카드를 골라 주세요! (다수결 적용)</p>
+      <div class="upgrade-grid">
+        <button class="upgrade-card" data-vote="power">
+          <div class="up-icon"><span class="qbi qbi-lg qbi-boost" aria-hidden="true"></span></div>
+          <div class="up-title">별빛 화력 +16%</div>
+          <div class="up-desc">팀 전체 공격력 영구 상승 + 체력 45% 회복</div>
+          <div id="vc-power" class="vote-count-badge">0표</div>
+        </button>
+        <button class="upgrade-card" data-vote="vitality">
+          <div class="up-icon"><span class="qbi qbi-lg qbi-potion" aria-hidden="true"></span></div>
+          <div class="up-title">하트 포션 +14%</div>
+          <div class="up-desc">팀 전원 최대 체력 증가 & 100% 완전 회복</div>
+          <div id="vc-vitality" class="vote-count-badge">0표</div>
+        </button>
+        <button class="upgrade-card" data-vote="time_super">
+          <div class="up-icon"><span class="qbi qbi-lg qbi-crown" aria-hidden="true"></span></div>
+          <div class="up-title">황금 왕관 +30초</div>
+          <div class="up-desc">다음 단계 +30초 & 전원 궁극기 100%</div>
+          <div id="vc-time_super" class="vote-count-badge">0표</div>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6. 교사 일시정지 오버레이 -->
+  <div id="stu-pause-modal" class="modal-backdrop hidden">
+    <div class="modal-card pause-card">
+      <div class="pause-emoji">✋</div>
+      <h2>잠시 멈춤! 선생님을 보세요!</h2>
+      <p class="pause-sub">선생님이 일시정지 버튼을 눌렀어요. 안내를 듣고 다시 이어서 해요!</p>
+    </div>
+  </div>
+
+  <!-- 7. 경기 결과 & 칭찬 배지 -->
+  <div id="stu-result-modal" class="modal-backdrop hidden">
+    <div class="modal-card result-card">
+      <div id="stu-res-trophy" class="result-trophy">🏆</div>
+      <h2 id="stu-res-title" class="result-title">도전 완료!</h2>
+      <p id="stu-res-sub" class="result-subtitle"></p>
+      <div id="stu-res-pill" class="result-score-pill"></div>
+      <div class="badges-section-title">🏅 우리 반 다관왕 칭찬 배지</div>
+      <div id="stu-res-badges" class="badges-grid"></div>
+      <p style="font-size:13px;color:#cbd5e1;margin-top:8px;">선생님이 다음 판을 시작하면 자동으로 다시 입장합니다!</p>
+    </div>
+  </div>
+
+  <!-- 8. 보스전 시작 전 패턴 그림 요약 인트로 모달 -->
+  <div id="boss-intro-modal" class="modal-backdrop hidden">
+    <div id="boss-intro-card" class="modal-card boss-intro-card"></div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/sprites.js"></script>
+  <script src="js/fx_shapes.js"></script>
+  <script src="js/boss_intro.js"></script>
+  <script src="js/characters.js"></script>
+  <script src="js/mp_renderer.js"></script>
+  <script src="js/mp_client.js"></script>
+</body>
+</html>

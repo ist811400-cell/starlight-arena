@@ -1,0 +1,11 @@
+Starlight Arena (별빛 아레나) — Sound Effects Credits
+
+All 42 .ogg sound effects packed inside sfx_student.bin (20 student cues) and
+sfx_extra.bin (22 teacher/arena cues) are sourced from Kenney (https://kenney.nl)
+and released under CC0 1.0 Universal (Public Domain) license:
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Included Kenney Packs (Natural Acoustic, Foley & Modern Interface):
+- Impact Sounds (https://kenney.nl/assets/impact-sounds)
+- Interface Sounds (https://kenney.nl/assets/interface-sounds)
+- Music Jingles — Pizzicato, Steel Drum & Brass (https://kenney.nl/assets/music-jingles)

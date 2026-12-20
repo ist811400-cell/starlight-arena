@@ -1,0 +1,12 @@
+{
+  "name": "starlight-arena-classroom",
+  "version": "1.0.0",
+  "description": "별빛 아레나 — 초등 3~6학년 16인+ 실시간 학급 협동 보스 레이드 멀티플레이 서버 (외부 의존성 없음)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

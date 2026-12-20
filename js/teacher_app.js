@@ -1,0 +1,928 @@
+// 별빛 아레나 — 교사 전자칠판 대시보드 & 전체 중계 컨트롤러
+(() => {
+  const { CONFIG, Audio, QRCode, MPRenderer } = window.Starlight;
+
+  const canvas = document.getElementById('spectate-canvas');
+  const renderer = new MPRenderer(canvas, { spectateMode: true });
+
+  const BACKUP_KEY = 'starlight_teacher_quiz_backup_v1';
+  const PIN_SESSION_KEY = 'starlight_teacher_pin_session';
+
+  let ws = null;
+  let authed = false;
+  let latestSnap = null;
+  let currentSettings = { gameMode: 'boss_raid', tempo: 'calm', difficulty: 'normal', quizEnabled: true, quizSubject: '전체', coopPassRate: 65, introMode: 'manual' };
+  let serverSubjects = ['전체'];
+  let serverQuizzes = [];
+  let joinUrl = `${location.origin}`;
+  let bossIntroTimeLeft = 0;
+  let bossIntroDur = 4.5;
+  let soundOn = true;
+  let bgmOn = true; // 교사 전자칠판 기본값: BGM ON + 전체 효과음 ON
+  Audio.setRoleProfile('teacher');
+  let lastBoardUpdateTs = 0;
+
+  const el = {
+    liveBadge: document.getElementById('t-live-badge'),
+    bestBadge: document.getElementById('t-best-badge'),
+    btnStart: document.getElementById('t-btn-start'),
+    btnPause: document.getElementById('t-btn-pause'),
+    btnFinish: document.getElementById('t-btn-finish'),
+    btnLobby: document.getElementById('t-btn-lobby'),
+    btnSound: document.getElementById('t-btn-sound'),
+    btnBgm: document.getElementById('t-btn-bgm'),
+    btnSettings: document.getElementById('t-btn-settings'),
+
+    lobbyView: document.getElementById('t-lobby-view'),
+    spectateView: document.getElementById('t-spectate-view'),
+    qrCanvas: document.getElementById('qr-canvas'),
+    joinUrlBox: document.getElementById('t-join-url'),
+    btnCopy: document.getElementById('t-btn-copy'),
+    rosterNum: document.getElementById('t-roster-num'),
+    scaleHint: document.getElementById('t-scale-hint'),
+    rosterGrid: document.getElementById('t-roster-grid'),
+    settingsChips: document.getElementById('t-settings-chips'),
+    btnModeRaid: document.getElementById('t-mode-raid'),
+    btnModeRoyale: document.getElementById('t-mode-royale'),
+    bossLineup: document.getElementById('t-boss-lineup'),
+    btnAddBots: document.getElementById('t-btn-add-bots'),
+    btnClearBots: document.getElementById('t-btn-clear-bots'),
+
+    spBossBoard: document.getElementById('sp-boss-board'),
+    spRoyaleBoard: document.getElementById('sp-royale-board'),
+    spRoyaleAlive: document.getElementById('sp-royale-alive'),
+    spRoyaleGas: document.getElementById('sp-royale-gas'),
+    spRoyaleTimer: document.getElementById('sp-royale-timer'),
+    spStage: document.getElementById('sp-stage-badge'),
+    spBossTitle: document.getElementById('sp-boss-title'),
+    spTimer: document.getElementById('sp-timer'),
+    spAlive: document.getElementById('sp-alive'),
+    spHpFill: document.getElementById('sp-boss-hp-fill'),
+    spHpText: document.getElementById('sp-boss-hp-text'),
+    spBanner: document.getElementById('sp-banner'),
+    liveBoard: document.getElementById('t-live-board'),
+    boardBody: document.getElementById('t-board-body'),
+    btnToggleBoard: document.getElementById('t-btn-toggle-board'),
+
+    gqModal: document.getElementById('t-global-quiz-modal'),
+    tgqSubject: document.getElementById('tgq-subject'),
+    tgqTag: document.getElementById('tgq-tag'),
+    tgqProgText: document.getElementById('tgq-progress-text'),
+    tgqTimerText: document.getElementById('tgq-timer-text'),
+    tgqProgFill: document.getElementById('tgq-progress-fill'),
+    tgqQuestion: document.getElementById('tgq-question'),
+    tgqChoices: document.getElementById('tgq-choices'),
+    tgqFeedback: document.getElementById('tgq-feedback'),
+
+    koBannerOverlay: document.getElementById('ko-banner-overlay'),
+
+    voteModal: document.getElementById('t-vote-modal'),
+    tvSub: document.getElementById('tv-sub'),
+    tvcPower: document.getElementById('tvc-power'),
+    tvcVitality: document.getElementById('tvc-vitality'),
+    tvcTime: document.getElementById('tvc-time_super'),
+    btnForceNext: document.getElementById('t-btn-force-next'),
+    btnVoteFinish: document.getElementById('t-btn-vote-finish'),
+
+    pauseModal: document.getElementById('t-pause-modal'),
+    btnResume: document.getElementById('t-btn-resume'),
+    btnPauseFinish: document.getElementById('t-btn-pause-finish'),
+    btnPauseLobby: document.getElementById('t-btn-pause-lobby'),
+
+    setModal: document.getElementById('t-settings-modal'),
+    btnCloseSet: document.getElementById('t-btn-close-set'),
+    btnSaveSet: document.getElementById('t-btn-save-set'),
+    btnResetRec: document.getElementById('t-btn-reset-rec'),
+    tsTempo: document.getElementById('ts-tempo'),
+    tsDiff: document.getElementById('ts-diff'),
+    tsPassRate: document.getElementById('ts-passrate'),
+    tsSubject: document.getElementById('ts-subject'),
+    tsQuizOn: document.getElementById('ts-quiz-on'),
+    tsIntroMode: document.getElementById('ts-intro-mode'),
+    quizCount: document.getElementById('t-quiz-count'),
+    quizList: document.getElementById('t-quiz-list'),
+    tqSubject: document.getElementById('tq-subject'),
+    tqAnswer: document.getElementById('tq-answer'),
+    tqQuestion: document.getElementById('tq-question'),
+    tqChoices: [
+      document.getElementById('tq-c0'),
+      document.getElementById('tq-c1'),
+      document.getElementById('tq-c2'),
+      document.getElementById('tq-c3')
+    ],
+    btnAddQuiz: document.getElementById('t-btn-add-quiz'),
+    btnResetQuiz: document.getElementById('t-btn-reset-quiz'),
+    backupStatus: document.getElementById('t-backup-status'),
+    btnRestoreBackup: document.getElementById('t-btn-restore-backup'),
+    tqBulkText: document.getElementById('tq-bulk-text'),
+    btnBulkAdd: document.getElementById('t-btn-bulk-add'),
+
+    pinModal: document.getElementById('t-pin-modal'),
+    pinInput: document.getElementById('t-pin-input'),
+    pinError: document.getElementById('t-pin-error'),
+    btnPinSubmit: document.getElementById('t-btn-pin-submit'),
+
+    resModal: document.getElementById('t-result-modal'),
+    resTrophy: document.getElementById('t-res-trophy'),
+    resTitle: document.getElementById('t-res-title'),
+    resSub: document.getElementById('t-res-sub'),
+    resPill: document.getElementById('t-res-pill'),
+    resBadges: document.getElementById('t-res-badges'),
+    btnAgain: document.getElementById('t-btn-again'),
+    btnResLobby: document.getElementById('t-btn-res-lobby'),
+
+    bossIntroModal: document.getElementById('boss-intro-modal'),
+    bossIntroCard: document.getElementById('boss-intro-card')
+  };
+
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function sendHost(cmd, extra = {}) {
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: 'host_cmd', cmd, ...extra }));
+    }
+  }
+
+  function loadQuizBackup() {
+    try {
+      const raw = localStorage.getItem(BACKUP_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch (e) { /* ignore */ }
+    return null;
+  }
+
+  function saveQuizBackup(list) {
+    try {
+      localStorage.setItem(BACKUP_KEY, JSON.stringify(list));
+    } catch (e) { /* ignore */ }
+    updateBackupStatus();
+  }
+
+  function updateBackupStatus() {
+    const bk = loadQuizBackup();
+    if (bk) {
+      el.backupStatus.textContent = `내 브라우저에 ${bk.length}문항 백업됨 (언제든 서버에 복원 가능)`;
+      el.btnRestoreBackup.disabled = false;
+    } else {
+      el.backupStatus.textContent = '아직 백업된 커스텀 퀴즈가 없습니다.';
+      el.btnRestoreBackup.disabled = true;
+    }
+  }
+
+  function submitTeacherPin(pinStr) {
+    const pin = String(pinStr || '').trim();
+    if (!pin) {
+      el.pinError.textContent = 'PIN 번호를 입력해 주세요!';
+      el.pinError.classList.remove('hidden');
+      return;
+    }
+    el.pinError.classList.add('hidden');
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: 'join_teacher', pin }));
+    }
+  }
+
+  // LAN/Render 짧은 접속 주소 및 오프라인 QR 코드 렌더링
+  fetch('/api/server-info')
+    .then((r) => r.json())
+    .then((info) => {
+      joinUrl = info.joinUrl || location.origin;
+      el.joinUrlBox.textContent = joinUrl;
+      QRCode.renderToCanvas(el.qrCanvas, joinUrl, 210);
+    })
+    .catch(() => {
+      el.joinUrlBox.textContent = joinUrl;
+      QRCode.renderToCanvas(el.qrCanvas, joinUrl, 210);
+    });
+
+  function setViewMode(inMatch) {
+    el.lobbyView.classList.toggle('hidden', inMatch);
+    el.spectateView.classList.toggle('hidden', !inMatch);
+    el.btnStart.classList.toggle('hidden', inMatch);
+    el.btnPause.classList.toggle('hidden', !inMatch);
+    el.btnFinish.classList.toggle('hidden', !inMatch);
+    el.btnLobby.classList.toggle('hidden', !inMatch);
+    if (inMatch) {
+      setTimeout(() => renderer.resize(), 30);
+    }
+  }
+
+  function applyLobby(lobby) {
+    if (lobby.settings) currentSettings = { ...currentSettings, ...lobby.settings };
+    if (lobby.subjects) serverSubjects = lobby.subjects;
+    const roster = lobby.roster || [];
+    const n = roster.length;
+
+    el.liveBadge.textContent = `👥 ${n}명 접속 중`;
+    el.rosterNum.textContent = String(n);
+    const isBR = currentSettings.gameMode === 'battle_royale';
+    el.btnModeRaid.classList.toggle('active', !isBR);
+    el.btnModeRoyale.classList.toggle('active', isBR);
+    el.bossLineup.classList.toggle('hidden', isBR);
+    el.btnStart.textContent = isBR ? '🏆 쇼다운 시작!' : '🚀 레이드 시작!';
+
+    const estHp = Math.round(52000 * (0.35 + Math.max(1, n) * 0.19));
+    el.scaleHint.textContent = isBR
+      ? `🏆 16~30인 배틀로얄 모드! (현재 ${n}명 접속 · 부족한 자리는 스마트 봇이 16명까지 자동 합류합니다)`
+      : (n > 0
+        ? `현재 ${n}명 기준 1단계 보스 체력 자동 설정: 약 ${estHp.toLocaleString()} HP (협동 퀴즈 통과 목표: ${Math.max(1, Math.ceil(n * (currentSettings.coopPassRate / 100)))}명)`
+        : '학생들이 접속하거나 [🤖 테스트 봇 +5명]을 눌러 시작해 보세요!');
+
+    if (lobby.bestRecord && lobby.bestRecord.clearedStages > 0) {
+      el.bestBadge.textContent = `🏆 최고 기록: ${lobby.bestRecord.clearedStages}단계 클리어 (${lobby.bestRecord.reachedStage}단계 도달)`;
+    } else {
+      el.bestBadge.textContent = '🏆 최고 기록: 아직 도전 전';
+    }
+
+    const tempoLabel = (CONFIG.TEMPOS[currentSettings.tempo] || CONFIG.TEMPOS.calm).label;
+    const diffLabel = (CONFIG.DIFFICULTIES[currentSettings.difficulty] || CONFIG.DIFFICULTIES.normal).label;
+    const introLabel = currentSettings.introMode === 'manual' ? '교사 수동 넘김' : (currentSettings.introMode === 'auto6' ? '패턴안내 6초' : '패턴안내 10초');
+    el.settingsChips.innerHTML = `
+      <span class="summary-chip">🏃 ${tempoLabel}</span>
+      <span class="summary-chip">🎚️ ${diffLabel}</span>
+      <span class="summary-chip">🎯 협동 통과 ${currentSettings.coopPassRate}%</span>
+      <span class="summary-chip">🖼️ ${introLabel}</span>
+      <span class="summary-chip">📚 퀴즈 ${currentSettings.quizEnabled ? `ON (${currentSettings.quizSubject})` : 'OFF'}</span>
+    `;
+
+    el.rosterGrid.innerHTML = '';
+    if (roster.length === 0) {
+      el.rosterGrid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:30px;color:#94a3b8;font-weight:700;">아직 접속한 학생이 없습니다. QR 코드를 스캔하거나 테스트 봇을 추가해 보세요!</div>';
+    } else {
+      roster.forEach((p) => {
+        const chip = document.createElement('div');
+        chip.className = 'roster-chip';
+        chip.innerHTML = `
+          <div class="roster-chip-left">
+            <div class="roster-avatar" style="background:${p.color};padding:2px;"><img src="assets/sprites/char_${p.charId || 'spark'}.png" alt="${esc(p.name)}" /></div>
+            <div class="roster-name">${esc(p.name)}</div>
+          </div>
+          <button class="btn-kick" title="내보내기">✕</button>
+        `;
+        chip.querySelector('.btn-kick').addEventListener('click', () => {
+          sendHost('kick_player', { targetId: p.id });
+        });
+        el.rosterGrid.appendChild(chip);
+      });
+    }
+
+    const inMatch = lobby.state === 'boss_intro' || lobby.state === 'playing' || lobby.state === 'paused' || lobby.state === 'global_quiz' || lobby.state === 'stage_clear';
+    setViewMode(inMatch);
+    el.pauseModal.classList.toggle('hidden', lobby.state !== 'paused');
+  }
+
+  function renderQuizBank(quizzes) {
+    el.quizCount.textContent = String(quizzes.length);
+    el.quizList.innerHTML = '';
+    quizzes.forEach((q, idx) => {
+      const row = document.createElement('div');
+      row.className = 'quiz-item';
+      row.innerHTML = `
+        <div><strong>[${esc(q.subject)}]</strong> ${esc(q.question)}
+          <div style="color:#86efac;font-size:12px;">정답: ${q.answer + 1}번 (${esc(q.choices[q.answer] || '')})</div>
+        </div>
+        <button class="quiz-item-del">삭제</button>
+      `;
+      row.querySelector('.quiz-item-del').addEventListener('click', () => {
+        pendingBackupSave = true;
+        sendHost('delete_quiz', { index: idx });
+      });
+      el.quizList.appendChild(row);
+    });
+  }
+
+  function connect() {
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    ws = new WebSocket(`${proto}//${location.host}`);
+
+    ws.addEventListener('open', () => {
+      const savedPin = sessionStorage.getItem(PIN_SESSION_KEY);
+      if (savedPin) {
+        submitTeacherPin(savedPin);
+      } else {
+        el.pinModal.classList.remove('hidden');
+        setTimeout(() => el.pinInput.focus(), 60);
+      }
+    });
+    ws.addEventListener('close', () => {
+      authed = false;
+      setTimeout(connect, 2000);
+    });
+    ws.addEventListener('message', (ev) => {
+      let msg;
+      try { msg = JSON.parse(ev.data); } catch (e) { return; }
+      handleMsg(msg);
+    });
+  }
+
+  function hideBossIntro() {
+    bossIntroTimeLeft = 0;
+    el.bossIntroModal.classList.add('hidden');
+  }
+
+  function handleMsg(msg) {
+    if (msg.type === 'teacher_auth_ok') {
+      authed = true;
+      const entered = el.pinInput.value.trim() || sessionStorage.getItem(PIN_SESSION_KEY) || '';
+      if (entered) sessionStorage.setItem(PIN_SESSION_KEY, entered);
+      el.pinModal.classList.add('hidden');
+      el.pinError.classList.add('hidden');
+      Audio.unlock();
+      if (bgmOn) Audio.startBgm('lobby');
+      return;
+    }
+    if (msg.type === 'teacher_auth_fail') {
+      authed = false;
+      sessionStorage.removeItem(PIN_SESSION_KEY);
+      el.pinModal.classList.remove('hidden');
+      el.pinError.textContent = msg.message || 'PIN 번호가 올바르지 않습니다.';
+      el.pinError.classList.remove('hidden');
+      el.pinInput.select();
+      return;
+    }
+    if (msg.type === 'toast' && msg.message) {
+      alert(msg.message);
+      return;
+    }
+    if (msg.type === 'welcome') {
+      renderer.setMapInfo(msg.map);
+      if (msg.lobby && authed) applyLobby(msg.lobby);
+      return;
+    }
+    if (msg.type === 'map_info' && msg.map) {
+      renderer.setMapInfo(msg.map);
+      return;
+    }
+    if (msg.type === 'lobby_state') { if (authed) applyLobby(msg); return; }
+    if (msg.type === 'quiz_bank') {
+      serverSubjects = msg.subjects || ['전체'];
+      serverQuizzes = msg.quizzes || [];
+      renderQuizBank(serverQuizzes);
+      // 퀴즈가 수정되어 돌아오면 교사 브라우저에 자동 백업 유지
+      if (serverQuizzes.length > 0 && pendingBackupSave) {
+        pendingBackupSave = false;
+        saveQuizBackup(serverQuizzes);
+      }
+      return;
+    }
+    if (msg.type === 'match_started') {
+      hideBossIntro();
+      el.resModal.classList.add('hidden');
+      el.gqModal.classList.add('hidden');
+      el.voteModal.classList.add('hidden');
+      Audio.clearBgmDuck();
+      Audio.setBgmRate(1.0);
+      setViewMode(true);
+      const isBR = msg.gameMode === 'battle_royale' || currentSettings.gameMode === 'battle_royale';
+      el.spBossBoard.classList.toggle('hidden', isBR);
+      el.spRoyaleBoard.classList.toggle('hidden', !isBR);
+      Audio.startBgm(isBR ? 'royale' : 'battle');
+      return;
+    }
+    if (msg.type === 'boss_intro') {
+      if (authed && window.Starlight.BossIntro) {
+        setViewMode(true);
+        el.resModal.classList.add('hidden');
+        el.gqModal.classList.add('hidden');
+        el.voteModal.classList.add('hidden');
+        Audio.unduckBgm('stage_clear');
+        Audio.unduckBgm('ko');
+        Audio.unduckBgm('quiz');
+        window.Starlight.BossIntro.renderInto(el.bossIntroCard, { ...msg, allowSkip: true });
+        Audio.playBossIntro();
+        bossIntroDur = msg.manualHold ? 0 : (msg.duration || 10);
+        bossIntroTimeLeft = bossIntroDur;
+        el.bossIntroModal.classList.remove('hidden');
+        const skipBtn = el.bossIntroCard.querySelector('#btn-bi-skip');
+        if (skipBtn) {
+          skipBtn.addEventListener('click', () => {
+            Audio.playClick();
+            sendHost('skip_boss_intro');
+          });
+        }
+      }
+      return;
+    }
+    if (msg.type === 'boss_intro_done') {
+      hideBossIntro();
+      return;
+    }
+    if (msg.type === 'return_lobby') {
+      hideBossIntro();
+      syncTeacherKoBanner(false);
+      Audio.clearBgmDuck();
+      Audio.setBgmRate(1.0);
+      Audio.startBgm('lobby');
+      el.resModal.classList.add('hidden');
+      el.gqModal.classList.add('hidden');
+      el.voteModal.classList.add('hidden');
+      el.pauseModal.classList.add('hidden');
+      setViewMode(false);
+      return;
+    }
+    if (msg.type === 'pause_state') {
+      el.pauseModal.classList.toggle('hidden', !msg.paused);
+      if (msg.paused) Audio.stopBgm();
+      else Audio.startBgm(currentSettings.gameMode === 'battle_royale' ? 'royale' : 'battle');
+      return;
+    }
+    if (msg.type === 'snap') {
+      latestSnap = msg;
+      renderer.ingestEvents(msg.ev, !!msg.angDeg);
+      handleSpectateSfx(msg.ev);
+      if (msg.st === 'playing' && !el.bossIntroModal.classList.contains('hidden')) {
+        hideBossIntro();
+      }
+      updateSpectateHud(msg);
+      return;
+    }
+
+    if (msg.type === 'global_quiz_start') {
+      Audio.playShieldUp();
+      Audio.duckBgm('quiz');
+      el.tgqSubject.textContent = msg.subject;
+      el.tgqTag.innerHTML = msg.kind === 'ultimate'
+        ? `<span class="qbi qbi-sm qbi-shield" aria-hidden="true"></span> [${esc(msg.ultimateName)}] 전원 동시 협동 저지! (목표 ${msg.target}명)`
+        : `<span class="qbi qbi-sm qbi-crown" aria-hidden="true"></span> ${msg.stage}단계 클리어 보너스 협동 퀴즈!`;
+      el.tgqQuestion.textContent = msg.question;
+      el.tgqProgText.textContent = `우리 반 정답: 0 / 목표 ${msg.target}명 (총 ${msg.total}명)`;
+      el.tgqTimerText.textContent = `${msg.timeLimit}초`;
+      el.tgqProgFill.style.width = '0%';
+      const gqCard = el.gqModal.querySelector('.coop-quiz-card');
+      const gqWrap = el.gqModal.querySelector('.coop-progress-wrap');
+      if (gqCard) gqCard.classList.remove('urgent-3s', 'quiz-fx-correct', 'quiz-fx-wrong');
+      if (gqWrap) gqWrap.classList.remove('urgent-3s');
+      el.tgqFeedback.classList.add('hidden');
+      el.tgqChoices.innerHTML = msg.choices.map((c, i) => `<div class="quiz-choice-btn" style="cursor:default;"><span style="color:#fde047;margin-right:6px;">${i + 1}.</span> ${esc(c)}</div>`).join('');
+      el.gqModal.classList.remove('hidden');
+      return;
+    }
+    if (msg.type === 'global_quiz_progress') {
+      el.tgqProgText.textContent = `우리 반 정답: ${msg.correct} / 목표 ${msg.target}명 (응답 ${msg.answered}/${msg.total})`;
+      el.tgqTimerText.textContent = `${Math.ceil(msg.timeLeft)}초`;
+      el.tgqProgFill.style.width = `${Math.min(100, (msg.correct / Math.max(1, msg.target)) * 100)}%`;
+      const isUrg = msg.timeLeft <= 3.0;
+      const gqCard = el.gqModal.querySelector('.coop-quiz-card');
+      const gqWrap = el.gqModal.querySelector('.coop-progress-wrap');
+      if (gqCard) gqCard.classList.toggle('urgent-3s', isUrg);
+      if (gqWrap) gqWrap.classList.toggle('urgent-3s', isUrg);
+      return;
+    }
+    if (msg.type === 'global_quiz_reveal') {
+      const items = el.tgqChoices.querySelectorAll('.quiz-choice-btn');
+      if (items[msg.correctIndex]) items[msg.correctIndex].classList.add('correct');
+      const gqCard = el.gqModal.querySelector('.coop-quiz-card');
+      const gqWrap = el.gqModal.querySelector('.coop-progress-wrap');
+      if (gqWrap) gqWrap.classList.remove('urgent-3s');
+      if (gqCard) {
+        gqCard.classList.remove('urgent-3s', 'quiz-fx-correct', 'quiz-fx-wrong');
+        void gqCard.offsetWidth;
+        gqCard.classList.add(msg.passed ? 'quiz-fx-correct' : 'quiz-fx-wrong');
+      }
+      el.tgqFeedback.classList.remove('hidden');
+      const exp = msg.explain ? ` (💡 ${msg.explain})` : '';
+      if (msg.passed) {
+        Audio.playShieldBreak();
+        el.tgqFeedback.style.background = 'rgba(16,185,129,0.28)';
+        el.tgqFeedback.style.color = '#a7f3d0';
+        el.tgqFeedback.textContent = `💥 학급 협동 성공! (${msg.correct}/${msg.total}명 정답 · 정답: ${msg.correctText})${exp}`;
+      } else {
+        Audio.playUltimateBoom();
+        el.tgqFeedback.style.background = 'rgba(225,29,72,0.28)';
+        el.tgqFeedback.style.color = '#fecdd3';
+        el.tgqFeedback.textContent = `🚨 목표 미달! (${msg.correct}/${msg.total}명 정답, 목표 ${msg.target}명 · 정답: ${msg.correctText})${exp}`;
+      }
+      setTimeout(() => {
+        el.gqModal.classList.add('hidden');
+        Audio.unduckBgm('quiz');
+      }, 2400);
+      return;
+    }
+
+    if (msg.type === 'stage_vote_start') {
+      el.gqModal.classList.add('hidden');
+      Audio.unduckBgm('quiz');
+      Audio.unduckBgm('ko');
+      Audio.duckBgm('stage_clear');
+      syncTeacherKoBanner(false);
+      el.tvSub.textContent = `${msg.clearedStage}단계 클리어! · 다음 보스: ${msg.nextBossName} (${msg.nextBossSub})`;
+      el.tvcPower.textContent = '0표';
+      el.tvcVitality.textContent = '0표';
+      el.tvcTime.textContent = '0표';
+      document.querySelectorAll('[data-tcard]').forEach((c) => c.classList.remove('leading'));
+      el.voteModal.classList.remove('hidden');
+      return;
+    }
+    if (msg.type === 'stage_vote_progress') {
+      const pV = msg.counts.power || 0;
+      const vV = msg.counts.vitality || 0;
+      const tV = msg.counts.time_super || 0;
+      el.tvcPower.textContent = `${pV}표`;
+      el.tvcVitality.textContent = `${vV}표`;
+      el.tvcTime.textContent = `${tV}표`;
+      const maxV = Math.max(pV, vV, tV);
+      const mapV = { power: pV, vitality: vV, time_super: tV };
+      document.querySelectorAll('[data-tcard]').forEach((c) => {
+        c.classList.toggle('leading', maxV > 0 && mapV[c.dataset.tcard] === maxV);
+      });
+      return;
+    }
+    if (msg.type === 'stage_vote_done') {
+      el.voteModal.classList.add('hidden');
+      Audio.unduckBgm('stage_clear');
+      return;
+    }
+
+    if (msg.type === 'match_ended' && msg.result) {
+      hideBossIntro();
+      syncTeacherKoBanner(false);
+      Audio.stopBgm();
+      el.gqModal.classList.add('hidden');
+      el.voteModal.classList.add('hidden');
+      el.pauseModal.classList.add('hidden');
+      const r = msg.result;
+      if (r.victory) Audio.playVictory(); else Audio.playDefeat();
+      const isBR = r.gameMode === 'battle_royale';
+      el.resTrophy.textContent = isBR ? '🏆' : (r.victory ? '🏆' : '🌟');
+      el.resTitle.textContent = isBR
+        ? `🏆 ${r.championEmoji || ''} ${r.championName || '우승자'} 최종 우승!!`
+        : (r.clearedStages > 0 ? `🏰 ${r.clearedStages}단계 클리어! (${r.reachedStage}단계 도달)` : '🌟 멋진 도전이었어요!');
+      el.resSub.textContent = r.subtitle;
+      el.resPill.textContent = isBR
+        ? `참여 ${r.playerCount}명 · 별빛 쇼다운 챔피언 파워 스타 ⭐ ${r.championStars || 0}개`
+        : `참여 ${r.playerCount}명 · 필살기 저지 ${r.bossShieldBreaks}회 · 학급 최고 기록 ${r.bestRecord.clearedStages}단계 클리어`;
+      el.resBadges.innerHTML = '';
+      (r.badges || []).forEach((b) => {
+        const card = document.createElement('div');
+        card.className = 'badge-card mine';
+        card.innerHTML = `<div class="badge-icon">${b.icon}</div><div class="badge-title">${b.title}</div><div class="badge-winner">${b.charEmoji} ${esc(b.winner)}</div><div class="badge-detail">${b.detail}</div>`;
+        el.resBadges.appendChild(card);
+      });
+      el.resModal.classList.remove('hidden');
+    }
+  }
+
+  // 교사 전자칠판 메인 스피커용 전체 전투 효과음 (마스터 컴프레서 + 60~90ms 쿨다운 + 최대 4동시 상한으로 30인 난전 클리핑 원천 차단!)
+  function handleSpectateSfx(events) {
+    if (!soundOn || !Array.isArray(events)) return;
+    let playedBoom = false;
+    for (const ev of events) {
+      if (ev.k === 'hit') { Audio.playHit(0, ev.ch || 'spark'); continue; }
+      if (ev.k === 'crate') { Audio.playCrateBreak(); continue; }
+      if (ev.k !== 'sfx') continue;
+      if (ev.n.startsWith('shoot_')) Audio.playShoot(ev.n.slice(6));
+      else if (ev.n === 'player_hurt') Audio.playPlayerHurt();
+      else if (ev.n.startsWith('bs_')) {
+        const parts = ev.n.split('_');
+        Audio.playBossSkill(parts[1] || 'slime', parts[2] || 'slam');
+      } else if (ev.n.startsWith('boss_warn_')) Audio.playBossWarning(ev.n.slice(10));
+      else if (ev.n.startsWith('charge_warn_')) Audio.playChargeWarn(ev.n.slice(12));
+      else if (ev.n === 'boss_defeat_finale') Audio.playBossDefeatFinale();
+      else if (ev.n.startsWith('boss_defeat_')) {
+        if (!playedBoom) { Audio.playBossDefeatBoom(Number(ev.n.slice(12)) || 0); playedBoom = true; }
+      } else if (ev.n.startsWith('pickup_')) Audio.playPickup(ev.n.slice(7));
+      else if (ev.n.startsWith('super_')) Audio.playSuperCast(ev.n.slice(6));
+      else if (ev.n.startsWith('sup_imp_')) Audio.playSuperImpact(ev.n.slice(8));
+      else if (ev.n === 'super_cast') Audio.playSuperCast();
+      else if (ev.n === 'rescue') Audio.playRescue();
+      else if (ev.n === 'boss_warn') Audio.playBossWarning();
+      else if (ev.n === 'boss_slam') Audio.playBossSlam();
+      else if (ev.n === 'charge_warn') Audio.playChargeWarn();
+      else if (ev.n === 'shield_up') Audio.playShieldUp();
+      else if (ev.n === 'shield_break') Audio.playShieldBreak();
+      else if (ev.n === 'ult_boom') Audio.playUltimateBoom();
+      else if (ev.n === 'match_start') Audio.playMatchStart();
+      else if (ev.n === 'power_star') Audio.playPowerStar(2);
+      else if (ev.n.startsWith('buff_') && Audio.playBuffPickup) Audio.playBuffPickup(ev.n.slice(5));
+      else if (ev.n === 'kill_chime') Audio.playKillChime(2);
+      else if (ev.n === 'gas_warn' && Audio.playGasWarn) Audio.playGasWarn();
+      else if (ev.n === 'top3_sting' && Audio.playTop3Sting) Audio.playTop3Sting();
+      else if (ev.n === 'stage_clear') Audio.playStageClear();
+      else if (ev.n === 'quiz_ok') Audio.playQuizCorrect();
+      else if (ev.n === 'quiz_no') Audio.playQuizWrong();
+      else if (ev.n === 'knockout') Audio.playKnockout();
+    }
+  }
+
+  let teacherLastBossHp = null;
+  let teacherBossJoltTimer = null;
+  let lastTeacherHudTs = 0;
+  const teacherHudCache = {};
+  function setTHud(k, node, v) { if (teacherHudCache[k] !== v) { teacherHudCache[k] = v; node.textContent = v; } }
+
+  let teacherKoBannerShown = false;
+  function syncTeacherKoBanner(active) {
+    if (active === teacherKoBannerShown) return;
+    teacherKoBannerShown = active;
+    if (active) {
+      const img = el.koBannerOverlay.querySelector('.ko-banner-img');
+      if (img) {
+        img.style.animation = 'none';
+        void img.offsetWidth;
+        img.style.animation = '';
+      }
+      el.koBannerOverlay.classList.remove('hidden');
+    } else {
+      el.koBannerOverlay.classList.add('hidden');
+    }
+  }
+
+  // 교사 전자칠판 HUD도 최대 10Hz(100ms) + 변경 감지 쓰로틀링!
+  function updateSpectateHud(snap, force = false) {
+    syncTeacherKoBanner(!!snap.ko);
+    Audio.setBgmDuck(!!(snap.df > 0 || snap.ko), 'ko');
+    const now = performance.now();
+    if (!force && now - lastTeacherHudTs < 100) return;
+    lastTeacherHudTs = now;
+
+    const isBR = snap.gm === 'br';
+    if (teacherHudCache.isBR !== isBR) {
+      teacherHudCache.isBR = isBR;
+      el.spBossBoard.classList.toggle('hidden', isBR);
+      el.spRoyaleBoard.classList.toggle('hidden', !isBR);
+    }
+
+    if (isBR) {
+      setTHud('rAlive', el.spRoyaleAlive, `👥 생존 ${snap.ra ?? 0} / ${snap.rt ?? 16}`);
+      const gasStr = (snap.gd || 0) > 0 ? `☠️ 독구름 ${snap.gd}초 후 시작` : '☠️ 독구름 수축 중!';
+      setTHud('rGas', el.spRoyaleGas, gasStr);
+      const s = Math.max(0, Math.ceil(snap.tl || 0));
+      setTHud('rTl', el.spRoyaleTimer, `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`);
+      const isFinal = (snap.ra ?? 16) <= 4;
+      Audio.setBgmRate(isFinal ? 1.08 : 1.0);
+      Audio.setBgmIntensity(isFinal ? 'intense' : 'royale');
+    } else if (snap.b) {
+      setTHud('stg', el.spStage, `🏰 ${snap.stg}단계`);
+      setTHud('bt', el.spBossTitle, `${snap.b.spec.emoji} ${snap.b.spec.name} · ${snap.b.ph}페이즈`);
+      const s = Math.max(0, Math.ceil(snap.tl));
+      setTHud('tl', el.spTimer, `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`);
+      const hpRatio = snap.b.hp / Math.max(1, snap.b.mhp);
+      const hpW = `${Math.round(Math.max(0, hpRatio * 1000)) / 10}%`;
+      if (teacherHudCache.hpW !== hpW) { teacherHudCache.hpW = hpW; el.spHpFill.style.width = hpW; }
+      setTHud('hpT', el.spHpText, `${snap.b.hp.toLocaleString()} / ${snap.b.mhp.toLocaleString()}`);
+      if (teacherLastBossHp !== null && snap.b.hp < teacherLastBossHp && el.spHpFill.parentElement) {
+        const track = el.spHpFill.parentElement;
+        track.classList.add('jolt');
+        clearTimeout(teacherBossJoltTimer);
+        teacherBossJoltTimer = setTimeout(() => track.classList.remove('jolt'), 120);
+      }
+      teacherLastBossHp = snap.b.hp;
+      Audio.setBgmRate(hpRatio <= 0.5 || snap.b.ph >= 2 ? 1.08 : 1.0);
+      Audio.setBgmIntensity(snap.b.ph >= 3 ? 'intense' : 'battle');
+    }
+    const pl = snap.pl || [];
+    let alive = 0;
+    for (let i = 0; i < pl.length; i++) if (!pl[i].tr && !pl[i].el) alive++;
+    setTHud('alive', el.spAlive, `👥 ${alive}/${pl.length} 활동`);
+
+    if (snap.bn) {
+      const changed = teacherHudCache.bnT !== snap.bn.t;
+      if (teacherHudCache.bnHide !== false) { teacherHudCache.bnHide = false; el.spBanner.classList.remove('hidden'); }
+      setTHud('bnT', el.spBanner, snap.bn.t);
+      if (teacherHudCache.bnC !== snap.bn.c) { teacherHudCache.bnC = snap.bn.c; el.spBanner.style.outlineColor = snap.bn.c; }
+      if (changed) {
+        el.spBanner.style.animation = 'none';
+        void el.spBanner.offsetWidth;
+        el.spBanner.style.animation = '';
+      }
+    } else if (teacherHudCache.bnHide !== true) {
+      teacherHudCache.bnHide = true;
+      el.spBanner.classList.add('hidden');
+    }
+
+    // 실시간 학급 중계판 (300ms 쓰로틀 + 내용 변경 시에만 innerHTML 갱신)
+    if (snap.bd && now - lastBoardUpdateTs >= 300) {
+      lastBoardUpdateTs = now;
+      const bd = snap.bd;
+      const rows = (list, fmt) => list && list.length > 0
+        ? list.map((x, i) => `<div class="lb-row"><span>${i + 1}. ${esc(x.n)}</span><span class="lb-val">${fmt(x.v)}</span></div>`).join('')
+        : '<div class="lb-row" style="color:#94a3b8;"><span>집계 대기 중</span><span>-</span></div>';
+      const html = bd.br ? `
+        <div class="lb-status-bar">
+          <span class="lb-stat-pill">👥 생존 ${bd.ra ?? 0}/${bd.rt ?? 16}명</span>
+          <span class="lb-stat-pill">📖 퀴즈 ${bd.sb || 0}명</span>
+        </div>
+        <div class="lb-sec-title">⭐ 파워 스타 TOP 3</div>
+        ${rows(bd.stars, (v) => `⭐ ${v}`)}
+        <div class="lb-sec-title">💥 최다 처치 TOP 3</div>
+        ${rows(bd.kills, (v) => `${v}명`)}
+        <div class="lb-sec-title">🎯 누적 피해량 TOP 3</div>
+        ${rows(bd.dmg, (v) => v.toLocaleString())}
+      ` : `
+        <div class="lb-status-bar">
+          <span class="lb-stat-pill ${bd.tr > 0 ? 'warn' : ''}">🫧 거품 갇힘 ${bd.tr}명</span>
+          <span class="lb-stat-pill">📖 퀴즈 풀이 ${bd.sb}명</span>
+        </div>
+        <div class="lb-sec-title">🎯 누적 피해량 TOP 3</div>
+        ${rows(bd.dmg, (v) => v.toLocaleString())}
+        <div class="lb-sec-title">🤝 친구 구출 왕</div>
+        ${rows(bd.rsc, (v) => `${v}회`)}
+        <div class="lb-sec-title">📚 학급 퀴즈 박사</div>
+        ${rows(bd.qz, (v) => `${v}문제`)}
+      `;
+      if (teacherHudCache.boardHtml !== html) {
+        teacherHudCache.boardHtml = html;
+        el.boardBody.innerHTML = html;
+      }
+    }
+  }
+
+  // ===== 교사 버튼 이벤트 =====
+  el.btnModeRaid.addEventListener('click', () => {
+    Audio.unlock(); Audio.playClick();
+    sendHost('update_settings', { settings: { gameMode: 'boss_raid' } });
+  });
+  el.btnModeRoyale.addEventListener('click', () => {
+    Audio.unlock(); Audio.playClick();
+    sendHost('update_settings', { settings: { gameMode: 'battle_royale' } });
+  });
+
+  el.btnStart.addEventListener('click', () => { Audio.unlock(); Audio.playClick(); sendHost('start_match'); });
+  el.btnAgain.addEventListener('click', () => { Audio.playClick(); sendHost('start_match'); });
+  el.btnPause.addEventListener('click', () => { Audio.playClick(); sendHost('toggle_pause'); });
+  el.btnResume.addEventListener('click', () => { Audio.playClick(); sendHost('toggle_pause'); });
+  el.btnFinish.addEventListener('click', () => { Audio.playClick(); sendHost('finish_match'); });
+  el.btnPauseFinish.addEventListener('click', () => { Audio.playClick(); sendHost('finish_match'); });
+  el.btnVoteFinish.addEventListener('click', () => { Audio.playClick(); sendHost('finish_match'); });
+  el.btnLobby.addEventListener('click', () => { Audio.playClick(); sendHost('return_lobby'); });
+  el.btnPauseLobby.addEventListener('click', () => { Audio.playClick(); sendHost('return_lobby'); });
+  el.btnResLobby.addEventListener('click', () => { Audio.playClick(); sendHost('return_lobby'); });
+  el.btnForceNext.addEventListener('click', () => { Audio.playClick(); sendHost('force_next_stage'); });
+  el.btnAddBots.addEventListener('click', () => { Audio.playClick(); sendHost('add_bots', { count: 5 }); });
+  el.btnClearBots.addEventListener('click', () => { Audio.playClick(); sendHost('clear_bots'); });
+
+  el.btnSound.addEventListener('click', () => {
+    Audio.unlock();
+    soundOn = !soundOn;
+    Audio.setEnabled(soundOn);
+    el.btnSound.textContent = soundOn ? '🔊 효과음 ON' : '🔇 효과음 OFF';
+    if (soundOn) Audio.playClick();
+  });
+
+  el.btnBgm.addEventListener('click', () => {
+    Audio.unlock();
+    bgmOn = !bgmOn;
+    Audio.setBgmEnabled(bgmOn);
+    if (bgmOn) {
+      if (latestSnap && latestSnap.st === 'playing') {
+        Audio.startBgm(latestSnap.gm === 'br' ? 'royale' : 'battle');
+      } else {
+        Audio.startBgm('lobby');
+      }
+    }
+    el.btnBgm.textContent = bgmOn ? '🎵 BGM ON' : '🎵 BGM OFF';
+    Audio.playClick();
+  });
+
+  el.btnToggleBoard.addEventListener('click', () => {
+    const collapsed = el.liveBoard.classList.toggle('collapsed');
+    el.btnToggleBoard.textContent = collapsed ? '▸' : '▾';
+  });
+
+  el.btnCopy.addEventListener('click', () => {
+    navigator.clipboard?.writeText(joinUrl).then(() => {
+      el.btnCopy.textContent = '✅ 복사됨!';
+      setTimeout(() => { el.btnCopy.textContent = '📋 주소 복사'; }, 1500);
+    }).catch(() => {});
+  });
+
+  el.btnSettings.addEventListener('click', () => {
+    el.tsTempo.value = currentSettings.tempo;
+    el.tsDiff.value = currentSettings.difficulty;
+    el.tsPassRate.value = String(currentSettings.coopPassRate);
+    el.tsQuizOn.checked = currentSettings.quizEnabled;
+    el.tsIntroMode.value = currentSettings.introMode || 'manual';
+    el.tsSubject.innerHTML = serverSubjects.map((s) => `<option value="${esc(s)}">${s === '전체' ? '전체 과목 혼합' : `${esc(s)} 집중 출제`}</option>`).join('');
+    el.tsSubject.value = serverSubjects.includes(currentSettings.quizSubject) ? currentSettings.quizSubject : '전체';
+    el.setModal.classList.remove('hidden');
+  });
+  el.btnCloseSet.addEventListener('click', () => el.setModal.classList.add('hidden'));
+  el.btnSaveSet.addEventListener('click', () => {
+    sendHost('update_settings', {
+      settings: {
+        tempo: el.tsTempo.value,
+        difficulty: el.tsDiff.value,
+        coopPassRate: Number(el.tsPassRate.value) || 65,
+        quizSubject: el.tsSubject.value || '전체',
+        quizEnabled: el.tsQuizOn.checked,
+        introMode: el.tsIntroMode.value || 'manual'
+      }
+    });
+    el.setModal.classList.add('hidden');
+  });
+  el.btnResetRec.addEventListener('click', () => {
+    if (confirm('우리 반 최고 기록을 초기화할까요?')) sendHost('reset_record');
+  });
+
+  document.querySelectorAll('.tab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+      document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById(`tab-${btn.dataset.tab}`).classList.add('active');
+    });
+  });
+
+  let pendingBackupSave = false;
+
+  el.btnPinSubmit.addEventListener('click', () => submitTeacherPin(el.pinInput.value));
+  el.pinInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') submitTeacherPin(el.pinInput.value);
+  });
+
+  el.btnAddQuiz.addEventListener('click', () => {
+    const q = el.tqQuestion.value.trim();
+    const choices = el.tqChoices.map((i) => i.value.trim());
+    if (!q || choices.some((c) => !c)) { alert('문제와 보기 4개를 모두 입력해 주세요!'); return; }
+    pendingBackupSave = true;
+    sendHost('add_quiz', {
+      quiz: { subject: el.tqSubject.value.trim() || '우리반', question: q, choices, answer: Number(el.tqAnswer.value) }
+    });
+    el.tqQuestion.value = '';
+    el.tqChoices.forEach((i) => { i.value = ''; });
+  });
+
+  el.btnBulkAdd.addEventListener('click', () => {
+    const raw = el.tqBulkText.value.trim();
+    if (!raw) { alert('붙여넣을 퀴즈 내용을 입력해 주세요!'); return; }
+    const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const parsed = [];
+    for (const line of lines) {
+      const parts = line.split('|').map((s) => s.trim());
+      if (parts.length < 7) continue;
+      const ans = Math.max(0, Math.min(3, (Number(parts[6]) || 1) - 1));
+      parsed.push({
+        subject: parts[0] || '우리반',
+        question: parts[1],
+        choices: [parts[2], parts[3], parts[4], parts[5]],
+        answer: ans
+      });
+    }
+    if (parsed.length === 0) {
+      alert('형식에 맞는 문제가 없습니다.\n예: 수학 | 7×8은? | 54 | 56 | 63 | 64 | 2');
+      return;
+    }
+    pendingBackupSave = true;
+    sendHost('bulk_add_quizzes', { quizzes: parsed });
+    el.tqBulkText.value = '';
+  });
+
+  el.btnRestoreBackup.addEventListener('click', () => {
+    const bk = loadQuizBackup();
+    if (!bk || bk.length === 0) {
+      alert('브라우저에 백업된 퀴즈가 없습니다.');
+      return;
+    }
+    if (confirm(`브라우저에 백업된 ${bk.length}문항으로 서버 퀴즈를 복원할까요?`)) {
+      sendHost('replace_quizzes', { quizzes: bk });
+    }
+  });
+
+  el.btnResetQuiz.addEventListener('click', () => {
+    if (confirm('기본 32문항으로 되돌릴까요?')) {
+      pendingBackupSave = true;
+      sendHost('reset_quizzes');
+    }
+  });
+
+  updateBackupStatus();
+
+  window.addEventListener('resize', () => renderer.resize());
+  window.addEventListener('keydown', (e) => {
+    if (document.activeElement && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+    if (!el.bossIntroModal.classList.contains('hidden') && (e.code === 'Space' || e.code === 'Enter')) {
+      e.preventDefault();
+      Audio.playClick();
+      sendHost('skip_boss_intro');
+    }
+  });
+
+  let lastTs = performance.now();
+  let lastIntroDomTs = 0;
+  function frame(ts) {
+    const dt = Math.min(0.05, (ts - lastTs) / 1000);
+    lastTs = ts;
+    if (bossIntroTimeLeft > 0) {
+      bossIntroTimeLeft = Math.max(0, bossIntroTimeLeft - dt);
+      if (ts - lastIntroDomTs >= 100) {
+        lastIntroDomTs = ts;
+        const fill = el.bossIntroCard.querySelector('#bi-timer-fill');
+        const txt = el.bossIntroCard.querySelector('#bi-countdown-text');
+        if (fill) fill.style.width = `${Math.round(Math.max(0, (bossIntroTimeLeft / Math.max(0.1, bossIntroDur)) * 100))}%`;
+        if (txt) txt.textContent = `${Math.max(1, Math.ceil(bossIntroTimeLeft))}초 후 전투 시작!`;
+      }
+    }
+    if (!el.spectateView.classList.contains('hidden')) {
+      renderer.render(latestSnap, dt);
+    }
+    requestAnimationFrame(frame);
+  }
+
+  connect();
+  requestAnimationFrame(frame);
+})();

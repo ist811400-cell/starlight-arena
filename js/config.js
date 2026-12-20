@@ -1,0 +1,309 @@
+// 별빛 아레나 (Starlight Arena) — 전역 설정, 게임 템포, 강화된 단계별 보스 챌린지 스펙
+window.Starlight = window.Starlight || {};
+
+window.Starlight.CONFIG = {
+  TILE_SIZE: 56,
+  MAP_COLS: 24,
+  MAP_ROWS: 18,
+  WORLD_WIDTH: 24 * 56,
+  WORLD_HEIGHT: 18 * 56,
+
+  TILE: {
+    FLOOR: 0,
+    WALL: 1,
+    BUSH: 2,
+    CRATE: 3,
+    WATER: 4,
+    MINE: 5,
+    SPAWN_BLUE: 6,
+    SPAWN_RED: 7,
+    BOSS_SPAWN: 8
+  },
+
+  MODES: {
+    STAR_GRAB: 'star_grab',
+    BOSS_RAID: 'boss_raid',
+    BATTLE_ROYALE: 'battle_royale'
+  },
+
+  // 게임 템포 프리셋 (묵직하고 안정된 조작감·여유로운 행동 호흡!)
+  TEMPOS: {
+    calm: {
+      id: 'calm',
+      label: '여유롭게 (초등 추천)',
+      moveMult: 0.84,
+      bulletMult: 0.86,
+      reloadMult: 1.28,
+      aiFireMult: 1.65,
+      bossAttackMult: 1.54,
+      telegraphTime: 2.35,
+      chargeWindup: 1.75,
+      beamWindup: 2.35
+    },
+    normal: {
+      id: 'normal',
+      label: '보통 속도',
+      moveMult: 0.90,
+      bulletMult: 0.92,
+      reloadMult: 1.16,
+      aiFireMult: 1.38,
+      bossAttackMult: 1.30,
+      telegraphTime: 2.05,
+      chargeWindup: 1.48,
+      beamWindup: 2.05
+    },
+    fast: {
+      id: 'fast',
+      label: '빠르게 (아케이드)',
+      moveMult: 1.00,
+      bulletMult: 1.00,
+      reloadMult: 1.04,
+      aiFireMult: 1.12,
+      bossAttackMult: 1.10,
+      telegraphTime: 1.72,
+      chargeWindup: 1.22,
+      beamWindup: 1.72
+    }
+  },
+
+  DIFFICULTIES: {
+    easy: {
+      id: 'easy',
+      label: '쉬움 (3~4학년 추천)',
+      enemyDmgMult: 0.72,
+      enemyAimJitter: 0.26,
+      enemyFireDelay: 0.55,
+      allySmartness: 0.75,
+      bossHpMult: 0.8,
+      bossDmgMult: 0.75,
+      bossSpeedMult: 0.86
+    },
+    normal: {
+      id: 'normal',
+      label: '보통 (5~6학년 추천)',
+      enemyDmgMult: 0.92,
+      enemyAimJitter: 0.16,
+      enemyFireDelay: 0.32,
+      allySmartness: 0.65,
+      bossHpMult: 1.0,
+      bossDmgMult: 1.0,
+      bossSpeedMult: 1.0
+    },
+    hard: {
+      id: 'hard',
+      label: '도전 (고수 모드)',
+      enemyDmgMult: 1.15,
+      enemyAimJitter: 0.08,
+      enemyFireDelay: 0.16,
+      allySmartness: 0.55,
+      bossHpMult: 1.32,
+      bossDmgMult: 1.25,
+      bossSpeedMult: 1.12
+    }
+  },
+
+  // 협력 모드: 가파른 난이도 곡선 & 고유 시그니처 패턴·대필살기 보유 보스 5종 (+무한)
+  BOSS_STAGES: [
+    {
+      stage: 1,
+      id: 'slime',
+      name: '몽실 먹구름 슬라임',
+      emoji: '☁️',
+      subtitle: '1단계 · 점프 돌진 & 점액 지대',
+      ultimateName: '거대 슬라임 대지진',
+      ultimateChargeSec: 15,
+      baseHp: 52000,
+      stageTime: 100,
+      radius: 44,
+      speed: 58,
+      baseDamage: 620,
+      heavyDamage: 1200,
+      bodyColor: '#0284c7',
+      strokeColor: '#bae6fd',
+      eyeColor: '#fef08a',
+      attackColor: '#38bdf8',
+      attackGlow: '#bae6fd',
+      hazardColor: '#0ea5e9',
+      shieldThresholds: [0.5],
+      minionMax: 2,
+      patternStyle: 'slime',
+      floorColors: ['#312e81', '#2e2a76']
+    },
+    {
+      stage: 2,
+      id: 'storm_king',
+      name: '번개 먹구름 대왕',
+      emoji: '🌩️',
+      subtitle: '2단계 · 십자(+) 번개 레인 & 번개 돌진',
+      ultimateName: '초대형 천둥 대벼락',
+      ultimateChargeSec: 14,
+      baseHp: 76000,
+      stageTime: 105,
+      radius: 48,
+      speed: 68,
+      baseDamage: 720,
+      heavyDamage: 1420,
+      bodyColor: '#4c1d95',
+      strokeColor: '#d8b4fe',
+      eyeColor: '#fde047',
+      attackColor: '#8b5cf6',
+      attackGlow: '#ddd6fe',
+      hazardColor: '#7c3aed',
+      shieldThresholds: [0.62, 0.25],
+      minionMax: 3,
+      patternStyle: 'storm',
+      floorColors: ['#2e1065', '#3b0764']
+    },
+    {
+      stage: 3,
+      id: 'lava_golem',
+      name: '화산 마그마 용왕',
+      emoji: '🔥',
+      subtitle: '3단계 · 마그마 오라 각성 & 연쇄 화산 운석',
+      ultimateName: '화산 대폭발 운석우',
+      ultimateChargeSec: 13,
+      baseHp: 108000,
+      stageTime: 115,
+      radius: 52,
+      speed: 72,
+      baseDamage: 810,
+      heavyDamage: 1620,
+      bodyColor: '#9a3412',
+      strokeColor: '#fdba74',
+      eyeColor: '#fef08a',
+      attackColor: '#f97316',
+      attackGlow: '#fed7aa',
+      hazardColor: '#ea580c',
+      shieldThresholds: [0.68, 0.30],
+      minionMax: 3,
+      patternStyle: 'lava',
+      phase2TempoMult: 0.76,
+      phase2Aura: { outer: 'rgba(249, 115, 22, 0.34)', inner: 'rgba(253, 224, 71, 0.24)', ring: 'rgba(251, 146, 60, 0.78)' },
+      floorColors: ['#3f1708', '#351206']
+    },
+    {
+      stage: 4,
+      id: 'frost_yeti',
+      name: '절대영도 빙하 황제',
+      emoji: '❄️',
+      subtitle: '4단계 · 서리 오라 · 2연속 돌진 & X/+ 교차 빙결 광선',
+      ultimateName: '절대영도 빙하 폭풍',
+      ultimateChargeSec: 12,
+      baseHp: 148000,
+      stageTime: 120,
+      radius: 54,
+      speed: 78,
+      baseDamage: 890,
+      heavyDamage: 1780,
+      bodyColor: '#0369a1',
+      strokeColor: '#67e8f9',
+      eyeColor: '#e0f2fe',
+      attackColor: '#22d3ee',
+      attackGlow: '#cffafe',
+      hazardColor: '#06b6d4',
+      shieldThresholds: [0.72, 0.44, 0.18],
+      minionMax: 4,
+      patternStyle: 'frost',
+      phase2TempoMult: 0.72,
+      phase2Aura: { outer: 'rgba(34, 211, 238, 0.34)', inner: 'rgba(186, 230, 253, 0.26)', ring: 'rgba(103, 232, 249, 0.8)' },
+      floorColors: ['#164e63', '#124356']
+    },
+    {
+      stage: 5,
+      id: 'star_dragon',
+      name: '암흑 별빛 대황제',
+      emoji: '🐉',
+      subtitle: '5단계 · 성운 폭주 오라 · 8방향 광선 · 2연속 급습 & 낙뢰',
+      ultimateName: '별빛 소멸 초신성',
+      ultimateChargeSec: 11,
+      baseHp: 198000,
+      stageTime: 130,
+      radius: 56,
+      speed: 84,
+      baseDamage: 980,
+      heavyDamage: 1960,
+      bodyColor: '#581c87',
+      strokeColor: '#facc15',
+      eyeColor: '#fde047',
+      attackColor: '#ec4899',
+      attackGlow: '#fbcfe8',
+      hazardColor: '#db2777',
+      shieldThresholds: [0.76, 0.50, 0.22],
+      minionMax: 5,
+      patternStyle: 'dragon',
+      phase2TempoMult: 0.68,
+      phase2Aura: { outer: 'rgba(168, 85, 247, 0.36)', inner: 'rgba(250, 204, 21, 0.24)', ring: 'rgba(244, 114, 182, 0.82)' },
+      floorColors: ['#1e1b4b', '#311042']
+    }
+  ],
+
+  COMBAT: {
+    MAX_AMMO: 3,
+    AUTO_HEAL_DELAY: 3.2,
+    AUTO_HEAL_DELAY_RAID: 4.8,     // 협력모드는 피해가 누적되도록 자동회복 시작 지연
+    AUTO_HEAL_RATE: 0.12,
+    AUTO_HEAL_RATE_RAID: 0.065,    // 협력모드 자동회복량 절제 (힐러 & 회피 중요!)
+    RESPAWN_TIME: 4.5,
+    SPAWN_SHIELD_TIME: 2.5,
+    BUSH_REVEAL_DIST: 150,
+    BUSH_SHOOT_REVEAL: 1.2,
+    GEM_SPAWN_INTERVAL: 7.5,
+    GEM_WIN_TARGET: 10,
+    GEM_COUNTDOWN: 10.0,
+    RESCUE_TIME: 2.0,
+    RESCUE_RADIUS: 88,
+    QUIZ_COOLDOWN_STAR: 20.0,
+    QUIZ_COOLDOWN_RAID: 14.0,
+    QUIZ_INITIAL_WAIT: 4.0,
+    QUIZ_BUFF_DURATION: 5.5,
+    SHIELD_DAMAGE_REDUCTION: 0.18,
+    SHIELD_BREAK_STUN: 3.5,
+    SHIELD_BREAK_BONUS_HP: 0.09
+  },
+
+  TEAM: {
+    BLUE: 'blue',
+    RED: 'red'
+  },
+
+  BOT_NAMES: {
+    ALLY: ['하늘별', '민트초코', '구름요정', '햇살이', '무지개', '달빛소년', '별사탕'],
+    ENEMY: ['번개돌이', '파도왕', '불꽃꼬마', '도토리', '혜성군', '바람결', '코코아']
+  },
+
+  DEFAULT_SETTINGS: {
+    playerName: '우리반 영웅',
+    difficulty: 'normal',
+    tempo: 'calm',
+    matchDuration: 120,
+    quizEnabled: true,
+    quizSubject: '전체',
+    autoAimMode: false,
+    autoFireMode: false,
+    soundEnabled: true,
+    bgmEnabled: true
+  }
+};
+
+window.Starlight.getBossStageSpec = function (stageNum) {
+  const list = window.Starlight.CONFIG.BOSS_STAGES;
+  if (stageNum <= list.length) {
+    return { ...list[stageNum - 1] };
+  }
+  const extra = stageNum - list.length;
+  const base = list[(stageNum - 1) % list.length];
+  return {
+    ...base,
+    stage: stageNum,
+    name: `각성한 ${base.name} Lv.${stageNum}`,
+    subtitle: `${stageNum}단계 · 전설의 무한 도전!`,
+    ultimateChargeSec: 11,
+    baseHp: Math.round(188000 * Math.pow(1.3, extra)),
+    stageTime: 125,
+    speed: Math.min(96, base.speed + extra * 4),
+    baseDamage: Math.round(base.baseDamage * (1 + extra * 0.12)),
+    heavyDamage: Math.round(base.heavyDamage * (1 + extra * 0.12)),
+    shieldThresholds: [0.76, 0.5, 0.24],
+    minionMax: Math.min(5, 4 + Math.floor(extra / 2))
+  };
+};

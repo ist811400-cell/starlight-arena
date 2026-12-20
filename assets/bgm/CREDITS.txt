@@ -1,0 +1,15 @@
+Starlight Arena (별빛 아레나) — Background Music (BGM) Credits
+
+All 4 background music tracks in this directory are composed by Kevin MacLeod (incompetech.com)
+and licensed under Creative Commons: By Attribution 4.0 License:
+http://creativecommons.org/licenses/by/4.0/
+
+Included Tracks:
+1. bgm_lobby.mp3 — "Adventures in Adventureland" Kevin MacLeod (incompetech.com)
+   Licensed under Creative Commons: By Attribution 4.0 License
+2. bgm_battle.mp3 — "Call to Adventure" Kevin MacLeod (incompetech.com)
+   Licensed under Creative Commons: By Attribution 4.0 License
+3. bgm_royale.mp3 — "Funk Game Loop" Kevin MacLeod (incompetech.com)
+   Licensed under Creative Commons: By Attribution 4.0 License
+4. bgm_intense.mp3 — "Clash Defiant" Kevin MacLeod (incompetech.com)
+   Licensed under Creative Commons: By Attribution 4.0 License

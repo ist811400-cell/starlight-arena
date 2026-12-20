@@ -1,0 +1,211 @@
+// 별빛 아레나 — 커스텀 스프라이트 + 1~5단계 2×2 타일 시트 + VFX 시트 로더 & 흰색 피격 플래시 캐시
+window.Starlight = window.Starlight || {};
+
+window.Starlight.Sprites = (() => {
+  const MAP = {
+    // 5종 스타 브롤러
+    char_splash: 'assets/sprites/char_splash.png',
+    char_spark:  'assets/sprites/char_spark.png',
+    char_bloom:  'assets/sprites/char_bloom.png',
+    char_dash:   'assets/sprites/char_dash.png',
+    char_popo:   'assets/sprites/char_popo.png',
+    // 5종 단계별 보스 (3~5단계: 왕관 용왕 3부작!)
+    boss_slime:  'assets/sprites/boss_slime.png',
+    boss_storm:  'assets/sprites/boss_storm.png',
+    boss_lava:   'assets/sprites/boss_stage3.png',
+    boss_yeti:   'assets/sprites/boss_stage4.png',
+    boss_dragon: 'assets/sprites/boss_stage5.png',
+    // 1~5단계 2×2 타일 시트 (TL=상자, TR=덤불, BL=벽, BR=바닥)
+    stage1_tiles: 'assets/tiles/stage1_tiles.png',
+    stage2_tiles: 'assets/tiles/stage2_tiles.png',
+    stage3_tiles: 'assets/tiles/stage3_tiles.png',
+    stage4_tiles: 'assets/tiles/stage4_tiles.png',
+    stage5_tiles: 'assets/tiles/stage5_tiles.png',
+    // 2×2 VFX 시트 (TL=타격, TR=번개, BL=아군 링, BR=보스 경고 링)
+    vfx_sheet: 'assets/vfx/vfx_sheet.png'
+  };
+
+  // 4포즈 2×2 모션 스프라이트 시트 (0:좌상 대기 / 1:우상 이동 / 2:좌하 공격·예고 / 3:우하 필살기·발동)
+  const SHEET_MAP = {
+    char_splash: 'assets/sprites/sheets/char_splash_sheet.png',
+    char_spark:  'assets/sprites/sheets/char_spark_sheet.png',
+    char_bloom:  'assets/sprites/sheets/char_bloom_sheet.png',
+    char_dash:   'assets/sprites/sheets/char_dash_sheet.png',
+    char_popo:   'assets/sprites/sheets/char_popo_sheet.png',
+    boss_lava:   'assets/sprites/sheets/boss_stage3_sheet.png'
+  };
+
+  const BOSS_ID_TO_KEY = {
+    slime: 'boss_slime',
+    storm_king: 'boss_storm',
+    lava_golem: 'boss_lava',
+    magma_king: 'boss_lava',
+    frost_yeti: 'boss_yeti',
+    frost_emperor: 'boss_yeti',
+    star_dragon: 'boss_dragon'
+  };
+
+  const images = {};
+  const flashMasks = {};
+  const sheetImages = {};
+  const sheetFlashMasks = {};
+  let tileSheetVersion = 0;
+
+  function buildFlashMask(img) {
+    try {
+      const c = document.createElement('canvas');
+      c.width = img.naturalWidth || 256;
+      c.height = img.naturalHeight || 256;
+      const g = c.getContext('2d');
+      g.drawImage(img, 0, 0);
+      g.globalCompositeOperation = 'source-in';
+      g.fillStyle = '#ffffff';
+      g.fillRect(0, 0, c.width, c.height);
+      return c;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function preloadAll() {
+    if (typeof Image === 'undefined') return;
+    Object.keys(MAP).forEach((key) => {
+      const img = new Image();
+      img.onload = () => {
+        images[key] = img;
+        if (key.startsWith('char_') || key.startsWith('boss_')) {
+          flashMasks[key] = buildFlashMask(img);
+        }
+        if (key.endsWith('_tiles')) {
+          tileSheetVersion++;
+        }
+      };
+      img.src = MAP[key];
+    });
+    Object.keys(SHEET_MAP).forEach((key) => {
+      const img = new Image();
+      img.onload = () => {
+        sheetImages[key] = img;
+        sheetFlashMasks[key] = buildFlashMask(img);
+      };
+      img.src = SHEET_MAP[key];
+    });
+  }
+
+  preloadAll();
+
+  // 2×2 타일 시트에서 각 셀 안쪽 8% 패딩을 보정해 크롭·렌더링!
+  function drawTileCell(ctx, sheetImg, cellCol, cellRow, dx, dy, dw, dh, padRatio = 0.08) {
+    if (!sheetImg || !sheetImg.width || !sheetImg.height) return false;
+    const cellW = sheetImg.width / 2;
+    const cellH = sheetImg.height / 2;
+    const padX = cellW * padRatio;
+    const padY = cellH * padRatio;
+    ctx.drawImage(
+      sheetImg,
+      cellCol * cellW + padX,
+      cellRow * cellH + padY,
+      cellW - padX * 2,
+      cellH - padY * 2,
+      dx,
+      dy,
+      dw,
+      dh
+    );
+    return true;
+  }
+
+  // 2×2 vfx_sheet.png 셀 렌더링 (TL=타격, TR=번개, BL=아군 링, BR=보스 경고 링)
+  function drawVfxCell(ctx, cellCol, cellRow, x, y, size, angle = 0, alpha = 1) {
+    const sheet = images.vfx_sheet;
+    if (!sheet || !sheet.width || !sheet.height) return false;
+    const cellW = sheet.width / 2;
+    const cellH = sheet.height / 2;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+    ctx.translate(x, y);
+    if (angle) ctx.rotate(angle);
+    ctx.drawImage(
+      sheet,
+      cellCol * cellW,
+      cellRow * cellH,
+      cellW,
+      cellH,
+      -size / 2,
+      -size / 2,
+      size,
+      size
+    );
+    ctx.restore();
+    return true;
+  }
+
+  // 2×2 4포즈 모션 시트에서 포즈 인덱스(0:좌상 대기, 1:우상 이동, 2:좌하 공격/예고, 3:우하 필살기/발동) 크롭 렌더!
+  function drawPoseCell(ctx, sheetImg, poseIndex, dx, dy, dw, dh) {
+    if (!sheetImg || !sheetImg.width || !sheetImg.height) return false;
+    const idx = Math.max(0, Math.min(3, Math.floor(poseIndex || 0)));
+    const col = idx & 1;
+    const row = (idx >> 1) & 1;
+    const cw = sheetImg.width / 2;
+    const ch = sheetImg.height / 2;
+    ctx.drawImage(sheetImg, col * cw, row * ch, cw, ch, dx, dy, dw, dh);
+    return true;
+  }
+
+  return {
+    getPath(key) {
+      return MAP[key] || '';
+    },
+    getSheetPath(key) {
+      return SHEET_MAP[key] || '';
+    },
+    getCharPath(charId) {
+      return MAP[`char_${charId}`] || MAP.char_spark;
+    },
+    getBossPath(bossId) {
+      const k = BOSS_ID_TO_KEY[bossId] || 'boss_slime';
+      return MAP[k];
+    },
+    getChar(charId) {
+      return images[`char_${charId}`] || null;
+    },
+    getCharFlash(charId) {
+      return flashMasks[`char_${charId}`] || null;
+    },
+    getCharSheet(charId) {
+      return sheetImages[`char_${charId}`] || null;
+    },
+    getCharSheetFlash(charId) {
+      return sheetFlashMasks[`char_${charId}`] || null;
+    },
+    getBoss(bossId) {
+      const k = BOSS_ID_TO_KEY[bossId] || 'boss_slime';
+      return images[k] || null;
+    },
+    getBossFlash(bossId) {
+      const k = BOSS_ID_TO_KEY[bossId] || 'boss_slime';
+      return flashMasks[k] || null;
+    },
+    getBossSheet(bossId) {
+      const k = BOSS_ID_TO_KEY[bossId] || 'boss_slime';
+      return sheetImages[k] || null;
+    },
+    getBossSheetFlash(bossId) {
+      const k = BOSS_ID_TO_KEY[bossId] || 'boss_slime';
+      return sheetFlashMasks[k] || null;
+    },
+    getStageTiles(stageNum = 1) {
+      const idx = ((Math.max(1, Math.floor(stageNum)) - 1) % 5) + 1;
+      return images[`stage${idx}_tiles`] || null;
+    },
+    getVfxSheet() {
+      return images.vfx_sheet || null;
+    },
+    getTileSheetVersion() {
+      return tileSheetVersion;
+    },
+    drawTileCell,
+    drawVfxCell,
+    drawPoseCell
+  };
+})();
