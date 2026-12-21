@@ -574,7 +574,7 @@
       settings
     });
     Audio.clearBgmDuck();
-    if (!isRaid) Audio.playMatchStart();
+    if (!isRaid && !isRoyale) Audio.playMatchStart(); // 쇼다운은 카운트다운이 끝날 때 울린다
     Audio.startBgm(isRoyale ? 'royale' : 'battle');
     renderSettingsSummary();
   }
@@ -713,7 +713,9 @@
       const stars = p.powerStars || 0;
       setHudText('rStars', el.hudRoyaleStars, stars > 0 ? `⭐ 파워 ${stars} (+${stars * 10}%)` : '⭐ 파워 0');
       setHudText('rKills', el.hudRoyaleKills, `💥 처치 ${p.stats.knockouts || 0}`);
-      const gasTxt = engine.royaleGasDelay > 0
+      const gasTxt = engine.royaleTruce > 0
+        ? `🛡️ 전투까지 ${Math.ceil(engine.royaleTruce)}초`
+        : engine.royaleGasDelay > 0
         ? `☠️ 독구름 ${Math.ceil(engine.royaleGasDelay)}초`
         : (engine.stormVignette > 0.15 ? '🚨 독구름 위험!' : '☠️ 독구름 수축 중');
       setHudText('rGas', el.hudRoyaleGas, gasTxt);
@@ -783,8 +785,12 @@
     setHudWidth('pHpW', el.hudHpFill, hpPctStr);
     setHudText('pHpT', el.hudHpText, `${Math.ceil(p.hp)} / ${p.maxHp}`);
 
+    const healing = !!p.wasRegening && !p.dead && !p.trapped;
+    setHudClass('pHeal', el.hudHpFill, 'healing', healing);
+
     if (el.hudBuffBar) {
       const pills = [];
+      if (healing) pills.push('<span class="buff-pill buff-heal">💚 체력 회복 중</span>');
       if ((p.speedBuffTimer || 0) > 0.05) {
         const s = p.speedBuffTimer;
         pills.push(`<span class="buff-pill buff-speed${s <= 2 ? ' low' : ''}">⚡ 질주 ${s.toFixed(1)}s</span>`);

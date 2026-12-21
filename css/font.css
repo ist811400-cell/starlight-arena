@@ -1,0 +1,28 @@
+/* 게임용 글꼴: 배민 주아(Jua). SIL Open Font License 1.1 (assets/fonts/OFL.txt)
+   제목, 버튼, 리본, 점수에 쓴다. 퀴즈 문제와 설명은 읽기 쉽게 기본 글꼴 그대로 둔다. */
+@font-face {
+  font-family: 'Starlight Jua'; font-style: normal; font-weight: 100 900; font-display: swap; size-adjust: 108%;
+  src: url('../assets/fonts/jua-korean-400-normal.woff2') format('woff2');
+  unicode-range: U+1100-11FF, U+3130-318F, U+AC00-D7A3;
+}
+@font-face {
+  font-family: 'Starlight Jua'; font-style: normal; font-weight: 100 900; font-display: swap; size-adjust: 108%;
+  src: url('../assets/fonts/jua-latin-400-normal.woff2') format('woff2');
+  unicode-range: U+0020-002B, U+002D-007E; /* 쉼표(U+002C)는 마침표처럼 보여서 기본 글꼴로 */
+}
+:root {
+  --font-game: 'Starlight Jua', 'Pretendard', 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', system-ui, sans-serif;
+  --font-read: 'Pretendard', 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', system-ui, sans-serif;
+}
+#student-lobby, .hud, .modal-backdrop, .res-scene { font-family: var(--font-game); }
+/* 읽는 글 */
+.quiz-question, .quiz-choices, .quiz-feedback, .study-bubble-banner,
+.up-desc, .pause-sub, .bi-boss-sub, .bi-pat-desc, .bi-legend-bar, .bi-countdown-text,
+.res-sub, .res-badges .badge-detail { font-family: var(--font-read); }
+/* 작은 글씨: 주아는 획이 뭉쳐 보여서 기본 글꼴 */
+.bt-tool .lb, .rank-side, .g-name, .mine-tag, .sl-skill small, .res-mine small, .res-badges .badge-title, .bi-stage-tag { font-family: var(--font-read); }
+.q-no { font-family: var(--font-game); }
+/* 주아는 숫자마다 폭이 달라, 시계가 바뀔 때 옆 글자가 밀리지 않게 폭을 정해 둔다 */
+.bt-time { min-width: calc(76 * var(--u)); }
+.bt-team .match-timer { min-width: calc(80 * var(--u)); text-align: center; }
+.sl-slot .nm { --o: calc(1.6 * var(--u)); }

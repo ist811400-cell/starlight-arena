@@ -3,148 +3,213 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>📺 별빛 아레나 — 교사 전자칠판 대시보드 (16인+ 실시간 보스 레이드)</title>
+  <title>별빛 아레나 — 선생님 화면 (전자칠판)</title>
   <link rel="stylesheet" href="css/style.css" />
   <link rel="stylesheet" href="css/mp.css" />
+  <link rel="stylesheet" href="css/lobby.css" />
+  <link rel="stylesheet" href="css/battle.css" />
+  <link rel="stylesheet" href="css/font.css" />
+  <link rel="stylesheet" href="css/teacher.css" />
+  <link rel="preload" href="assets/fonts/jua-korean-400-normal.woff2" as="font" type="font/woff2" crossorigin />
 </head>
 <body class="mp-teacher-body">
+  <!-- 그림 단추 모음 (학생 화면 play.html과 같은 그림 + 교사용) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-heart" viewBox="0 0 32 32"><path d="M16 28C4 19 3 13 4 9.5 5.5 4.5 12 3.5 16 9c4-5.5 10.5-4.5 12 .5 1 3.5 0 9.5-12 18.5Z" fill="#fb5b74" stroke="#2a2136" stroke-width="2.6"/><path d="M8 10c1-2 3-2.5 4.5-1.8" stroke="#ffd0d8" stroke-width="2.6" stroke-linecap="round" fill="none"/></symbol>
+    <symbol id="i-power" viewBox="0 0 32 32"><path d="m16 2 3.6 7.6L28 7l-2.6 8.4L30 22l-8.2.8L18 30l-5-6.4L4.5 26l1.7-8.3L2 11l8.3-.6Z" fill="#ff8a2a" stroke="#2a2136" stroke-width="2.4" stroke-linejoin="round"/><circle cx="16" cy="16.5" r="4.6" fill="#ffe08a"/></symbol>
+    <symbol id="i-speed" viewBox="0 0 32 32"><path d="M11 3h9v11l8 5c2 1.5 2 7-.5 8H8c-2-1-1.5-5 0-7l3-4Z" fill="#38c793" stroke="#2a2136" stroke-width="2.6" stroke-linejoin="round"/><path d="M2 9h6M1 15h6M3 21h3" stroke="#d5fff0" stroke-width="2.6" stroke-linecap="round"/><path d="M8 27h19" stroke="#2a2136" stroke-width="4"/></symbol>
+    <symbol id="i-support" viewBox="0 0 32 32"><path d="M12 3h8v9h9v8h-9v9h-8v-9H3v-8h9Z" fill="#7ee081" stroke="#2a2136" stroke-width="2.6" stroke-linejoin="round"/><path d="M14.5 6v8.5H6" stroke="#e8ffe4" stroke-width="2.2" stroke-linecap="round" fill="none"/></symbol>
+    <symbol id="i-shot" viewBox="0 0 32 32"><circle cx="16" cy="16" r="13" fill="#3f8fe8" stroke="#2a2136" stroke-width="2.6"/><circle cx="16" cy="16" r="8" fill="none" stroke="#e6f4ff" stroke-width="2.8"/><circle cx="16" cy="16" r="2.8" fill="#ffe08a"/><path d="M16 1v7M16 24v7M1 16h7M24 16h7" stroke="#2a2136" stroke-width="2.8"/></symbol>
+    <symbol id="i-super" viewBox="0 0 32 32"><path d="m16 1.8 4.2 9 9.8 1.1-7.3 6.7 2 9.7L16 23.5l-8.7 4.8 2-9.7L2 11.9l9.8-1.1Z" fill="#ffc83a" stroke="#2a2136" stroke-width="2.6" stroke-linejoin="round"/><path d="m18 8-6 9h4l-1.5 6 6.5-9h-4Z" fill="#fff" stroke="#2a2136" stroke-width="1.5" stroke-linejoin="round"/></symbol>
+    <symbol id="i-sound" viewBox="0 0 32 32"><path d="M4 12h5l8-7v22l-8-7H4Z" fill="#fff" stroke="#2a2136" stroke-width="2.4" stroke-linejoin="round"/><g class="on-line" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M21 12c2 2.5 2 5.5 0 8M25 8.5c4 4.5 4 10.5 0 15"/></g><path class="off-line" d="m21.5 12 7 8m0-8-7 8" stroke="#ffb3c0" stroke-width="3.2" stroke-linecap="round"/></symbol>
+    <symbol id="i-music" viewBox="0 0 32 32"><path d="M11 24V7l14-3v17" fill="none" stroke="#fff" stroke-width="3.4" stroke-linejoin="round"/><ellipse cx="8" cy="24.5" rx="4.6" ry="3.6" fill="#fff"/><ellipse cx="22" cy="21.5" rx="4.6" ry="3.6" fill="#fff"/><path class="off-line" d="M4 4 28 28" stroke="#ffb3c0" stroke-width="3.6" stroke-linecap="round"/></symbol>
+    <symbol id="i-pen" viewBox="0 0 32 32"><path d="m4 28 2-8L21 5l6 6-15 15Z" fill="#ffc83a" stroke="#2a2136" stroke-width="2.6" stroke-linejoin="round"/><path d="m17.5 8.5 6 6" stroke="#2a2136" stroke-width="2.4"/></symbol>
+    <symbol id="i-star" viewBox="0 0 32 32"><path d="m16 1.8 4.2 9 9.8 1.1-7.3 6.7 2 9.7L16 23.5l-8.7 4.8 2-9.7L2 11.9l9.8-1.1Z" fill="#ffc83a" stroke="#2a2136" stroke-width="2.6" stroke-linejoin="round"/><path d="m16 7-2.4 5.4-5.4.7" fill="none" stroke="#fff3c0" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 32 32"><circle cx="16" cy="17" r="12.5" fill="#fff6dc" stroke="#2a2136" stroke-width="2.8"/><path d="M16 9.5V17l5 3.5" fill="none" stroke="#2a2136" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M12.5 2.5h7" stroke="#f2ab2e" stroke-width="4" stroke-linecap="round"/></symbol>
+    <symbol id="i-people" viewBox="0 0 32 32"><g stroke="#2a2136" stroke-width="2.4" stroke-linejoin="round"><path d="M15 28c0-7 3-10 8-10s8 3 8 10Z" fill="#43d79a"/><circle cx="23" cy="11.5" r="5" fill="#ffe0bd"/><path d="M1 29c0-8 3.5-11 9.5-11S20 21 20 29Z" fill="#4aa8f5"/><circle cx="10.5" cy="10.5" r="6" fill="#ffe0bd"/></g></symbol>
+    <symbol id="i-ko" viewBox="0 0 32 32"><path d="M4 3h6l14 16 3-2 2 2.5-4 3.5 4 4-2.5 2.5-4.5-4L18.5 29 16 27l2-3L4 9.5Z" fill="#dfe9f5" stroke="#2a2136" stroke-width="2.4" stroke-linejoin="round"/><path d="M28 3h-6L8 19l-3-2-2 2.5L7 23l-4 4 2.5 2.5 4.5-4 3.5 3.5 2.5-2-2-3L28 9.5Z" fill="#ffb347" stroke="#2a2136" stroke-width="2.4" stroke-linejoin="round"/></symbol>
+    <symbol id="i-gas" viewBox="0 0 32 32"><path d="M8 27c-5 0-7-3.5-6-7 .7-2.6 3-4 5-4 0-6 4-10 9.5-10 5 0 8.5 3 9 7.5 3.5.2 5.5 3 5 7-.6 4-3.5 6.5-7.5 6.5Z" fill="#a7e84b" stroke="#2a2136" stroke-width="2.6" stroke-linejoin="round"/><circle cx="12" cy="18" r="2.4" fill="#2a2136"/><circle cx="20" cy="18" r="2.4" fill="#2a2136"/><path d="M13 23.5h6" stroke="#2a2136" stroke-width="2.4" stroke-linecap="round"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 32 32"><path d="M16 2.5 28 7v8c0 7.5-5 12-12 15C9 27 4 22.5 4 15V7Z" fill="#ffc83a" stroke="#2a2136" stroke-width="2.6" stroke-linejoin="round"/><path d="M16 7.5 23.5 10v5.5c0 4.5-3 7.5-7.5 9.7Z" fill="#fff3c0"/></symbol>
+    <symbol id="i-book" viewBox="0 0 32 32"><path d="M16 8C12 4.5 7 4 2.5 5v20c4.5-1 9.5-.5 13.5 3 4-3.5 9-4 13.5-3V5C25 4 20 4.5 16 8Z" fill="#fff6dc" stroke="#2a2136" stroke-width="2.6" stroke-linejoin="round"/><path d="M16 8v20" stroke="#2a2136" stroke-width="2.4"/><path d="M6 11c2.5-.3 4.5 0 6.5 1M6 16c2.5-.3 4.5 0 6.5 1M26 11c-2.5-.3-4.5 0-6.5 1M26 16c-2.5-.3-4.5 0-6.5 1" stroke="#3a9fe0" stroke-width="2.4" stroke-linecap="round" fill="none"/></symbol>
+    <symbol id="i-auto" viewBox="0 0 32 32"><g stroke="#2a2136" stroke-width="2.4" stroke-linejoin="round"><path d="M12 5h9c4 0 7 2 8 4.5C28 12 25 14 21 14h-9Z" fill="#ffc83a"/><path d="M12 18h9c4 0 7 2 8 4.5-1 2.5-4 4.5-8 4.5h-9Z" fill="#ff8a2a"/></g><path d="M2 7h6M4 12h4M2 20h6M4 25h4" stroke="#fff" stroke-width="2.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-hand" viewBox="0 0 32 32"><path d="M9 17V8c0-3 4-3 4 0V5c0-3 4.2-3 4.2 0v2.5c0-3 4-3 4 0V11c0-2.8 3.8-2.8 3.8 0v9c0 6-3.5 10-9 10-4 0-6.5-2-8.5-5.5L3.5 18c-1.5-2.8 1.8-4.5 3.5-2.3Z" fill="#ffe0bd" stroke="#2a2136" stroke-width="2.5" stroke-linejoin="round"/><path d="M13 8v7M17.2 7.5V15M21.2 11v5" stroke="#2a2136" stroke-width="2.2" stroke-linecap="round"/></symbol>
+    <symbol id="i-trophy" viewBox="0 0 32 32"><g stroke="#2a2136" stroke-width="2.4" stroke-linejoin="round"><path d="M8 6H2.5c0 6 2.5 9.5 7 10M24 6h5.5c0 6-2.5 9.5-7 10" fill="none" stroke-width="6"/><path d="M8 6H2.5c0 6 2.5 9.5 7 10M24 6h5.5c0 6-2.5 9.5-7 10" fill="none" stroke="#f2ab2e" stroke-width="2.4"/><path d="M7.5 3h17c0 9-2 15-6.5 16.5V24h4.5v5h-13v-5H14v-4.5C9.5 18 7.5 12 7.5 3Z" fill="#ffc83a"/></g><path d="M11.5 6.5c.2 4 .8 6.5 2 8.5" stroke="#fff3c0" stroke-width="2.6" stroke-linecap="round" fill="none"/></symbol>
+    <symbol id="i-crystal" viewBox="-40 -100 80 104" overflow="visible">
+      <g stroke="#2a2136" stroke-width="3" stroke-linejoin="round"><path d="M-34 0-39-28-28-44-14-30-12 0Z" fill="#5b78dd"/><path d="M-28-44-24-26-22 0h10l-2-30Z" fill="#3b4fb5"/><path d="M12 0 14-34 27-52 38-32 34 0Z" fill="#4fb4ee"/><path d="M27-52 24-32 24 0h10l4-32Z" fill="#2f7fd0"/><path d="M-17 2-21-62 2-98 20-60 15 2Z" fill="#5cc6f2"/></g>
+      <path d="M-18-61 2-94 2-54-8-50Z" fill="#c8f3ff"/><path d="M2-94 18-60 8-50 2-54Z" fill="#8fe0fb"/><path d="M8-50 18-60 13.5 0H5Z" fill="#2f83cf"/><path d="M-18-61-8-50-6 0h-9.5Z" fill="#8bdcf8"/>
+    </symbol>
+    <symbol id="i-pause" viewBox="0 0 32 32"><g fill="#fff" stroke="#2a2136" stroke-width="2.4"><rect x="6" y="5" width="7.5" height="22" rx="2"/><rect x="18.5" y="5" width="7.5" height="22" rx="2"/></g></symbol>
+    <symbol id="i-play" viewBox="0 0 32 32"><path d="M8 4.5 27 16 8 27.5Z" fill="#fff" stroke="#2a2136" stroke-width="2.6" stroke-linejoin="round"/></symbol>
+    <symbol id="i-next" viewBox="0 0 32 32"><g fill="#fff" stroke="#2a2136" stroke-width="2.4" stroke-linejoin="round"><path d="M3 5 14 16 3 27Z"/><path d="M13 5 24 16 13 27Z"/><rect x="24" y="5" width="5" height="22" rx="1.5"/></g></symbol>
+    <symbol id="i-flag" viewBox="0 0 32 32"><path d="M7 3v27" stroke="#2a2136" stroke-width="6" stroke-linecap="round"/><path d="M7 3.5v26" stroke="#f2ab2e" stroke-width="2.4" stroke-linecap="round"/><path d="M9 5h20l-4 7 4 7H9Z" fill="#fff" stroke="#2a2136" stroke-width="2.6" stroke-linejoin="round"/><path d="M10.5 6.5h5v5.5h-5ZM20.500 6.5h5.500l-2.700 5.500h-2.800ZM15.500 12h5v5.500h-5Z" fill="#2a2136"/></symbol>
+    <symbol id="i-home" viewBox="0 0 32 32"><path d="M6 15v13h20V15" fill="#fff6dc" stroke="#2a2136" stroke-width="2.6" stroke-linejoin="round"/><path d="M16 3 30 16l-3 3L16 9 5 19l-3-3Z" fill="#fb5b74" stroke="#2a2136" stroke-width="2.4" stroke-linejoin="round"/><path d="M13 28v-8h6v8" fill="#a8641a" stroke="#2a2136" stroke-width="2.4" stroke-linejoin="round"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 32 32"><path d="m13.300 2 -.8 4-3 1.300L6 5 3 9.500l2.500 3-.5 3L1.500 18l1.500 5 4 0 2.500 2.500.5 4h6l1.500-3.800 3-1.200 3.500 2.300 4-4-2-3.600 1.200-3 3.800-1.400V10l-4-.8-1.700-2.700L26 3l-5-2-2.500 3-3 0Z" fill="#dfe6f2" stroke="#2a2136" stroke-width="2.400" stroke-linejoin="round"/><circle cx="15.500" cy="15.500" r="5" fill="#3f8fe8" stroke="#2a2136" stroke-width="2.400"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 32 32"><g stroke="#2a2136" stroke-width="2.4" stroke-linejoin="round"><rect x="4" y="3" width="17" height="21" rx="2.5" fill="#bcd9f7"/><rect x="11" y="9" width="17" height="21" rx="2.5" fill="#fff"/></g><path d="M15 15.500h9M15 20h9M15 24.500h6" stroke="#3a9fe0" stroke-width="2.4" stroke-linecap="round"/></symbol>
+    <symbol id="i-bot" viewBox="0 0 32 32"><path d="M16 2v6" stroke="#2a2136" stroke-width="3"/><circle cx="16" cy="3.500" r="2.500" fill="#fb5b74" stroke="#2a2136" stroke-width="1.800"/><g stroke="#2a2136" stroke-width="2.400" stroke-linejoin="round"><path d="M2 15h4v8H2ZM26 15h4v8h-4Z" fill="#9fb4cf"/><rect x="5" y="8" width="22" height="20" rx="5" fill="#dfe9f5"/><rect x="8.500" y="12.500" width="15" height="8" rx="3" fill="#2b5fc4"/></g><circle cx="13" cy="16.500" r="1.900" fill="#8ff0ff"/><circle cx="19" cy="16.500" r="1.900" fill="#8ff0ff"/><path d="M12 24.500h8" stroke="#2a2136" stroke-width="2.200" stroke-linecap="round"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 32 32"><path d="M9.500 14V10a6.500 6.500 0 0 1 13 0v4" fill="none" stroke="#2a2136" stroke-width="7.500"/><path d="M9.500 14V10a6.500 6.500 0 0 1 13 0v4" fill="none" stroke="#dfe6f2" stroke-width="3"/><rect x="5" y="13.500" width="22" height="16" rx="3.500" fill="#ffc83a" stroke="#2a2136" stroke-width="2.600"/><path d="M16 19.500v5" stroke="#2a2136" stroke-width="4" stroke-linecap="round"/></symbol>
+    <symbol id="i-screen" viewBox="0 0 32 32"><rect x="2" y="5" width="28" height="19" rx="3" fill="#dfe6f2" stroke="#2a2136" stroke-width="2.600"/><rect x="5.500" y="8.500" width="21" height="12" rx="1.500" fill="#3f8fe8"/><path d="m13 11 6 3.500-6 3.500Z" fill="#fff"/><path d="M8 28.500h16" stroke="#2a2136" stroke-width="3.400" stroke-linecap="round"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 32 32"><g stroke="#2a2136" stroke-width="2.400" stroke-linejoin="round"><path d="M7 10h18l-2 19H9Z" fill="#dfe6f2"/><path d="M4 6h24v4.500H4ZM12 2.500h8V6h-8Z" fill="#fb5b74"/></g><path d="M13 14.500l.6 10M19 14.500l-.6 10" stroke="#2a2136" stroke-width="2.400" stroke-linecap="round"/></symbol>
+    <symbol id="i-check" viewBox="0 0 32 32"><path d="m4 17 5-5 5 5L25 5l5 5-16 18Z" fill="#7ee081" stroke="#2a2136" stroke-width="2.600" stroke-linejoin="round"/></symbol>
+    <symbol id="i-bubble" viewBox="0 0 32 32"><circle cx="16" cy="16" r="13" fill="#58c8f3" fill-opacity=".75" stroke="#2a2136" stroke-width="2.600"/><path d="M8.500 14c.8-3.200 3-5 6-5.700" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/><circle cx="21.500" cy="21" r="2" fill="#fff"/></symbol>
+  </svg>
+
   <div class="teacher-shell">
-    <!-- 상단 교사 통합 제어 바 -->
-    <header class="teacher-topbar">
-      <div class="topbar-brand">
-        <h1>📺 별빛 아레나 · 교사 전자칠판</h1>
-        <span id="t-live-badge" class="live-pill">👥 0명 접속 중</span>
-        <span id="t-best-badge" class="summary-chip">🏆 최고 기록: 아직 도전 전</span>
+    <!-- 위쪽: 대기실에서는 로고와 안내, 경기 중에는 조작 단추와 점수판 -->
+    <header class="th-top">
+      <div class="th-left">
+        <h1 class="sl-logo th-logo" aria-label="별빛 아레나">
+      <svg viewBox="0 0 330 104" aria-hidden="true">
+        <defs><linearGradient id="lg-gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffbe0"/><stop offset=".45" stop-color="#ffd54a"/><stop offset=".52" stop-color="#ffb01f"/><stop offset="1" stop-color="#f27b13"/></linearGradient></defs>
+        <g font-weight="900" text-anchor="middle" stroke-linejoin="round" paint-order="stroke">
+          <g id="lg-t" font-size="58" fill="#2a2136" stroke="#2a2136" stroke-width="17"><text transform="translate(66 68) rotate(-6)">별</text><text transform="translate(122 63) rotate(-2)">빛</text><g font-size="50"><text transform="translate(192 63) rotate(1)">아</text><text transform="translate(241 66) rotate(3)">레</text><text transform="translate(289 72) rotate(6)">나</text></g></g>
+          <use href="#lg-t" y="6"/>
+          <g font-size="58" fill="url(#lg-gold)" stroke="#7a3fd0" stroke-width="7"><text transform="translate(66 68) rotate(-6)">별</text><text transform="translate(122 63) rotate(-2)">빛</text><g font-size="50"><text transform="translate(192 63) rotate(1)">아</text><text transform="translate(241 66) rotate(3)">레</text><text transform="translate(289 72) rotate(6)">나</text></g></g>
+        </g>
+        <path d="m23 4 6.5 13.5L44 19.5 33.5 29.8 36 44.5 23 37.5 10 44.5l2.5-14.7L2 19.5l14.5-2Z" fill="url(#lg-gold)" stroke="#2a2136" stroke-width="5" stroke-linejoin="round" paint-order="stroke" transform="rotate(-14 23 24)"/>
+      </svg>
+        </h1>
+        <div id="t-match-ctl" class="th-tools hidden">
+          <div class="th-tool"><button id="t-btn-pause" class="sl-round gold" aria-label="모두 잠시 멈추기"><svg class="sl-ico" aria-hidden="true"><use href="#i-pause"/></svg></button><span class="lb sl-ink">잠시 멈춤</span></div>
+          <div class="th-tool"><button id="t-btn-finish" class="sl-round green" aria-label="경기를 끝내고 결과 발표하기"><svg class="sl-ico" aria-hidden="true"><use href="#i-flag"/></svg></button><span class="lb sl-ink">끝내고 발표</span></div>
+          <div class="th-tool"><button id="t-btn-lobby" class="sl-round red" aria-label="대기실로 돌아가기"><svg class="sl-ico" aria-hidden="true"><use href="#i-home"/></svg></button><span class="lb sl-ink">대기실로</span></div>
+        </div>
       </div>
 
-      <div class="topbar-controls">
-        <button id="t-btn-start" class="btn-primary">🚀 레이드 시작!</button>
-        <button id="t-btn-pause" class="btn-pill hidden">✋ 선생님을 보세요! (일시정지)</button>
-        <button id="t-btn-finish" class="btn-secondary hidden">🏁 마무리·배지 발표</button>
-        <button id="t-btn-lobby" class="btn-danger hidden">🏠 대기실로</button>
-        <button id="t-btn-sound" class="btn-pill" title="전자칠판 스피커 효과음 켜기/끄기">🔊 효과음 ON</button>
-        <button id="t-btn-bgm" class="btn-pill" title="전자칠판 배경음악 켜기/끄기">🎵 BGM ON</button>
-        <button id="t-btn-settings" class="btn-pill btn-teacher">⚙️ 설정 · 퀴즈 편집</button>
+      <div class="th-mid">
+        <div id="t-lobby-ribbon" class="sl-ribbon">
+          <div id="t-mode-label" class="sl-mode sl-ink">학급 협동 레이드</div>
+          <div class="sl-status on sl-ink"><i class="sl-lamp"></i><span id="t-live-badge">0명 접속 중</span><span class="th-dot"></span><svg class="sl-ico" aria-hidden="true"><use href="#i-trophy"/></svg><span id="t-best-badge">최고 기록: 아직 도전 전</span></div>
+        </div>
+        <div id="t-match-boards" class="hidden">
+          <div id="sp-boss-board" class="bt-panel bt-board bt-boss">
+            <span class="bt-ring"><img id="sp-boss-img" alt="" /></span>
+            <div class="bt-main">
+              <div class="bt-row">
+                <span id="sp-stage-badge" class="bt-stage">1단계</span>
+                <span id="sp-boss-title" class="nm">보스 준비 중</span>
+                <span class="bt-it" title="움직일 수 있는 학생"><svg class="sl-ico" aria-hidden="true"><use href="#i-people"/></svg><span id="sp-alive">0/0</span></span>
+                <span class="bt-it bt-time"><svg class="sl-ico" aria-hidden="true"><use href="#i-clock"/></svg><span id="sp-timer">01:45</span></span>
+              </div>
+              <div class="boss-hp-track">
+                <div id="sp-boss-hp-fill" class="boss-hp-fill" style="width:100%;"></div>
+                <span id="sp-boss-hp-text" class="boss-hp-text">0 / 0</span>
+              </div>
+            </div>
+          </div>
+          <div id="sp-royale-board" class="bt-panel bt-board bt-royale hidden">
+            <span class="bt-stage">쇼다운</span>
+            <span class="bt-it" title="남은 사람"><svg class="sl-ico" aria-hidden="true"><use href="#i-people"/></svg><span id="sp-royale-alive">16 / 16</span></span>
+            <span class="bt-it" title="독구름"><svg class="sl-ico" aria-hidden="true"><use href="#i-gas"/></svg><span id="sp-royale-gas">독구름 대기</span></span>
+            <span class="bt-it bt-time"><svg class="sl-ico" aria-hidden="true"><use href="#i-clock"/></svg><span id="sp-royale-timer">04:00</span></span>
+          </div>
+          <div id="sp-team-board" class="bt-panel bt-board bt-team hidden">
+            <div class="bt-side team-blue"><span>파랑 팀</span><svg class="sl-ico" aria-hidden="true"><use class="tm-use" href="#i-star"/></svg><span id="sp-team-b" class="team-gems sl-ink">0</span></div>
+            <div class="score-center">
+              <div id="sp-team-timer" class="match-timer">03:00</div>
+              <div id="sp-team-goal" class="team-goal"></div>
+            </div>
+            <div class="bt-side team-red"><span id="sp-team-r" class="team-gems sl-ink">0</span><svg class="sl-ico" aria-hidden="true"><use class="tm-use" href="#i-star"/></svg><span>빨강 팀</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="th-tools th-right">
+        <div class="th-tool"><button id="t-btn-sound" class="sl-round" aria-label="효과음 끄기"><svg class="sl-ico" aria-hidden="true"><use href="#i-sound"/></svg></button><span class="lb sl-ink">효과음</span></div>
+        <div class="th-tool"><button id="t-btn-bgm" class="sl-round" aria-label="배경 음악 끄기"><svg class="sl-ico" aria-hidden="true"><use href="#i-music"/></svg></button><span class="lb sl-ink">배경 음악</span></div>
+        <div class="th-tool"><button id="t-btn-settings" class="sl-round purple" aria-label="설정과 퀴즈 편집"><svg class="sl-ico" aria-hidden="true"><use href="#i-gear"/></svg></button><span class="lb sl-ink">설정·퀴즈</span></div>
       </div>
     </header>
 
-    <!-- 1. 교사 로비 (QR 접속 안내 + 학생 명단 + 봇 테스트) -->
-    <main id="t-lobby-view" class="teacher-lobby-main">
-      <section class="panel join-qr-card">
-        <div class="brand-badge">학생 태블릿 · 크롬북으로 접속</div>
-        <h2 style="margin:0;font-size:22px;">📱 QR 스캔 또는 주소 입력</h2>
-        <div class="qr-frame">
-          <canvas id="qr-canvas" width="200" height="200"></canvas>
+    <!-- 1. 교사 대기실 -->
+    <main id="t-lobby-view" class="th-lobby">
+      <section class="sl-tablet th-join" aria-label="학생 접속 안내">
+        <h2 class="sl-ink"><svg class="sl-ico" aria-hidden="true"><use href="#i-screen"/></svg>이렇게 들어와요</h2>
+        <div class="th-qr"><canvas id="qr-canvas" width="200" height="200"></canvas></div>
+        <p class="th-or">QR을 찍거나 주소창에 써요</p>
+        <div id="t-join-url" class="th-url">주소 불러오는 중...</div>
+        <div class="th-join-btns">
+          <button id="t-btn-copy" class="th-btn blue"><svg class="sl-ico" aria-hidden="true"><use href="#i-copy"/></svg><span>주소 복사</span></button>
+          <a href="/" target="_blank" class="th-btn blue"><svg class="sl-ico" aria-hidden="true"><use href="#i-play"/></svg><span>학생 화면</span></a>
         </div>
-        <div id="t-join-url" class="join-url-box">접속 주소 불러오는 중...</div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;width:100%;">
-          <button id="t-btn-copy" class="btn-secondary" style="flex:1;">📋 주소 복사</button>
-          <a href="/" target="_blank" class="btn-primary" style="flex:1;text-decoration:none;text-align:center;">🎮 학생 테스트 탭 열기</a>
-        </div>
-        <p style="margin:0;font-size:12px;color:#cbd5e1;line-height:1.5;">
-          학생 크롬북·태블릿에서 QR 스캔 또는 위 짧은 주소만 입력하면 바로 입장해요!<br/>
-          혼자서 16명 느낌을 시험하려면 오른쪽 <strong>「🤖 테스트 봇 +5명」</strong>을 눌러 보세요.
-        </p>
       </section>
 
-      <section class="panel">
-        <div class="roster-header">
-          <div>
-            <div class="roster-count">👥 접속한 우리 반 학생 (<span id="t-roster-num">0</span>명)</div>
-            <div id="t-scale-hint" style="font-size:13px;color:#cbd5e1;margin-top:2px;">인원수에 맞춰 보스 체력과 패턴이 자동 조절됩니다.</div>
-          </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button id="t-btn-add-bots" class="btn-secondary">🤖 테스트 봇 +5명</button>
-            <button id="t-btn-clear-bots" class="btn-pill">🧹 봇 비우기</button>
-          </div>
-        </div>
+      <section class="th-modes" role="group" aria-label="경기 고르기">
+        <button id="t-mode-raid" class="th-mode raid active" data-gmode="boss_raid"><span class="art"><img class="boss" src="assets/sprites/boss_stage5.png" alt="" /></span><b class="sl-ink">협동 보스 레이드</b></button>
+        <button id="t-mode-royale" class="th-mode royale" data-gmode="battle_royale"><span class="art"><img src="assets/sprites/char_dash.png" alt="" /><img class="front" src="assets/sprites/char_spark.png" alt="" /><img src="assets/sprites/char_popo.png" alt="" /></span><b class="sl-ink">별빛 쇼다운</b></button>
+        <button id="t-mode-star" class="th-mode star" data-gmode="team_star"><span class="art"><img src="assets/sprites/char_splash.png" alt="" /><svg class="sl-ico" aria-hidden="true"><use href="#i-star"/></svg><img src="assets/sprites/char_bloom.png" alt="" /></span><b class="sl-ink">팀전 별 모으기</b></button>
+        <button id="t-mode-kill" class="th-mode kill" data-gmode="team_kill"><span class="art"><img src="assets/sprites/char_dash.png" alt="" /><svg class="sl-ico" aria-hidden="true"><use href="#i-ko"/></svg><img src="assets/sprites/char_spark.png" alt="" /></span><b class="sl-ink">팀전 처치 대결</b></button>
+      </section>
 
-        <div class="teacher-mode-bar">
-          <button id="t-mode-raid" class="t-mode-btn active" data-gmode="boss_raid">🏰 협동 보스 레이드 (5단계)</button>
-          <button id="t-mode-royale" class="t-mode-btn" data-gmode="battle_royale">🏆 16인 별빛 쇼다운 (배틀로얄)</button>
+      <section class="bt-panel th-roster" aria-label="들어온 학생">
+        <div class="th-roster-head">
+          <h2 class="sl-ink">들어온 친구 <b id="t-roster-num">0</b>명</h2>
+          <div class="th-roster-btns">
+            <button id="t-btn-add-bots" class="th-btn"><svg class="sl-ico" aria-hidden="true"><use href="#i-bot"/></svg><span>연습 봇 +5</span></button>
+            <button id="t-btn-clear-bots" class="th-btn"><svg class="sl-ico" aria-hidden="true"><use href="#i-trash"/></svg><span>봇 비우기</span></button>
+          </div>
         </div>
+        <p id="t-scale-hint" class="th-hint">인원수에 맞춰 보스 체력과 패턴이 자동 조절됩니다.</p>
+        <div id="t-roster-grid" class="th-grid"></div>
+      </section>
 
-        <div id="t-settings-chips" class="settings-summary"></div>
-        <div id="t-boss-lineup" class="boss-lineup-strip" style="margin-bottom:12px;">
-          <div class="boss-mini"><img src="assets/sprites/boss_slime.png" alt="1단계" /><span>1. 슬라임</span></div>
-          <div class="boss-mini"><img src="assets/sprites/boss_storm.png" alt="2단계" /><span>2. 먹구름</span></div>
-          <div class="boss-mini"><img src="assets/sprites/boss_stage3.png" alt="3단계" /><span>3. 마그마 용왕</span></div>
-          <div class="boss-mini"><img src="assets/sprites/boss_stage4.png" alt="4단계" /><span>4. 빙하 황제</span></div>
-          <div class="boss-mini"><img src="assets/sprites/boss_stage5.png" alt="5단계" /><span>5. 별빛 대황제</span></div>
+      <section class="th-foot">
+        <div class="th-plan">
+          <div id="t-settings-chips" class="th-chips"></div>
+          <div id="t-boss-lineup" class="th-bosses">
+            <div><span class="bt-ring"><img src="assets/sprites/boss_slime.png" alt="" /></span><b class="sl-ink">1 슬라임</b></div>
+            <div><span class="bt-ring"><img src="assets/sprites/boss_storm.png" alt="" /></span><b class="sl-ink">2 먹구름</b></div>
+            <div><span class="bt-ring"><img src="assets/sprites/boss_stage3.png" alt="" /></span><b class="sl-ink">3 마그마</b></div>
+            <div><span class="bt-ring"><img src="assets/sprites/boss_stage4.png" alt="" /></span><b class="sl-ink">4 빙하</b></div>
+            <div><span class="bt-ring"><img src="assets/sprites/boss_stage5.png" alt="" /></span><b class="sl-ink">5 별빛</b></div>
+          </div>
         </div>
-        <div id="t-roster-grid" class="roster-grid"></div>
+        <button id="t-btn-start" class="sl-start th-start"><i aria-hidden="true"></i><b class="sl-ink">레이드 시작!</b></button>
       </section>
     </main>
 
-    <!-- 2. 교사 전자칠판 전체 아레나 실시간 중계 화면 -->
+    <!-- 2. 경기 중계 -->
     <div id="t-spectate-view" class="teacher-spectate-wrap hidden">
       <canvas id="spectate-canvas"></canvas>
+      <div class="spectate-overlay-top"><div id="sp-banner" class="hud-banner hidden"></div></div>
 
-      <div class="spectate-overlay-top">
-        <div id="sp-boss-board" class="scoreboard boss-scoreboard" style="min-width:min(620px, 85vw);">
-          <div class="boss-header-row">
-            <span id="sp-stage-badge" class="stage-pill">🏰 1단계</span>
-            <span id="sp-boss-title" class="boss-title">☁️ 보스</span>
-            <span id="sp-timer" class="match-timer-sm">01:45</span>
-            <span id="sp-alive" class="allies-badge">👥 16/16 활동</span>
-          </div>
-          <div class="boss-hp-track">
-            <div id="sp-boss-hp-fill" class="boss-hp-fill" style="width:100%;"></div>
-            <span id="sp-boss-hp-text" class="boss-hp-text">0 / 0</span>
-          </div>
+      <aside id="t-live-board" class="bt-panel th-live">
+        <div class="th-live-head">
+          <span class="sl-ink">실시간 중계</span>
+          <button id="t-btn-toggle-board" aria-label="중계판 접기" aria-expanded="true"><i aria-hidden="true"></i></button>
         </div>
-        <div id="sp-royale-board" class="scoreboard royale-scoreboard hidden">
-          <span class="stage-pill royale-pill">🏆 16인 별빛 쇼다운</span>
-          <span id="sp-royale-alive" class="royale-stat royale-alive">👥 생존 16 / 16</span>
-          <span id="sp-royale-gas" class="royale-stat royale-gas">☠️ 독구름 대기</span>
-          <span id="sp-royale-timer" class="match-timer-sm">04:00</span>
-        </div>
-        <div id="sp-banner" class="hud-banner hidden"></div>
-      </div>
-
-      <!-- 실시간 학급 중계판 (전자칠판 우측 반투명 도킹) -->
-      <aside id="t-live-board" class="live-board-panel">
-        <div class="lb-head">
-          <span>🎙️ 실시간 학급 중계</span>
-          <button id="t-btn-toggle-board" class="lb-toggle-btn" title="중계판 접기/펼치기">▾</button>
-        </div>
-        <div id="t-board-body" class="lb-body">
-          <div style="font-size:12px;color:#94a3b8;text-align:center;padding:8px 0;">전투 시작 후 자동 집계됩니다!</div>
-        </div>
+        <div id="t-board-body" class="th-live-body"><p class="rank-empty">경기가 시작되면 순위가 나와요</p></div>
       </aside>
     </div>
   </div>
 
-  <!-- 2-B. K.O.!! 0.9초 중앙 펀치-인 배너 오버레이 -->
+  <!-- 2-B. K.O.!! 배너 -->
   <div id="ko-banner-overlay" class="ko-banner-overlay hidden">
     <img src="assets/ui/ko_banner.png" alt="K.O.!!" class="ko-banner-img" />
   </div>
 
-  <!-- 3. 전자칠판 전원 동시 학급 협동 퀴즈 중계 모달 -->
+  <!-- 3. 우리 반 협동 퀴즈 중계 -->
   <div id="t-global-quiz-modal" class="modal-backdrop hidden">
-    <div class="modal-card coop-quiz-card" style="max-width:820px;">
+    <div class="modal-card coop-quiz-card">
       <div class="quiz-top-row">
         <span id="tgq-subject" class="quiz-subject-pill">수학</span>
-        <span id="tgq-tag" class="quiz-reward-pill" style="font-size:15px;">🚨 학급 전원 동시 협동 저지 퀴즈!</span>
+        <span id="tgq-tag" class="quiz-reward-pill">학급 전원 협동 퀴즈!</span>
       </div>
       <div class="coop-progress-wrap">
-        <div class="coop-progress-head" style="font-size:18px;">
+        <div class="coop-progress-head">
           <span id="tgq-progress-text">우리 반 정답: 0 / 목표 11명</span>
           <span id="tgq-timer-text">14초</span>
         </div>
-        <div class="coop-progress-track" style="height:24px;">
-          <div id="tgq-progress-fill" class="coop-progress-fill"></div>
-        </div>
+        <div class="coop-progress-track"><div id="tgq-progress-fill" class="coop-progress-fill"></div></div>
       </div>
-      <h2 id="tgq-question" class="quiz-question" style="font-size:26px;"></h2>
+      <h2 id="tgq-question" class="quiz-question"></h2>
       <div id="tgq-choices" class="quiz-choices"></div>
-      <div id="tgq-feedback" class="quiz-feedback hidden" style="font-size:18px;"></div>
+      <div id="tgq-feedback" class="quiz-feedback hidden"></div>
     </div>
   </div>
 
-  <!-- 4. 전자칠판 스테이지 강화 다수결 투표 중계 모달 -->
+  <!-- 4. 강화 카드 투표 중계 -->
   <div id="t-vote-modal" class="modal-backdrop hidden">
-    <div class="modal-card stage-clear-card" style="max-width:760px;">
+    <div class="modal-card stage-clear-card">
       <div class="stage-clear-banner-wrap">
         <img src="assets/ui/stage_clear_banner.png" alt="STAGE CLEAR!" class="stage-clear-banner-img" />
       </div>
@@ -169,59 +234,59 @@
           <div id="tvc-time_super" class="vote-count-badge">0표</div>
         </div>
       </div>
-      <div style="margin-top:16px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
-        <button id="t-btn-force-next" class="btn-primary">⏭️ 투표 마감하고 바로 다음 단계!</button>
-        <button id="t-btn-vote-finish" class="btn-secondary">🏁 여기서 마무리하고 칭찬 배지 발표</button>
+      <div class="th-modal-btns">
+        <button id="t-btn-force-next" class="btn-primary"><svg class="sl-ico" aria-hidden="true"><use href="#i-next"/></svg>투표 마감하고 다음 단계로</button>
+        <button id="t-btn-vote-finish" class="btn-secondary"><svg class="sl-ico" aria-hidden="true"><use href="#i-flag"/></svg>여기서 끝내고 발표</button>
       </div>
     </div>
   </div>
 
-  <!-- 5. 교사 일시정지 모달 -->
+  <!-- 5. 일시정지 -->
   <div id="t-pause-modal" class="modal-backdrop hidden">
     <div class="modal-card pause-card">
-      <div class="pause-emoji">✋</div>
-      <h2>전체 일시정지 중! 선생님을 보세요!</h2>
-      <p class="pause-sub">모든 학생 기기 화면이 안전하게 멈추었습니다.</p>
+      <div class="pause-emoji"><svg class="sl-ico" aria-hidden="true"><use href="#i-hand"/></svg></div>
+      <h2>잠시 멈춤! 선생님을 보세요!</h2>
+      <p class="pause-sub">모든 학생 화면이 멈춰 있어요.</p>
       <div class="pause-buttons">
-        <button id="t-btn-resume" class="btn-primary">▶️ 다시 이어서 하기</button>
-        <button id="t-btn-pause-finish" class="btn-secondary">🏁 경기 마무리·칭찬 배지 발표</button>
-        <button id="t-btn-pause-lobby" class="btn-danger">🏠 대기실로 돌아가기</button>
+        <button id="t-btn-resume" class="btn-primary"><svg class="sl-ico" aria-hidden="true"><use href="#i-play"/></svg>이어서 하기</button>
+        <button id="t-btn-pause-finish" class="btn-secondary"><svg class="sl-ico" aria-hidden="true"><use href="#i-flag"/></svg>경기 끝내고 발표</button>
+        <button id="t-btn-pause-lobby" class="btn-danger"><svg class="sl-ico" aria-hidden="true"><use href="#i-home"/></svg>대기실로 돌아가기</button>
       </div>
     </div>
   </div>
 
-  <!-- 6. 교사 설정 & 서버 퀴즈 관리 모달 -->
+  <!-- 6. 설정과 퀴즈 관리 -->
   <div id="t-settings-modal" class="modal-backdrop hidden">
     <div class="modal-card teacher-card">
       <div class="modal-head">
-        <h2>👩‍🏫 교실 멀티플레이 설정 & 퀴즈 은행</h2>
-        <button id="t-btn-close-set" class="btn-close">✕</button>
+        <h2>수업 설정과 퀴즈</h2>
+        <button id="t-btn-close-set" class="btn-close" aria-label="닫기">✕</button>
       </div>
       <div class="teacher-tabs">
-        <button class="tab-btn active" data-tab="tgame">⚙️ 속도·난이도·협동 기준</button>
-        <button class="tab-btn" data-tab="tquiz">📚 서버 퀴즈 편집 (<span id="t-quiz-count">32</span>)</button>
+        <button class="tab-btn active" data-tab="tgame"><svg class="sl-ico" aria-hidden="true"><use href="#i-gear"/></svg>속도·난이도·협동</button>
+        <button class="tab-btn" data-tab="tquiz"><svg class="sl-ico" aria-hidden="true"><use href="#i-book"/></svg><span>퀴즈 편집 <span id="t-quiz-count">32</span>개</span></button>
       </div>
 
       <div id="tab-tgame" class="tab-panel active">
         <div class="setting-row">
-          <div><div class="setting-title">🏃 게임 속도 (템포)</div><div class="setting-desc">전원 이동·탄환·보스 예고 시간 조절</div></div>
-          <select id="ts-tempo">
+          <div><div class="setting-title">게임 속도</div><div class="setting-desc">이동, 탄환, 보스 예고 시간이 함께 바뀌어요</div></div>
+          <select id="ts-tempo" aria-label="게임 속도">
             <option value="calm">여유롭게 (초등 추천)</option>
             <option value="normal">보통 속도</option>
             <option value="fast">빠르게 (아케이드)</option>
           </select>
         </div>
         <div class="setting-row">
-          <div><div class="setting-title">🎚️ 보스 난이도</div><div class="setting-desc">보스 체력과 공격 피해량 조절</div></div>
-          <select id="ts-diff">
+          <div><div class="setting-title">보스 난이도</div><div class="setting-desc">보스 체력과 공격 피해량이 바뀌어요</div></div>
+          <select id="ts-diff" aria-label="보스 난이도">
             <option value="easy">쉬움 (초등 3~4학년)</option>
             <option value="normal">보통 (초등 5~6학년)</option>
             <option value="hard">도전 (고수 모드)</option>
           </select>
         </div>
         <div class="setting-row">
-          <div><div class="setting-title">🎯 협동 퀴즈 통과 기준 (%)</div><div class="setting-desc">전원 동시 대필살기 저지에 필요한 학급 정답률</div></div>
-          <select id="ts-passrate">
+          <div><div class="setting-title">협동 퀴즈 통과 기준</div><div class="setting-desc">대필살기를 막는 데 필요한 우리 반 정답률</div></div>
+          <select id="ts-passrate" aria-label="협동 퀴즈 통과 기준">
             <option value="50">50% 이상 (쉬움)</option>
             <option value="60">60% 이상</option>
             <option value="65" selected>65% 이상 (추천)</option>
@@ -230,68 +295,61 @@
           </select>
         </div>
         <div class="setting-row">
-          <div><div class="setting-title">📖 출제 과목 필터</div><div class="setting-desc">특정 교과 단원만 집중 출제</div></div>
-          <select id="ts-subject"></select>
+          <div><div class="setting-title">출제 과목</div><div class="setting-desc">한 과목만 골라서 낼 수 있어요</div></div>
+          <select id="ts-subject" aria-label="출제 과목"></select>
         </div>
         <div class="setting-row">
-          <div><div class="setting-title">📚 교과 퀴즈 기믹 사용</div><div class="setting-desc">개인 공부 방울 & 전원 동시 필살기 저지 활성화</div></div>
-          <label class="switch"><input type="checkbox" id="ts-quiz-on" checked /><span class="slider"></span></label>
+          <div><div class="setting-title">퀴즈 사용</div><div class="setting-desc">개인 퀴즈와 전원 협동 퀴즈를 켜고 꺼요</div></div>
+          <label class="switch"><input type="checkbox" id="ts-quiz-on" checked aria-label="퀴즈 사용" /><span class="slider"></span></label>
         </div>
         <div class="setting-row">
-          <div><div class="setting-title">🖼️ 보스 패턴 안내 넘기기</div><div class="setting-desc">전투 전 패턴 그림 안내 화면을 넘기는 방식</div></div>
-          <select id="ts-intro-mode">
-            <option value="manual" selected>👩‍🏫 교사가 직접 넘기기 (수업 추천)</option>
-            <option value="auto10">⏱️ 10초 후 자동 시작</option>
-            <option value="auto6">⏱️ 6초 후 자동 시작</option>
+          <div><div class="setting-title">보스 패턴 안내 넘기기</div><div class="setting-desc">전투 전 그림 안내를 넘기는 방법</div></div>
+          <select id="ts-intro-mode" aria-label="보스 패턴 안내 넘기기">
+            <option value="manual" selected>선생님이 직접 (수업 추천)</option>
+            <option value="auto10">10초 뒤 자동 시작</option>
+            <option value="auto6">6초 뒤 자동 시작</option>
           </select>
         </div>
-        <div class="modal-footer-actions" style="justify-content:space-between;">
-          <button id="t-btn-reset-rec" class="btn-secondary">🗑️ 최고 기록 초기화</button>
-          <button id="t-btn-save-set" class="btn-primary">💾 적용하고 닫기</button>
+        <div class="modal-footer-actions">
+          <button id="t-btn-reset-rec" class="btn-secondary"><svg class="sl-ico" aria-hidden="true"><use href="#i-trash"/></svg>최고 기록 지우기</button>
+          <button id="t-btn-save-set" class="btn-primary"><svg class="sl-ico" aria-hidden="true"><use href="#i-check"/></svg>적용하고 닫기</button>
         </div>
       </div>
 
       <div id="tab-tquiz" class="tab-panel">
-        <!-- Render 무료 플랜 슬립 대비: 교사 브라우저 백업 & 원클릭 복원 -->
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;background:rgba(16,185,129,0.14);border:1.5px solid rgba(52,211,153,0.45);border-radius:12px;padding:10px 12px;margin-bottom:10px;">
-          <div style="font-size:12px;color:#a7f3d0;">
-            <strong>💾 Render 재시작 대비 자동 백업</strong><br/>
-            <span id="t-backup-status">브라우저 백업 없음</span>
-          </div>
-          <button id="t-btn-restore-backup" class="btn-secondary" style="padding:8px 12px;font-size:13px;">☁️ 브라우저 백업 → 서버 복원</button>
+        <div class="th-backup">
+          <div><strong>퀴즈 자동 백업</strong><span id="t-backup-status">브라우저 백업 없음</span></div>
+          <button id="t-btn-restore-backup" class="btn-secondary small">백업한 퀴즈 되돌리기</button>
         </div>
 
         <div class="quiz-editor-form">
           <div class="form-row-2">
-            <input id="tq-subject" type="text" placeholder="과목 (예: 수학, 사회)" maxlength="10" />
-            <select id="tq-answer">
+            <input id="tq-subject" type="text" placeholder="과목 (예: 수학, 사회)" aria-label="과목" maxlength="10" />
+            <select id="tq-answer" aria-label="정답 번호">
               <option value="0">정답: 1번 보기</option>
               <option value="1">정답: 2번 보기</option>
               <option value="2">정답: 3번 보기</option>
               <option value="3">정답: 4번 보기</option>
             </select>
           </div>
-          <input id="tq-question" type="text" placeholder="문제를 입력하세요 (즉시 모든 학생 기기에 반영!)" />
+          <input id="tq-question" type="text" placeholder="문제를 입력하세요 (바로 모든 학생 기기에 반영돼요)" aria-label="문제" />
           <div class="form-row-2">
-            <input id="tq-c0" type="text" placeholder="1번 보기" />
-            <input id="tq-c1" type="text" placeholder="2번 보기" />
-            <input id="tq-c2" type="text" placeholder="3번 보기" />
-            <input id="tq-c3" type="text" placeholder="4번 보기" />
+            <input id="tq-c0" type="text" placeholder="1번 보기" aria-label="1번 보기" />
+            <input id="tq-c1" type="text" placeholder="2번 보기" aria-label="2번 보기" />
+            <input id="tq-c2" type="text" placeholder="3번 보기" aria-label="3번 보기" />
+            <input id="tq-c3" type="text" placeholder="4번 보기" aria-label="4번 보기" />
           </div>
           <div class="quiz-editor-btns">
-            <button id="t-btn-add-quiz" class="btn-primary">➕ 새 퀴즈 서버에 추가</button>
-            <button id="t-btn-reset-quiz" class="btn-secondary">↺ 기본 32문항 복원</button>
+            <button id="t-btn-add-quiz" class="btn-primary small">새 퀴즈 추가</button>
+            <button id="t-btn-reset-quiz" class="btn-secondary small">기본 32문항으로 되돌리기</button>
           </div>
         </div>
 
-        <!-- 여러 문제 텍스트 일괄 등록 -->
-        <details style="background:rgba(15,23,42,0.6);border:1px solid rgba(148,163,184,0.28);border-radius:12px;padding:10px 12px;margin-bottom:12px;">
-          <summary style="cursor:pointer;font-size:13px;font-weight:800;color:#fef08a;">📋 여러 문제 한 번에 등록하기 (텍스트 붙여넣기)</summary>
-          <p style="font-size:12px;color:#cbd5e1;margin:8px 0 6px;">한 줄에 1문제씩 <code>과목 | 문제 | 보기1 | 보기2 | 보기3 | 보기4 | 정답번호(1~4)</code> 형식으로 입력해 주세요.</p>
-          <textarea id="tq-bulk-text" rows="4" style="width:100%;background:#1e293b;color:#fff;border:1.5px solid rgba(148,163,184,0.35);border-radius:10px;padding:8px;font-size:12px;font-family:inherit;resize:vertical;" placeholder="수학 | 9 × 7은 얼마일까요? | 56 | 63 | 64 | 72 | 2&#10;사회 | 우리나라의 수도는? | 부산 | 인천 | 서울 | 대구 | 3"></textarea>
-          <div style="margin-top:8px;text-align:right;">
-            <button id="t-btn-bulk-add" class="btn-primary" style="padding:8px 14px;font-size:13px;">📥 일괄 등록하기</button>
-          </div>
+        <details class="th-bulk">
+          <summary>여러 문제 한 번에 넣기 (붙여넣기)</summary>
+          <p>한 줄에 한 문제씩 <code>과목 | 문제 | 보기1 | 보기2 | 보기3 | 보기4 | 정답번호(1~4)</code> 순서로 써 주세요.</p>
+          <textarea id="tq-bulk-text" rows="4" aria-label="여러 문제 붙여넣기" placeholder="수학 | 9 × 7은 얼마일까요? | 56 | 63 | 64 | 72 | 2&#10;사회 | 우리나라의 수도는? | 부산 | 인천 | 서울 | 대구 | 3"></textarea>
+          <button id="t-btn-bulk-add" class="btn-primary small">한꺼번에 추가</button>
         </details>
 
         <div id="t-quiz-list" class="quiz-bank-list"></div>
@@ -299,41 +357,66 @@
     </div>
   </div>
 
-  <!-- 7. 전자칠판 경기 결과 & 우리 반 다관왕 칭찬 배지 -->
-  <div id="t-result-modal" class="modal-backdrop hidden">
-    <div class="modal-card result-card" style="max-width:740px;">
-      <div id="t-res-trophy" class="result-trophy">🏆</div>
-      <h2 id="t-res-title" class="result-title">우리 반 도전 완료!</h2>
-      <p id="t-res-sub" class="result-subtitle"></p>
-      <div id="t-res-pill" class="result-score-pill"></div>
-      <div class="badges-section-title">🏅 우리 반 다관왕 칭찬 배지</div>
-      <div id="t-res-badges" class="badges-grid"></div>
-      <div class="result-actions">
-        <button id="t-btn-again" class="btn-primary">🔄 바로 다시 도전하기</button>
-        <button id="t-btn-res-lobby" class="btn-secondary">🏠 대기실로 돌아가기</button>
+  <!-- 7. 결과: 무대 위 주인공 셋과 칭찬 배지 -->
+  <div id="t-result-modal" class="res-scene th-res hidden">
+    <h2 class="res-title sl-ink"><svg class="sl-ico" aria-hidden="true"><use id="t-res-icon" href="#i-trophy"/></svg><span id="t-res-title">도전 완료!</span></h2>
+    <div class="res-stage">
+      <div class="res-stage-in">
+        <svg class="sl-floor" viewBox="0 0 540 232" aria-hidden="true">
+          <defs>
+            <clipPath id="fr-half"><path d="M85 700A135 50 0 0 1 220 650V750A135 50 0 0 1 85 700Z"/></clipPath>
+            <linearGradient id="fr-side" x1="0" x2="1"><stop offset="0" stop-color="#75697c"/><stop offset=".3" stop-color="#b5a99f"/><stop offset=".6" stop-color="#9c9094"/><stop offset="1" stop-color="#5d5269"/></linearGradient>
+            <radialGradient id="fr-top" cx=".5" cy=".45" r=".6"><stop offset=".5" stop-color="#c3b7aa"/><stop offset="1" stop-color="#a0949a"/></radialGradient>
+          </defs>
+          <ellipse cx="270" cy="196" rx="262" ry="34" fill="#120c33" opacity=".45"/>
+          <path d="M14 98v50c0 50 115 80 256 80s256-30 256-80V98Z" fill="url(#fr-side)" stroke="#2a2136" stroke-width="5" stroke-linejoin="round"/>
+          <g stroke="#4a3f55" stroke-width="3.5" fill="none"><path d="M44 142v50M92 168v46M152 184v40M388 184v40M448 168v46M496 142v50"/></g>
+          <path d="M14 104c0 50 115 84 256 84s256-34 256-84" fill="none" stroke="#2a2136" stroke-width="15"/><path d="M14 104c0 50 115 84 256 84s256-34 256-84" fill="none" stroke="#e2a53c" stroke-width="8"/><path d="M20 106c8 46 118 77 250 77" fill="none" stroke="#ffe39a" stroke-width="2"/>
+          <ellipse cx="270" cy="96" rx="256" ry="88" fill="url(#fr-top)" stroke="#2a2136" stroke-width="5"/>
+          <g stroke="#6a5d6d" stroke-width="3.2"><path d="M15 96h53M525 96h-53M89 34l37 9M451 34l-37 9M89 158l37-9M451 158l-37-9M172 15l19 13M368 15l-19 13M172 177l19-13M368 177l-19-13"/></g>
+          <g id="fr-tex"><g transform="translate(270 96) scale(1.5) translate(-220 -700)"><image href="assets/ui/student_lobby_bg.png" width="1440" height="810" clip-path="url(#fr-half)"/></g></g>
+          <use href="#fr-tex" transform="translate(540 0) scale(-1 1)"/>
+          <ellipse cx="270" cy="96" rx="203" ry="75" fill="none" stroke="#6a5d6d" stroke-width="3.5"/>
+          <ellipse cx="270" cy="102" rx="86" ry="24" fill="#1d1538" opacity=".42"/>
+          <use href="#i-crystal" x="-14" y="86" width="82" height="107"/><use href="#i-crystal" x="0" y="0" width="74" height="96" transform="translate(556 98) scale(-1 1)"/>
+        </svg>
+        <div class="sl-beam" aria-hidden="true"></div>
+        <div id="t-res-heroes" class="th-heroes"></div>
       </div>
+    </div>
+    <div class="res-tablet">
+      <div id="t-res-pill" class="res-pill"></div>
+      <p id="t-res-sub" class="res-sub"></p>
+      <div class="th-badge-title">우리 반 칭찬 배지</div>
+      <div id="t-res-badges" class="res-badges"></div>
+    </div>
+    <div class="th-res-btns">
+      <button id="t-btn-again" class="btn-primary"><svg class="sl-ico" aria-hidden="true"><use href="#i-play"/></svg>바로 다시 하기</button>
+      <button id="t-btn-res-lobby" class="btn-secondary"><svg class="sl-ico" aria-hidden="true"><use href="#i-home"/></svg>대기실로</button>
     </div>
   </div>
 
-  <!-- 8. 교사 PIN 잠금 모달 (Render 공개 주소에서 학생 오접속 방지) -->
+  <!-- 8. 교사 PIN 잠금 (학생이 잘못 들어오는 것 막기) -->
   <div id="t-pin-modal" class="modal-backdrop">
-    <div class="modal-card pause-card" style="max-width:420px;">
-      <div class="pause-emoji">🔐</div>
-      <h2 style="margin:0 0 6px;">교사 전용 전자칠판 화면</h2>
-      <p class="pause-sub" style="margin-bottom:16px;">선생님 PIN 번호를 입력하면 학급 제어 및 중계 화면이 열립니다.</p>
-      <input id="t-pin-input" type="password" inputmode="numeric" maxlength="12" placeholder="교사 PIN 번호 입력" style="width:100%;background:#0f172a;border:2px solid #facc15;border-radius:14px;padding:12px 14px;color:#fff;font-size:20px;font-weight:900;text-align:center;letter-spacing:0.25em;margin-bottom:10px;outline:none;" />
-      <div id="t-pin-error" class="hidden" style="color:#fda4af;font-size:13px;font-weight:800;margin-bottom:10px;"></div>
+    <div class="modal-card pause-card th-pin">
+      <div class="pause-emoji"><svg class="sl-ico" aria-hidden="true"><use href="#i-lock"/></svg></div>
+      <h2>선생님 화면</h2>
+      <p class="pause-sub">선생님 PIN 번호를 넣으면 열려요.</p>
+      <input id="t-pin-input" type="password" inputmode="numeric" maxlength="12" placeholder="PIN 번호" aria-label="선생님 PIN 번호" />
+      <div id="t-pin-error" class="th-pin-error hidden" role="alert"></div>
       <div class="pause-buttons">
-        <button id="t-btn-pin-submit" class="btn-primary">🔓 교사 대시보드 열기</button>
-        <a href="/" class="btn-secondary" style="text-decoration:none;text-align:center;">🎮 학생 화면으로 이동하기</a>
+        <button id="t-btn-pin-submit" class="btn-primary">선생님 화면 열기</button>
+        <a href="/" class="btn-secondary">학생 화면으로 가기</a>
       </div>
     </div>
   </div>
 
-  <!-- 9. 전자칠판 보스전 시작 전 패턴 그림 요약 인트로 모달 -->
+  <!-- 9. 보스 패턴 안내 -->
   <div id="boss-intro-modal" class="modal-backdrop hidden">
     <div id="boss-intro-card" class="modal-card boss-intro-card"></div>
   </div>
+
+  <div id="t-notice" class="th-notice hidden" role="alert"></div>
 
   <script src="js/config.js"></script>
   <script src="js/audio.js"></script>
@@ -343,6 +426,7 @@
   <script src="js/characters.js"></script>
   <script src="js/qrcode_lite.js"></script>
   <script src="js/mp_renderer.js"></script>
+  <script src="js/scene_wipe.js"></script>
   <script src="js/teacher_app.js"></script>
 </body>
 </html>

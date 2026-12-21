@@ -408,6 +408,194 @@ window.Starlight.Audio = (() => {
     return true;
   }
 
+  // ===== 경기 끝 팡파르 (금관 + 현악 + 저음 + 팀파니 + 심벌 + 종, 모두 코드로 합성) =====
+  // 이겼을 때(win)는 약 7초의 웅장한 곡, 아쉽게 끝났을 때는 약 5초의 짧고 밝은 곡. 둘 다 다장조로 밝게 끝난다.
+  // [시작 박, 길이(박), 음 높이(MIDI 번호)]. 한 박은 60 / bpm 초.
+  const FANFARES = {
+    win: {
+      bpm: 138, tail: 2.6,
+      melody: [
+        [0, 0.33, 67], [0.33, 0.33, 67], [0.67, 0.33, 67], [1, 1.5, 72], [2.5, 0.5, 67], [3, 0.5, 72], [3.5, 0.5, 76],
+        [4, 1.5, 79], [5.5, 0.5, 77], [6, 0.5, 76], [6.5, 0.5, 77], [7, 1, 79],
+        [8, 1.5, 80], [9.5, 0.5, 80], [10, 1.5, 82], [11.5, 0.5, 82], [12, 3.6, 84]
+      ],
+      chords: [
+        [1, 3, [48, 60, 64, 67]], [4, 2, [53, 60, 65, 69]], [6, 2, [55, 62, 67, 71]],
+        [8, 2, [56, 63, 68, 72]], [10, 2, [58, 65, 70, 74]], [12, 3.6, [48, 60, 67, 72, 76]]
+      ],
+      timpani: [[0, 43], [0.33, 43], [0.67, 43], [1, 48], [2.5, 43], [3, 48], [4, 41], [5.5, 41], [6, 43], [7, 43], [7.5, 43], [8, 44], [9.5, 44], [10, 46], [11, 46], [11.33, 46], [11.67, 46], [12, 48], [12.75, 48], [13.5, 48]],
+      cymbals: [[1, 0.55], [8, 0.6], [12, 1]],
+      bells: [[12, 84], [12.25, 88], [12.5, 91], [12.75, 96], [13, 91], [13.25, 96], [13.5, 100], [13.75, 103]]
+    },
+    end: {
+      bpm: 132, tail: 2.2,
+      melody: [
+        [0, 0.5, 67], [0.5, 0.5, 72], [1, 1, 76], [2, 0.5, 74], [2.5, 0.5, 72], [3, 1, 77],
+        [4, 0.5, 76], [4.5, 0.5, 77], [5, 1, 79], [6, 3, 84]
+      ],
+      chords: [[1, 2, [48, 60, 64, 67]], [3, 1.5, [53, 60, 65, 69]], [4.5, 1.5, [55, 62, 67, 71]], [6, 3, [48, 60, 67, 72, 76]]],
+      timpani: [[1, 48], [2.5, 48], [3, 41], [4.5, 43], [5, 43], [5.5, 43], [6, 48], [6.75, 48]],
+      cymbals: [[1, 0.4], [6, 0.8]],
+      bells: [[6, 84], [6.25, 88], [6.5, 91], [6.75, 96], [7, 100]]
+    }
+  };
+  let fanfareOut = null;
+  let hallImpulse = null;
+
+  function midiHz(n) { return 440 * Math.pow(2, (n - 69) / 12); }
+
+  // 큰 공연장에서 울리는 듯한 잔향
+  function getHallImpulse(c) {
+    if (hallImpulse && hallImpulse.sampleRate === c.sampleRate) return hallImpulse;
+    const len = Math.floor(c.sampleRate * 1.9);
+    const buf = c.createBuffer(2, len, c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = buf.getChannelData(ch);
+      let lp = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / len;
+        lp += ((Math.random() * 2 - 1) - lp) * (0.75 - 0.5 * t); // 뒤로 갈수록 부드럽게
+        d[i] = lp * Math.pow(1 - t, 3.2);
+      }
+    }
+    hallImpulse = buf;
+    return buf;
+  }
+
+  // c: AudioContext(또는 OfflineAudioContext), dest: 연결할 곳, t0: 시작 시각(초). 전체 길이(초)를 돌려준다.
+  function scheduleFanfare(c, dest, t0, kind) {
+    const F = FANFARES[kind] || FANFARES.end;
+    const beat = 60 / F.bpm;
+    const dry = c.createGain();
+    const wet = c.createGain();
+    const hall = c.createConvolver();
+    dry.gain.value = 0.8;
+    wet.gain.value = 0.34;
+    hall.buffer = getHallImpulse(c);
+    const mix = c.createGain();
+    // 앞은 조금 여리게 시작해 마지막 화음에서 가장 커진다
+    const endBeat = F.melody[F.melody.length - 1][0];
+    mix.gain.setValueAtTime(0.62, t0);
+    mix.gain.linearRampToValueAtTime(0.8, t0 + endBeat * beat - 0.05);
+    mix.gain.linearRampToValueAtTime(1.15, t0 + endBeat * beat);
+    const shine = c.createBiquadFilter(); // 고음을 살려 먹먹하지 않게
+    shine.type = 'highshelf';
+    shine.frequency.value = 2200;
+    shine.gain.value = 5;
+    mix.connect(shine);
+    shine.connect(dry); dry.connect(dest);
+    shine.connect(hall); hall.connect(wet); wet.connect(dest);
+
+    // 톱니파 여러 개를 살짝 어긋나게 겹친 소리 (금관·현악·저음)
+    const voice = (at, dur, midi, o) => {
+      const g = c.createGain();
+      const f = c.createBiquadFilter();
+      f.type = 'lowpass';
+      f.Q.value = 0.8;
+      f.frequency.setValueAtTime(o.from, at);
+      f.frequency.exponentialRampToValueAtTime(o.to, at + o.open);
+      f.frequency.exponentialRampToValueAtTime(Math.max(300, o.to * 0.6), at + dur + 0.1);
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.linearRampToValueAtTime(o.vol, at + o.attack);
+      g.gain.linearRampToValueAtTime(o.vol * o.hold, at + Math.max(o.attack + 0.02, dur * 0.75));
+      g.gain.exponentialRampToValueAtTime(0.0001, at + dur + o.release);
+      f.connect(g); g.connect(mix);
+      for (const cents of o.detune) {
+        const osc = c.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.value = midiHz(midi);
+        osc.detune.value = cents;
+        osc.connect(f);
+        osc.start(at);
+        osc.stop(at + dur + o.release + 0.02);
+      }
+    };
+    const noise = (at, dur, vol, type, freq) => {
+      const src = c.createBufferSource();
+      const len = Math.floor(c.sampleRate * dur);
+      const b = c.createBuffer(1, len, c.sampleRate);
+      const d = b.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6);
+      src.buffer = b;
+      const f = c.createBiquadFilter();
+      f.type = type; f.frequency.value = freq;
+      const g = c.createGain();
+      g.gain.value = vol;
+      src.connect(f); f.connect(g); g.connect(mix);
+      src.start(at);
+    };
+    const sine = (at, dur, from, to, vol) => {
+      const osc = c.createOscillator();
+      const g = c.createGain();
+      osc.frequency.setValueAtTime(from, at);
+      osc.frequency.exponentialRampToValueAtTime(to, at + Math.min(0.09, dur));
+      g.gain.setValueAtTime(vol, at);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+      osc.connect(g); g.connect(mix);
+      osc.start(at); osc.stop(at + dur + 0.02);
+    };
+
+    for (const [b, len, n] of F.melody) {
+      const at = t0 + b * beat;
+      const dur = len * beat * 0.92;
+      const brass = { from: 900, to: 5200, open: 0.07, attack: 0.018, hold: 0.8, release: 0.12, detune: [-6, 5] };
+      voice(at, dur, n, { ...brass, vol: 0.15 });
+      voice(at, dur, n - 12, { ...brass, to: 3400, vol: 0.085 }); // 한 옥타브 아래 트롬본
+    }
+    for (const [b, len, notes] of F.chords) {
+      const at = t0 + b * beat;
+      const dur = len * beat * 0.97;
+      notes.forEach((n, i) => {
+        voice(at, dur, n, { from: 700, to: 2900, open: 0.1, attack: 0.03, hold: 0.75, release: 0.2, detune: [-7, 7], vol: i === 0 ? 0.075 : 0.05 });
+        if (i > 0) voice(at, dur, n + 12, { from: 1500, to: 4200, open: 0.2, attack: 0.09, hold: 0.95, release: 0.3, detune: [-9, 0, 9], vol: 0.016 }); // 현악
+      });
+      voice(at, dur, notes[0] - 12, { from: 300, to: 1100, open: 0.08, attack: 0.02, hold: 0.8, release: 0.2, detune: [-4, 4], vol: 0.11 });
+    }
+    for (const [b, n] of F.timpani) {
+      const at = t0 + b * beat;
+      const hz = midiHz(n);
+      sine(at, 0.62, hz * 1.5, hz, 0.34);
+      noise(at, 0.07, 0.09, 'lowpass', 900);
+    }
+    for (const [b, v] of F.cymbals) {
+      noise(t0 + b * beat, 1.9, 0.13 * v, 'highpass', 5200);
+      noise(t0 + b * beat, 0.5, 0.1 * v, 'bandpass', 2600);
+    }
+    for (const [b, n] of F.bells) {
+      const at = t0 + b * beat;
+      sine(at, 1.1, midiHz(n), midiHz(n), 0.05);
+      sine(at, 0.4, midiHz(n) * 2.76, midiHz(n) * 2.76, 0.012);
+    }
+    const last = F.melody[F.melody.length - 1];
+    return (last[0] + last[1]) * beat + F.tail;
+  }
+
+  function stopFanfare(sec = 0.4) {
+    const g = fanfareOut;
+    fanfareOut = null;
+    if (!g || !ctx) return;
+    const now = ctx.currentTime;
+    g.gain.cancelScheduledValues(now);
+    g.gain.setValueAtTime(g.gain.value, now);
+    g.gain.linearRampToValueAtTime(0, now + sec);
+    setTimeout(() => g.disconnect(), sec * 1000 + 100);
+  }
+
+  function playFanfare(kind) {
+    const c = ensureCtx();
+    if (!c || typeof c.createConvolver !== 'function') return;
+    stopFanfare(0.1);
+    const out = c.createGain();
+    out.gain.value = FANFARE_VOL;
+    out.connect(getBus(false, c));
+    fanfareOut = out;
+    const sec = scheduleFanfare(c, out, c.currentTime + 0.05, kind);
+    setTimeout(() => { if (fanfareOut === out) { fanfareOut = null; out.disconnect(); } }, sec * 1000 + 600);
+  }
+  const FANFARE_VOL = 1.05;
+
+  let lastSuperHitMs = 0;
+
   // 부드러운 저음 펀치 바디 (합성 폴백 & BGM 베이스·킥)
   function punchBody(startFreq, endFreq, dur, vol = 0.22, delay = 0, type = 'sine', cOverride = null, isBgm = false) {
     const c = cOverride || ensureCtx();
@@ -948,7 +1136,7 @@ window.Starlight.Audio = (() => {
       if (key && audioBuffer) sampleBuffers.set(key, audioBuffer);
     },
 
-    setEnabled(flag) { enabled = !!flag; },
+    setEnabled(flag) { enabled = !!flag; if (!enabled) stopFanfare(0.1); },
     isEnabled() { return enabled; },
 
     setBgmEnabled(flag) {
@@ -958,6 +1146,7 @@ window.Starlight.Audio = (() => {
     isBgmEnabled() { return bgmEnabled; },
 
     startBgm(mode = 'battle') {
+      stopFanfare(0.5); // 다음 음악이 시작되면 팡파르는 물러난다
       const next = BGM_TRACKS[mode] ? mode : 'battle';
       bgmRate = 1.0;
       const alreadyPlaying = bgmMode === next && (bgmTimerId || (activeMediaBgmMode === next && !mediaBgmNeedsUnlock));
@@ -1348,6 +1537,16 @@ window.Starlight.Audio = (() => {
           }
         });
       });
+    },
+
+    // 궁극기가 적에게 꽂히는 순간의 묵직한 한 방 (연달아 맞아도 겹쳐 울리지 않게 0.12초에 한 번만)
+    playSuperHit() {
+      const now = Date.now();
+      if (now - lastSuperHitMs < 120) return;
+      lastSuperHitMs = now;
+      playSample('ult_boom', { vol: 0.5, rate: 1.22, jitter: false });
+      punchBody(170, 34, 0.3, 0.42, 0);
+      filteredNoise(0.14, 0.2, 'bandpass', 2600, 500, 1.0, 0);
     },
 
     playSuperImpact(charId = 'splash') {
@@ -1743,33 +1942,12 @@ window.Starlight.Audio = (() => {
     },
 
     // 웅장하고 따뜻한 최종 승리 어쿠스틱 심포니 팡파르! (팀파니 + 스틸드럼 + 현악/호른 3단 화음 + 마림바·하프 아르페지오!)
-    playVictory() {
-      playSample('victory', { vol: 0.58, jitter: false });
-      punchBody(110, 42, 0.36, 0.30, 0.0);
-      punchBody(124, 44, 0.36, 0.28, 0.34);
-      punchBody(138, 38, 0.65, 0.36, 0.68);
-      warmChord([175, 220, 262, 349], 0.46, 0.16, 0.0, null, 1250, false, 'triangle');
-      warmChord([196, 247, 294, 392], 0.46, 0.18, 0.34, null, 1320, false, 'triangle');
-      warmChord([262, 330, 392, 523, 659, 784], 1.65, 0.24, 0.68, null, 1450, false, 'triangle');
-      const notes = [523, 659, 784, 880, 784, 1046, 1318, 1568];
-      const delays = [0.02, 0.14, 0.26, 0.38, 0.52, 0.68, 0.86, 1.04];
-      notes.forEach((n, i) => {
-        const last = i === notes.length - 1;
-        warmMarimba(n, last ? 1.15 : 0.36, last ? 0.16 : 0.12, delays[i], null, 2400);
-      });
-    },
+    playVictory() { playFanfare('win'); },
 
-    playDefeat() {
-      playSample('defeat', {
-        vol: 0.56,
-        jitter: false,
-        fallback: () => {
-          bell(392, 349, 0.18, 0.12, 0);
-          bell(349, 311, 0.18, 0.12, 0.18);
-          bell(311, 261, 0.35, 0.12, 0.36);
-        }
-      });
-    },
+    // 못 이겼을 때도 처지지 않게 짧고 밝은 곡으로 마무리한다
+    playDefeat() { playFanfare('end'); },
+
+    scheduleFanfare, // 소리 점검용 (OfflineAudioContext로 미리 계산해 볼 수 있다)
 
     playClick() {
       if (!acquireSfxSlot('click')) return false;

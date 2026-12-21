@@ -464,3 +464,32 @@
   font-weight: 900;
   color: #fef08a;
 }
+
+/* 팀전 점수판 */
+.team-scoreboard { gap: 18px; }
+.team-scoreboard .team-label { display: flex; align-items: center; gap: 6px; font-size: 14px; opacity: 1; white-space: nowrap; }
+.team-scoreboard .team-blue .team-label { color: #bae6fd; }
+.team-scoreboard .team-red .team-label { color: #fecdd3; }
+.team-scoreboard .team-gems { font-size: 26px; min-width: 62px; text-align: center; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.team-goal { margin-top: 2px; font-size: 12.5px; font-weight: 800; color: #e2e8f0; white-space: nowrap; }
+.team-scoreboard .countdown-pill { font-size: 14px; white-space: nowrap; }
+.mine-tag { display: none; font-size: 11px; font-weight: 900; color: #0f172a; background: #fef08a; padding: 1px 7px; border-radius: 999px; }
+.my-blue .team-blue .mine-tag, .my-red .team-red .mine-tag { display: inline; }
+
+.t-mode-btn[data-gmode="team_star"].active { background: linear-gradient(135deg, #0284c7, #be123c); color: #ffffff; }
+.t-mode-btn[data-gmode="team_kill"].active { background: linear-gradient(135deg, #be123c, #7e22ce); color: #ffffff; }
+
+/* 보스전 학생 화면 양쪽의 딜·힐량·구조 순위 */
+.rank-side { position: fixed; width: 172px; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+.rank-left { left: 14px; top: 84px; }
+.rank-right { right: 14px; top: 214px; width: 156px; }
+.rank-card { background: rgba(15, 23, 42, 0.74); border: 2px solid rgba(255, 255, 255, 0.2); border-radius: 12px; padding: 6px 7px; }
+.rank-title { font-size: 12.5px; font-weight: 900; color: #fef08a; margin: 0 2px 4px; }
+.rank-row { display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; color: #f1f5f9; padding: 2px 5px; border-radius: 7px; }
+.rank-row.me { background: #fde047; color: #0f172a; }
+.rank-no { flex: none; width: 15px; font-weight: 900; text-align: center; }
+.rank-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rank-val { flex: none; font-weight: 900; font-variant-numeric: tabular-nums; }
+.rank-empty { font-size: 11.5px; color: #cbd5e1; padding: 1px 5px 2px; }
+@media (max-width: 900px) { .rank-side { width: 138px; } .rank-row { font-size: 11px; } }
+@media (max-width: 700px), (max-height: 460px) { .rank-side { display: none; } }

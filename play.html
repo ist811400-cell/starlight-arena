@@ -6,114 +6,175 @@
   <title>🎮 별빛 아레나 — 학생 멀티플레이 입장</title>
   <link rel="stylesheet" href="css/style.css" />
   <link rel="stylesheet" href="css/mp.css" />
+  <link rel="stylesheet" href="css/lobby.css" />
+  <link rel="stylesheet" href="css/battle.css" />
+  <link rel="stylesheet" href="css/font.css" />
+  <link rel="preload" href="assets/fonts/jua-korean-400-normal.woff2" as="font" type="font/woff2" crossorigin />
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
 
-  <!-- 1. 학생 입장 및 대기 화면 -->
+  <!-- 1. 학생 입장 및 대기 화면 (모양은 css/lobby.css) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-heart" viewBox="0 0 32 32"><path d="M16 28C4 19 3 13 4 9.5 5.5 4.5 12 3.5 16 9c4-5.5 10.5-4.5 12 .5 1 3.5 0 9.5-12 18.5Z" fill="#fb5b74" stroke="#2a2136" stroke-width="2.6"/><path d="M8 10c1-2 3-2.5 4.5-1.8" stroke="#ffd0d8" stroke-width="2.6" stroke-linecap="round" fill="none"/></symbol>
+    <symbol id="i-power" viewBox="0 0 32 32"><path d="m16 2 3.6 7.6L28 7l-2.6 8.4L30 22l-8.2.8L18 30l-5-6.4L4.5 26l1.7-8.3L2 11l8.3-.6Z" fill="#ff8a2a" stroke="#2a2136" stroke-width="2.4" stroke-linejoin="round"/><circle cx="16" cy="16.5" r="4.6" fill="#ffe08a"/></symbol>
+    <symbol id="i-speed" viewBox="0 0 32 32"><path d="M11 3h9v11l8 5c2 1.5 2 7-.5 8H8c-2-1-1.5-5 0-7l3-4Z" fill="#38c793" stroke="#2a2136" stroke-width="2.6" stroke-linejoin="round"/><path d="M2 9h6M1 15h6M3 21h3" stroke="#d5fff0" stroke-width="2.6" stroke-linecap="round"/><path d="M8 27h19" stroke="#2a2136" stroke-width="4"/></symbol>
+    <symbol id="i-support" viewBox="0 0 32 32"><path d="M12 3h8v9h9v8h-9v9h-8v-9H3v-8h9Z" fill="#7ee081" stroke="#2a2136" stroke-width="2.6" stroke-linejoin="round"/><path d="M14.5 6v8.5H6" stroke="#e8ffe4" stroke-width="2.2" stroke-linecap="round" fill="none"/></symbol>
+    <symbol id="i-shot" viewBox="0 0 32 32"><circle cx="16" cy="16" r="13" fill="#3f8fe8" stroke="#2a2136" stroke-width="2.6"/><circle cx="16" cy="16" r="8" fill="none" stroke="#e6f4ff" stroke-width="2.8"/><circle cx="16" cy="16" r="2.8" fill="#ffe08a"/><path d="M16 1v7M16 24v7M1 16h7M24 16h7" stroke="#2a2136" stroke-width="2.8"/></symbol>
+    <symbol id="i-super" viewBox="0 0 32 32"><path d="m16 1.8 4.2 9 9.8 1.1-7.3 6.7 2 9.7L16 23.5l-8.7 4.8 2-9.7L2 11.9l9.8-1.1Z" fill="#ffc83a" stroke="#2a2136" stroke-width="2.6" stroke-linejoin="round"/><path d="m18 8-6 9h4l-1.5 6 6.5-9h-4Z" fill="#fff" stroke="#2a2136" stroke-width="1.5" stroke-linejoin="round"/></symbol>
+    <symbol id="i-sound" viewBox="0 0 32 32"><path d="M4 12h5l8-7v22l-8-7H4Z" fill="#fff" stroke="#2a2136" stroke-width="2.4" stroke-linejoin="round"/><g class="on-line" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M21 12c2 2.5 2 5.5 0 8M25 8.5c4 4.5 4 10.5 0 15"/></g><path class="off-line" d="m21.5 12 7 8m0-8-7 8" stroke="#ffb3c0" stroke-width="3.2" stroke-linecap="round"/></symbol>
+    <symbol id="i-music" viewBox="0 0 32 32"><path d="M11 24V7l14-3v17" fill="none" stroke="#fff" stroke-width="3.4" stroke-linejoin="round"/><ellipse cx="8" cy="24.5" rx="4.6" ry="3.6" fill="#fff"/><ellipse cx="22" cy="21.5" rx="4.6" ry="3.6" fill="#fff"/><path class="off-line" d="M4 4 28 28" stroke="#ffb3c0" stroke-width="3.6" stroke-linecap="round"/></symbol>
+    <symbol id="i-pen" viewBox="0 0 32 32"><path d="m4 28 2-8L21 5l6 6-15 15Z" fill="#ffc83a" stroke="#2a2136" stroke-width="2.6" stroke-linejoin="round"/><path d="m17.5 8.5 6 6" stroke="#2a2136" stroke-width="2.4"/></symbol>
+    <symbol id="i-star" viewBox="0 0 32 32"><path d="m16 1.8 4.2 9 9.8 1.1-7.3 6.7 2 9.7L16 23.5l-8.7 4.8 2-9.7L2 11.9l9.8-1.1Z" fill="#ffc83a" stroke="#2a2136" stroke-width="2.6" stroke-linejoin="round"/><path d="m16 7-2.4 5.4-5.4.7" fill="none" stroke="#fff3c0" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 32 32"><circle cx="16" cy="17" r="12.5" fill="#fff6dc" stroke="#2a2136" stroke-width="2.8"/><path d="M16 9.5V17l5 3.5" fill="none" stroke="#2a2136" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M12.5 2.5h7" stroke="#f2ab2e" stroke-width="4" stroke-linecap="round"/></symbol>
+    <symbol id="i-people" viewBox="0 0 32 32"><g stroke="#2a2136" stroke-width="2.4" stroke-linejoin="round"><path d="M15 28c0-7 3-10 8-10s8 3 8 10Z" fill="#43d79a"/><circle cx="23" cy="11.5" r="5" fill="#ffe0bd"/><path d="M1 29c0-8 3.5-11 9.5-11S20 21 20 29Z" fill="#4aa8f5"/><circle cx="10.5" cy="10.5" r="6" fill="#ffe0bd"/></g></symbol>
+    <symbol id="i-ko" viewBox="0 0 32 32"><path d="M4 3h6l14 16 3-2 2 2.5-4 3.5 4 4-2.5 2.5-4.5-4L18.5 29 16 27l2-3L4 9.5Z" fill="#dfe9f5" stroke="#2a2136" stroke-width="2.4" stroke-linejoin="round"/><path d="M28 3h-6L8 19l-3-2-2 2.5L7 23l-4 4 2.5 2.5 4.5-4 3.5 3.5 2.5-2-2-3L28 9.5Z" fill="#ffb347" stroke="#2a2136" stroke-width="2.4" stroke-linejoin="round"/></symbol>
+    <symbol id="i-gas" viewBox="0 0 32 32"><path d="M8 27c-5 0-7-3.5-6-7 .7-2.6 3-4 5-4 0-6 4-10 9.5-10 5 0 8.5 3 9 7.5 3.5.2 5.5 3 5 7-.6 4-3.5 6.5-7.5 6.5Z" fill="#a7e84b" stroke="#2a2136" stroke-width="2.6" stroke-linejoin="round"/><circle cx="12" cy="18" r="2.4" fill="#2a2136"/><circle cx="20" cy="18" r="2.4" fill="#2a2136"/><path d="M13 23.5h6" stroke="#2a2136" stroke-width="2.4" stroke-linecap="round"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 32 32"><path d="M16 2.5 28 7v8c0 7.5-5 12-12 15C9 27 4 22.5 4 15V7Z" fill="#ffc83a" stroke="#2a2136" stroke-width="2.6" stroke-linejoin="round"/><path d="M16 7.5 23.5 10v5.5c0 4.5-3 7.5-7.5 9.7Z" fill="#fff3c0"/></symbol>
+    <symbol id="i-book" viewBox="0 0 32 32"><path d="M16 8C12 4.5 7 4 2.5 5v20c4.5-1 9.5-.5 13.5 3 4-3.5 9-4 13.5-3V5C25 4 20 4.5 16 8Z" fill="#fff6dc" stroke="#2a2136" stroke-width="2.6" stroke-linejoin="round"/><path d="M16 8v20" stroke="#2a2136" stroke-width="2.4"/><path d="M6 11c2.5-.3 4.5 0 6.5 1M6 16c2.5-.3 4.5 0 6.5 1M26 11c-2.5-.3-4.5 0-6.5 1M26 16c-2.5-.3-4.5 0-6.5 1" stroke="#3a9fe0" stroke-width="2.4" stroke-linecap="round" fill="none"/></symbol>
+    <symbol id="i-auto" viewBox="0 0 32 32"><g stroke="#2a2136" stroke-width="2.4" stroke-linejoin="round"><path d="M12 5h9c4 0 7 2 8 4.5C28 12 25 14 21 14h-9Z" fill="#ffc83a"/><path d="M12 18h9c4 0 7 2 8 4.5-1 2.5-4 4.5-8 4.5h-9Z" fill="#ff8a2a"/></g><path d="M2 7h6M4 12h4M2 20h6M4 25h4" stroke="#fff" stroke-width="2.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-hand" viewBox="0 0 32 32"><path d="M9 17V8c0-3 4-3 4 0V5c0-3 4.2-3 4.2 0v2.5c0-3 4-3 4 0V11c0-2.8 3.8-2.8 3.8 0v9c0 6-3.5 10-9 10-4 0-6.5-2-8.5-5.5L3.5 18c-1.5-2.8 1.8-4.5 3.5-2.3Z" fill="#ffe0bd" stroke="#2a2136" stroke-width="2.5" stroke-linejoin="round"/><path d="M13 8v7M17.2 7.5V15M21.2 11v5" stroke="#2a2136" stroke-width="2.2" stroke-linecap="round"/></symbol>
+    <symbol id="i-trophy" viewBox="0 0 32 32"><g stroke="#2a2136" stroke-width="2.4" stroke-linejoin="round"><path d="M8 6H2.5c0 6 2.5 9.5 7 10M24 6h5.5c0 6-2.5 9.5-7 10" fill="none" stroke-width="6"/><path d="M8 6H2.5c0 6 2.5 9.5 7 10M24 6h5.5c0 6-2.5 9.5-7 10" fill="none" stroke="#f2ab2e" stroke-width="2.4"/><path d="M7.5 3h17c0 9-2 15-6.5 16.5V24h4.5v5h-13v-5H14v-4.5C9.5 18 7.5 12 7.5 3Z" fill="#ffc83a"/></g><path d="M11.5 6.5c.2 4 .8 6.5 2 8.5" stroke="#fff3c0" stroke-width="2.6" stroke-linecap="round" fill="none"/></symbol>
+    <symbol id="i-crystal" viewBox="-40 -100 80 104" overflow="visible">
+      <g stroke="#2a2136" stroke-width="3" stroke-linejoin="round"><path d="M-34 0-39-28-28-44-14-30-12 0Z" fill="#5b78dd"/><path d="M-28-44-24-26-22 0h10l-2-30Z" fill="#3b4fb5"/><path d="M12 0 14-34 27-52 38-32 34 0Z" fill="#4fb4ee"/><path d="M27-52 24-32 24 0h10l4-32Z" fill="#2f7fd0"/><path d="M-17 2-21-62 2-98 20-60 15 2Z" fill="#5cc6f2"/></g>
+      <path d="M-18-61 2-94 2-54-8-50Z" fill="#c8f3ff"/><path d="M2-94 18-60 8-50 2-54Z" fill="#8fe0fb"/><path d="M8-50 18-60 13.5 0H5Z" fill="#2f83cf"/><path d="M-18-61-8-50-6 0h-9.5Z" fill="#8bdcf8"/>
+    </symbol>
+  </svg>
   <div id="student-lobby" class="screen active">
-    <div class="lobby-bg-stars" aria-hidden="true"></div>
-    <div class="lobby-container">
-      <header class="lobby-header">
-        <div class="brand-wrap">
-          <div id="conn-badge" class="brand-badge">🔄 교실 서버에 연결 중...</div>
-          <h1 class="brand-title">⭐ 별빛 아레나 <span id="stu-mode-label" class="brand-sub">학급 협동 레이드</span></h1>
-        </div>
-        <div class="header-actions">
-          <button id="btn-bgm-student" class="btn-pill" title="교실 에코 방지를 위해 기본 OFF (헤드셋 사용 시 켜기)">🔇 BGM OFF</button>
-          <button id="btn-sound-student" class="btn-pill">🔊 효과음 ON</button>
-        </div>
-      </header>
+    <div class="sl-motes" aria-hidden="true"><i style="left:9%"></i><i style="left:27%;animation-delay:-3.5s"></i><i style="left:44%;animation-delay:-6s"></i><i style="left:63%;animation-delay:-1.5s"></i><i style="left:78%;animation-delay:-7.5s"></i><i style="left:92%;animation-delay:-4.5s"></i></div>
 
-      <main class="lobby-grid">
-        <section class="panel left-panel">
-          <div class="field-group">
-            <label for="stu-name" class="field-label">내 번호 · 이름 (별명)</label>
-            <input id="stu-name" type="text" maxlength="12" placeholder="예: 5번 민수" />
-          </div>
+    <h1 class="sl-logo" aria-label="별빛 아레나">
+      <svg viewBox="0 0 330 104" aria-hidden="true">
+        <defs><linearGradient id="lg-gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffbe0"/><stop offset=".45" stop-color="#ffd54a"/><stop offset=".52" stop-color="#ffb01f"/><stop offset="1" stop-color="#f27b13"/></linearGradient></defs>
+        <g font-weight="900" text-anchor="middle" stroke-linejoin="round" paint-order="stroke">
+          <g id="lg-t" font-size="58" fill="#2a2136" stroke="#2a2136" stroke-width="17"><text transform="translate(66 68) rotate(-6)">별</text><text transform="translate(122 63) rotate(-2)">빛</text><g font-size="50"><text transform="translate(192 63) rotate(1)">아</text><text transform="translate(241 66) rotate(3)">레</text><text transform="translate(289 72) rotate(6)">나</text></g></g>
+          <use href="#lg-t" y="6"/>
+          <g font-size="58" fill="url(#lg-gold)" stroke="#7a3fd0" stroke-width="7"><text transform="translate(66 68) rotate(-6)">별</text><text transform="translate(122 63) rotate(-2)">빛</text><g font-size="50"><text transform="translate(192 63) rotate(1)">아</text><text transform="translate(241 66) rotate(3)">레</text><text transform="translate(289 72) rotate(6)">나</text></g></g>
+        </g>
+        <path d="m23 4 6.5 13.5L44 19.5 33.5 29.8 36 44.5 23 37.5 10 44.5l2.5-14.7L2 19.5l14.5-2Z" fill="url(#lg-gold)" stroke="#2a2136" stroke-width="5" stroke-linejoin="round" paint-order="stroke" transform="rotate(-14 23 24)"/>
+      </svg>
+    </h1>
 
-          <button id="btn-join-room" class="btn-play">
-            <span>🚀</span>
-            <span id="btn-join-text">교실 방 입장하기!</span>
-          </button>
-
-          <div id="waiting-box" class="student-waiting-box hidden">
-            <div style="font-size:18px;font-weight:900;color:#a7f3d0;">✅ 입장 완료! 준비되었습니다!</div>
-            <p id="waiting-count-text" style="margin:6px 0 0;font-size:14px;color:#e2e8f0;">선생님이 시작 버튼을 누르면 바로 보스 레이드가 시작됩니다!</p>
-          </div>
-
-          <div class="controls-strip" style="margin-top:16px;">
-            <span><strong>WASD/화살표</strong> 이동</span>
-            <span><strong>클릭</strong> 공격</span>
-            <span><strong>F</strong> 자동공격</span>
-            <span><strong>Space/우클릭</strong> 궁극기</span>
-            <span><strong>Q</strong> 개인 퀴즈(📖 무적 보호막)</span>
-            <span><strong>태블릿</strong> 터치 조이스틱 자동지원</span>
-          </div>
-
-          <div style="margin-top:14px;">
-            <div class="field-label">현재 접속한 우리 반 친구들 (<span id="stu-roster-count">0</span>명)</div>
-            <div id="stu-roster-pills" class="settings-summary"></div>
-          </div>
-        </section>
-
-        <section class="panel right-panel">
-          <div class="panel-head-row">
-            <span class="field-label" style="margin:0;">내 캐릭터 선택 (5종)</span>
-            <span class="hint-text">대기 중에도 바꿀 수 있어요!</span>
-          </div>
-          <div id="stu-char-grid" class="character-grid"></div>
-          <div id="stu-char-detail" class="character-detail"></div>
-        </section>
-      </main>
+    <div class="sl-ribbon">
+      <div id="stu-mode-label" class="sl-mode sl-ink">학급 협동 레이드</div>
+      <div id="conn-badge" class="sl-status sl-ink" role="status"><i class="sl-lamp"></i><span id="conn-text">교실에 연결하는 중...</span></div>
     </div>
+
+    <div class="sl-tools">
+      <button id="btn-bgm-student" class="sl-round off" aria-label="배경 음악 켜기" title="배경 음악"><svg class="sl-ico"><use href="#i-music"/></svg></button>
+      <button id="btn-sound-student" class="sl-round" aria-label="효과음 끄기" title="효과음"><svg class="sl-ico"><use href="#i-sound"/></svg></button>
+    </div>
+
+    <section id="stu-char-detail" class="sl-tablet" aria-label="고른 캐릭터"></section>
+
+    <section class="sl-stage" aria-label="내 캐릭터">
+      <div class="sl-stage-in">
+        <svg class="sl-floor" viewBox="0 0 540 232" aria-hidden="true">
+          <defs>
+            <clipPath id="fl-half"><path d="M85 700A135 50 0 0 1 220 650V750A135 50 0 0 1 85 700Z"/></clipPath>
+            <linearGradient id="fl-side" x1="0" x2="1"><stop offset="0" stop-color="#75697c"/><stop offset=".3" stop-color="#b5a99f"/><stop offset=".6" stop-color="#9c9094"/><stop offset="1" stop-color="#5d5269"/></linearGradient>
+            <radialGradient id="fl-top" cx=".5" cy=".45" r=".6"><stop offset=".5" stop-color="#c3b7aa"/><stop offset="1" stop-color="#a0949a"/></radialGradient>
+          </defs>
+          <ellipse cx="270" cy="196" rx="262" ry="34" fill="#120c33" opacity=".45"/>
+          <path d="M14 98v50c0 50 115 80 256 80s256-30 256-80V98Z" fill="url(#fl-side)" stroke="#2a2136" stroke-width="5" stroke-linejoin="round"/>
+          <g stroke="#4a3f55" stroke-width="3.5" fill="none"><path d="M44 142v50M92 168v46M152 184v40M388 184v40M448 168v46M496 142v50"/></g>
+          <path d="M14 104c0 50 115 84 256 84s256-34 256-84" fill="none" stroke="#2a2136" stroke-width="15"/><path d="M14 104c0 50 115 84 256 84s256-34 256-84" fill="none" stroke="#e2a53c" stroke-width="8"/><path d="M20 106c8 46 118 77 250 77" fill="none" stroke="#ffe39a" stroke-width="2"/>
+          <ellipse cx="270" cy="96" rx="256" ry="88" fill="url(#fl-top)" stroke="#2a2136" stroke-width="5"/>
+          <g stroke="#6a5d6d" stroke-width="3.2"><path d="M15 96h53M525 96h-53M89 34l37 9M451 34l-37 9M89 158l37-9M451 158l-37-9M172 15l19 13M368 15l-19 13M172 177l19-13M368 177l-19-13"/></g>
+          <g id="fl-tex"><g transform="translate(270 96) scale(1.5) translate(-220 -700)"><image href="assets/ui/student_lobby_bg.png" width="1440" height="810" clip-path="url(#fl-half)"/></g></g>
+          <use href="#fl-tex" transform="translate(540 0) scale(-1 1)"/>
+          <ellipse cx="270" cy="96" rx="203" ry="75" fill="none" stroke="#6a5d6d" stroke-width="3.5"/>
+          <ellipse cx="270" cy="102" rx="86" ry="24" fill="#1d1538" opacity=".42"/>
+          <use href="#i-crystal" x="-14" y="86" width="82" height="107"/><use href="#i-crystal" x="0" y="0" width="74" height="96" transform="translate(556 98) scale(-1 1)"/>
+        </svg>
+        <div class="sl-beam" aria-hidden="true"></div>
+        <div id="stu-hero" class="sl-hero"><img alt="" /></div>
+        <label class="sl-plate" title="내 번호와 이름을 써요"><input id="stu-name" type="text" maxlength="12" placeholder="번호와 이름" aria-label="내 번호와 이름" autocomplete="off" spellcheck="false" /><svg class="sl-ico sl-pen" aria-hidden="true"><use href="#i-pen"/></svg></label>
+      </div>
+    </section>
+
+    <section class="sl-friends" aria-label="함께할 친구들">
+      <div class="sl-rod"></div>
+      <div class="sl-cloth"><div class="sl-cloth-in">
+        <div class="sl-f-title sl-ink">함께할 친구 <b id="stu-roster-count">0</b></div>
+        <div id="stu-roster-pills" class="sl-f-list"></div>
+      </div></div>
+    </section>
+
+    <div class="sl-keys sl-ink" aria-label="조작 방법">
+      <div class="sl-key mouse"><svg viewBox="0 0 84 56"><g fill="#f5efe2" stroke="#2a2136" stroke-width="3"><rect x="29" y="2" width="26" height="25" rx="5"/><rect x="1.5" y="29" width="26" height="25" rx="5"/><rect x="29" y="29" width="26" height="25" rx="5"/><rect x="56.5" y="29" width="26" height="25" rx="5"/></g><g font-size="15" font-weight="900" fill="#3a2558" text-anchor="middle" style="text-shadow:none"><text x="42" y="20">W</text><text x="14.5" y="47">A</text><text x="42" y="47">S</text><text x="69.5" y="47">D</text></g></svg>이동</div>
+      <div class="sl-key mouse"><svg viewBox="0 0 40 56"><rect x="4" y="2" width="32" height="52" rx="16" fill="#f5efe2" stroke="#2a2136" stroke-width="3"/><path d="M20 3.5C11 3.5 5.5 10 5.5 18v5H20Z" fill="#ff8a2a" stroke="#2a2136" stroke-width="2.5"/></svg>공격</div>
+      <div class="sl-key mouse"><svg viewBox="0 0 74 56"><rect x="2" y="24" width="70" height="28" rx="6" fill="#f5efe2" stroke="#2a2136" stroke-width="3"/><text x="37" y="43" font-size="14" font-weight="900" fill="#3a2558" text-anchor="middle" style="text-shadow:none">Space</text><use href="#i-super" x="26" y="0" width="22" height="22"/></svg>궁극기</div>
+      <div class="sl-key mouse"><svg viewBox="0 0 34 56"><rect x="2" y="24" width="30" height="28" rx="6" fill="#f5efe2" stroke="#2a2136" stroke-width="3"/><text x="17" y="44" font-size="16" font-weight="900" fill="#3a2558" text-anchor="middle" style="text-shadow:none">Q</text></svg>퀴즈</div>
+      <div class="sl-key touch"><svg viewBox="0 0 56 56"><circle cx="28" cy="28" r="25" fill="#3b3f86" stroke="#2a2136" stroke-width="3"/><circle cx="33" cy="23" r="11" fill="#f5efe2" stroke="#2a2136" stroke-width="3"/></svg>왼손 이동</div>
+      <div class="sl-key touch"><svg viewBox="0 0 56 56"><circle cx="28" cy="28" r="25" fill="#ff8a2a" stroke="#2a2136" stroke-width="3"/><use href="#i-shot" x="14" y="14" width="28" height="28"/></svg>오른손 공격</div>
+    </div>
+
+    <div id="stu-char-grid" class="sl-slots" role="group" aria-label="캐릭터 고르기"></div>
+
+    <button id="btn-join-room" class="sl-start wait"><i></i><b id="btn-join-text" class="sl-ink">연결 중...</b></button>
   </div>
 
   <!-- 2. 학생 인게임 HUD -->
   <div id="student-hud" class="hud hidden">
     <div class="hud-top">
       <div class="hud-top-left">
-        <button id="btn-stu-autoaim" class="hud-icon-btn">🎯 마우스 조준</button>
-        <button id="btn-stu-autofire" class="hud-icon-btn" title="자동 공격 켜기/끄기 (F)">🔫 자동공격 OFF</button>
+        <div id="stu-tool-aim" class="bt-tool"><button id="btn-stu-autoaim" class="sl-round" aria-label="조준 방법 바꾸기"><svg class="sl-ico" aria-hidden="true"><use href="#i-shot"/></svg></button><span id="stu-aim-label" class="lb sl-ink">마우스 조준</span></div>
+        <div id="stu-tool-fire" class="bt-tool"><button id="btn-stu-autofire" class="sl-round" aria-label="자동 공격 켜기/끄기 (F)"><svg class="sl-ico" aria-hidden="true"><use href="#i-auto"/></svg></button><span id="stu-fire-label" class="lb sl-ink">자동공격 꺼짐</span></div>
       </div>
 
       <div class="hud-top-center">
-        <div id="stu-boss-board" class="scoreboard boss-scoreboard">
-          <div class="boss-header-row">
-            <span id="stu-stage-badge" class="stage-pill">🏰 1단계</span>
-            <span id="stu-boss-title" class="boss-title">☁️ 보스 준비 중</span>
-            <span id="stu-timer" class="match-timer-sm">01:45</span>
-            <span id="stu-alive" class="allies-badge">👥 0/0 활동</span>
-          </div>
-          <div class="boss-hp-track">
-            <div id="stu-boss-hp-fill" class="boss-hp-fill" style="width:100%;"></div>
-            <span id="stu-boss-hp-text" class="boss-hp-text">0 / 0</span>
+        <div id="stu-boss-board" class="bt-panel bt-board bt-boss">
+          <span class="bt-ring"><img id="stu-boss-img" alt="" /></span>
+          <div class="bt-main">
+            <div class="bt-row">
+              <span id="stu-stage-badge" class="bt-stage">1단계</span>
+              <span id="stu-boss-title" class="nm">보스 준비 중</span>
+              <span class="bt-it"><svg class="sl-ico" aria-hidden="true"><use href="#i-people"/></svg><span id="stu-alive">0/0</span></span>
+              <span class="bt-it bt-time"><svg class="sl-ico" aria-hidden="true"><use href="#i-clock"/></svg><span id="stu-timer">01:45</span></span>
+            </div>
+            <div class="boss-hp-track">
+              <div id="stu-boss-hp-fill" class="boss-hp-fill" style="width:100%;"></div>
+              <span id="stu-boss-hp-text" class="boss-hp-text">0 / 0</span>
+            </div>
           </div>
         </div>
-        <div id="stu-royale-board" class="scoreboard royale-scoreboard hidden">
-          <span class="stage-pill royale-pill">🏆 쇼다운</span>
-          <span id="stu-royale-alive" class="royale-stat royale-alive">👥 생존 16 / 16</span>
-          <span id="stu-royale-stars" class="royale-stat royale-stars">⭐ 파워 0</span>
-          <span id="stu-royale-kills" class="royale-stat royale-kills">💥 처치 0</span>
-          <span id="stu-royale-gas" class="royale-stat royale-gas">☠️ 안전</span>
+        <div id="stu-royale-board" class="bt-panel bt-board bt-royale hidden">
+          <span class="bt-stage">쇼다운</span>
+          <span class="bt-it" title="남은 사람"><svg class="sl-ico" aria-hidden="true"><use href="#i-people"/></svg><span id="stu-royale-alive">16 / 16</span></span>
+          <span class="bt-it" title="내 파워 별"><svg class="sl-ico" aria-hidden="true"><use href="#i-star"/></svg><span id="stu-royale-stars">0</span></span>
+          <span class="bt-it" title="내가 쓰러뜨린 수"><svg class="sl-ico" aria-hidden="true"><use href="#i-ko"/></svg><span id="stu-royale-kills">0</span></span>
+          <span id="stu-royale-gas-it" class="bt-it" title="독구름"><svg class="sl-ico" aria-hidden="true"><use href="#i-gas"/></svg><span id="stu-royale-gas">안전</span></span>
+        </div>
+        <div id="stu-team-board" class="bt-panel bt-board bt-team hidden">
+          <div class="bt-side team-blue"><span>파랑 팀</span><svg class="sl-ico tm-ico" aria-hidden="true"><use href="#i-star"/></svg><span id="stu-team-b" class="team-gems sl-ink">0</span><b class="mine-tag">우리 팀</b></div>
+          <div class="score-center">
+            <div id="stu-team-timer" class="match-timer">03:00</div>
+            <div id="stu-team-goal" class="team-goal"></div>
+          </div>
+          <div class="bt-side team-red"><span id="stu-team-r" class="team-gems sl-ink">0</span><svg class="sl-ico tm-ico" aria-hidden="true"><use href="#i-star"/></svg><span>빨강 팀</span><b class="mine-tag">우리 팀</b></div>
         </div>
         <div id="stu-banner" class="hud-banner hidden"></div>
       </div>
 
       <div class="hud-top-right">
-        <button id="btn-stu-bgm" class="hud-icon-btn" title="배경음악 토글 (교실 에코 방지 기본 OFF)">🔇🎵</button>
-        <button id="btn-stu-sound" class="hud-icon-btn" title="효과음 토글">🔊</button>
+        <button id="btn-stu-bgm" class="sl-round off" aria-label="배경 음악 켜기"><svg class="sl-ico" aria-hidden="true"><use href="#i-music"/></svg></button>
+        <button id="btn-stu-sound" class="sl-round" aria-label="효과음 끄기"><svg class="sl-ico" aria-hidden="true"><use href="#i-sound"/></svg></button>
       </div>
     </div>
+
+    <!-- 순위판: 보스전은 양쪽, 팀전 공헌도는 오른쪽 -->
+    <div id="stu-rank-left" class="rank-side rank-left hidden"></div>
+    <div id="stu-rank-right" class="rank-side rank-right hidden"></div>
 
     <div class="hud-bottom">
       <div id="touch-joystick-zone" class="touch-joystick-zone hidden">
         <div class="joystick-base"><div id="joystick-knob" class="joystick-knob"></div></div>
       </div>
 
-      <div id="stu-player-dock" class="player-dock">
+      <div id="stu-player-dock" class="player-dock bt-dock">
         <div id="stu-buff-bar" class="hud-buff-bar hidden"></div>
-        <div class="dock-char">
+        <div class="dock-char bt-panel">
           <span id="stu-hud-emoji" class="dock-emoji">✨</span>
           <div class="dock-bars">
             <div class="dock-hp-track">
@@ -128,27 +189,25 @@
           </div>
         </div>
 
-        <button id="btn-stu-super" class="action-btn btn-super" disabled>
-          <span class="qbi qbi-md qbi-boost" aria-hidden="true"></span>
-          <span class="action-label">궁극기 <small>[Space]</small></span>
-          <span id="stu-super-pct" class="action-sub">0%</span>
+        <button id="btn-stu-super" class="bt-gauge bt-super" aria-label="궁극기" disabled>
+          <span class="g-ring"><svg class="sl-ico" aria-hidden="true"><use href="#i-super"/></svg><b id="stu-super-pct" class="g-val sl-ink">0%</b></span>
+          <span class="g-name sl-ink">궁극기 <kbd class="g-key">Space</kbd></span>
         </button>
 
-        <button id="btn-stu-quiz" class="action-btn btn-quiz">
-          <span class="qbi qbi-md qbi-shield" aria-hidden="true"></span>
-          <span class="action-label">개인 퀴즈 <small>[Q]</small></span>
-          <span id="stu-quiz-cd" class="action-sub">준비 중</span>
+        <button id="btn-stu-quiz" class="bt-gauge bt-quiz" aria-label="개인 퀴즈">
+          <span class="g-ring"><svg class="sl-ico" aria-hidden="true"><use href="#i-book"/></svg><b id="stu-quiz-cd" class="g-val sl-ink">준비 중</b></span>
+          <span class="g-name sl-ink">퀴즈 <kbd class="g-key">Q</kbd></span>
         </button>
       </div>
 
       <div id="stu-spectate-bar" class="spectate-bar hidden">
-        <span id="stu-spectate-text" class="spectate-text">👀 생존 중인 친구를 관전하고 있어요!</span>
-        <button id="btn-spectate-next" class="btn-pill">👀 다음 친구 관전</button>
+        <span id="stu-spectate-text" class="spectate-text">생존 중인 친구를 관전하고 있어요!</span>
+        <button id="btn-spectate-next" class="bt-next">다음 친구 보기</button>
       </div>
 
       <div id="touch-actions" class="touch-actions hidden">
-        <button id="btn-touch-fire" class="touch-circle-btn touch-fire">🎯<br/>공격</button>
-        <button id="btn-touch-super" class="touch-circle-btn touch-super" disabled>⚡<br/>필살</button>
+        <button id="btn-touch-fire" class="touch-circle-btn touch-fire" aria-label="공격"><svg class="sl-ico" aria-hidden="true"><use href="#i-shot"/></svg></button>
+        <button id="btn-touch-super" class="touch-circle-btn touch-super" aria-label="궁극기" disabled><svg class="sl-ico" aria-hidden="true"><use href="#i-super"/></svg></button>
       </div>
     </div>
   </div>
@@ -161,7 +220,7 @@
   <!-- 3. 개인 퀴즈 모달 (전투 중 무적 공부 보호막 가동!) -->
   <div id="personal-quiz-modal" class="modal-backdrop hidden">
     <div class="modal-card quiz-card">
-      <div class="study-bubble-banner"><span class="qbi qbi-sm qbi-shield" aria-hidden="true"></span> 무적 공부 보호막 가동 중! 문제를 푸는 동안 보스 공격에 안전해요!</div>
+      <div class="study-bubble-banner"><span class="qbi qbi-sm qbi-shield" aria-hidden="true"></span> 무적 공부 보호막 가동 중! 문제를 푸는 동안에는 공격받지 않아요!</div>
       <div class="quiz-top-row">
         <span id="pq-subject" class="quiz-subject-pill">수학</span>
         <span class="quiz-reward-pill"><span class="qbi qbi-sm qbi-boost" aria-hidden="true"></span> 궁극기 100% + <span class="qbi qbi-sm qbi-potion" aria-hidden="true"></span> 회복 & 구출!</span>
@@ -226,23 +285,26 @@
   <!-- 6. 교사 일시정지 오버레이 -->
   <div id="stu-pause-modal" class="modal-backdrop hidden">
     <div class="modal-card pause-card">
-      <div class="pause-emoji">✋</div>
-      <h2>잠시 멈춤! 선생님을 보세요!</h2>
-      <p class="pause-sub">선생님이 일시정지 버튼을 눌렀어요. 안내를 듣고 다시 이어서 해요!</p>
+      <div class="pause-emoji"><svg class="sl-ico" aria-hidden="true"><use href="#i-hand"/></svg></div>
+      <h2 id="stu-pause-title">잠시 멈춤! 선생님을 보세요!</h2>
+      <p id="stu-pause-sub" class="pause-sub">선생님이 일시정지 버튼을 눌렀어요. 안내를 듣고 다시 이어서 해요!</p>
     </div>
   </div>
 
   <!-- 7. 경기 결과 & 칭찬 배지 -->
-  <div id="stu-result-modal" class="modal-backdrop hidden">
-    <div class="modal-card result-card">
-      <div id="stu-res-trophy" class="result-trophy">🏆</div>
-      <h2 id="stu-res-title" class="result-title">도전 완료!</h2>
-      <p id="stu-res-sub" class="result-subtitle"></p>
-      <div id="stu-res-pill" class="result-score-pill"></div>
-      <div class="badges-section-title">🏅 우리 반 다관왕 칭찬 배지</div>
-      <div id="stu-res-badges" class="badges-grid"></div>
-      <p style="font-size:13px;color:#cbd5e1;margin-top:8px;">선생님이 다음 판을 시작하면 자동으로 다시 입장합니다!</p>
+  <div id="stu-result-modal" class="res-scene hidden">
+    <div class="sl-motes" aria-hidden="true"><i style="left:8%"></i><i style="left:19%;animation-delay:-3s"></i><i style="left:33%;animation-delay:-6s"></i><i style="left:47%;animation-delay:-1.5s"></i><i style="left:62%;animation-delay:-4.5s"></i><i style="left:78%;animation-delay:-7.5s"></i><i style="left:92%;animation-delay:-2.2s"></i></div>
+    <h2 class="res-title sl-ink"><svg class="sl-ico" aria-hidden="true"><use id="stu-res-icon" href="#i-trophy"/></svg><span id="stu-res-title">도전 완료!</span></h2>
+    <div class="res-stage">
+      <div id="stu-res-stage" class="res-stage-in"><div class="sl-beam"></div><div class="sl-hero"><img id="stu-res-hero" alt="" /></div><div id="stu-res-name" class="res-name sl-ink"></div></div>
     </div>
+    <div class="res-tablet">
+      <div id="stu-res-pill" class="res-pill"></div>
+      <p id="stu-res-sub" class="res-sub"></p>
+      <div id="stu-res-mine" class="res-mine"></div>
+      <div id="stu-res-badges" class="res-badges"></div>
+    </div>
+    <p class="res-note sl-ink">선생님이 다음 판을 시작하면 바로 이어져요!</p>
   </div>
 
   <!-- 8. 보스전 시작 전 패턴 그림 요약 인트로 모달 -->
@@ -257,6 +319,7 @@
   <script src="js/boss_intro.js"></script>
   <script src="js/characters.js"></script>
   <script src="js/mp_renderer.js"></script>
+  <script src="js/scene_wipe.js"></script>
   <script src="js/mp_client.js"></script>
 </body>
 </html>

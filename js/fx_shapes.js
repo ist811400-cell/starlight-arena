@@ -2,6 +2,9 @@
 window.Starlight = window.Starlight || {};
 
 window.Starlight.FX = (() => {
+  // 게임용 글꼴 (css/font.css에서 불러온다. 없는 화면에서는 기본 글꼴로 나온다)
+  const GF = "'Starlight Jua', sans-serif";
+
   function roundRect(ctx, x, y, w, h, r) {
     ctx.beginPath();
     ctx.moveTo(x + r, y);
@@ -58,7 +61,7 @@ window.Starlight.FX = (() => {
 
   function drawBadge(ctx, x, y, text, bg, stroke, fg) {
     ctx.save();
-    ctx.font = '900 12.5px sans-serif';
+    ctx.font = '900 12.5px ' + GF;
     const w = Math.max(80, text.length * 11 + 22);
     ctx.fillStyle = bg;
     ctx.strokeStyle = stroke;
@@ -109,7 +112,7 @@ window.Starlight.FX = (() => {
         // 떠오르는 '+' 치유 반짝임 (가벼운 4개 루프)
         ctx.save();
         ctx.fillStyle = '#dcfce7';
-        ctx.font = '900 16px sans-serif';
+        ctx.font = '900 16px ' + GF;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         for (let i = 0; i < 4; i++) {
@@ -440,7 +443,7 @@ window.Starlight.FX = (() => {
 
     // 4) 중앙 위험 아이콘
     ctx.fillStyle = '#fef08a';
-    ctx.font = 'bold 22px sans-serif';
+    ctx.font = 'bold 22px ' + GF;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(tg.icon || '⚡', tg.x, tg.y);
@@ -1083,6 +1086,49 @@ window.Starlight.FX = (() => {
         ctx.arc(Math.cos(a) * d, Math.sin(a) * d, 7 * alpha + 2, 0, Math.PI * 2);
         ctx.fill();
       }
+    } else if (fx.kind === 'super_impact') {
+      // 궁극기 명중: 하얀 별 모양 폭발 + 맞은 방향으로 뻗는 줄 + 굵은 고리
+      const q = 1 - Math.max(0, fx.life / Math.max(0.01, fx.maxLife));
+      const out = 1 - Math.pow(1 - q, 3);
+      const R = fx.radius || 120;
+      ctx.save();
+      ctx.globalAlpha = (fx.alphaMult ?? 1) * Math.max(0, 1 - q * q);
+      ctx.save();
+      ctx.rotate(fx.angle || 0);
+      const star = (len, color) => {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        for (let i = 0; i < 16; i++) {
+          const a = (i * Math.PI) / 8;
+          const long = i % 4 === 0 ? 1 : 0.62;
+          const rr = i % 2 === 0 ? len * long * (i === 0 ? 1.45 : 1) : len * 0.27;
+          if (i === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+          else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+        }
+        ctx.closePath();
+        ctx.fill();
+      };
+      const shrink = q < 0.3 ? 1 : Math.max(0, 1 - (q - 0.3) / 0.7);
+      star(R * (0.55 + 0.45 * out) * shrink, fx.color || '#fde047');
+      star(R * (0.38 + 0.34 * out) * shrink, '#ffffff');
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 12; i++) {
+        const a = (i * Math.PI) / 6 + 0.26;
+        const fwd = 1 + 0.45 * Math.cos(a);
+        const r1 = R * (0.35 + 0.75 * out) * fwd;
+        const r2 = r1 + R * 0.42 * (1 - q) * fwd;
+        ctx.strokeStyle = i % 2 === 0 ? '#ffffff' : (fx.color || '#fde047');
+        ctx.lineWidth = 6 * (1 - q) + 1.5;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * r1, Math.sin(a) * r1);
+        ctx.lineTo(Math.cos(a) * r2, Math.sin(a) * r2);
+        ctx.stroke();
+      }
+      ctx.restore();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 13 * (1 - q) + 1;
+      ctx.beginPath(); ctx.arc(0, 0, R * (0.3 + 0.95 * out), 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
     } else if (fx.kind === 'boss_ko_burst') {
       // 🏆 보스 격파 2막 클라이맥스: 16광선 초신성 대폭발 + 집중선 + K.O.! 스탬프!
       const r = 65 + easeOut * 250;
@@ -1113,7 +1159,7 @@ window.Starlight.FX = (() => {
       const popScale = prog < 0.25 ? (0.4 + (prog / 0.25) * 0.9) : (1.3 - (prog - 0.25) * 0.22);
       ctx.save();
       ctx.scale(popScale, popScale);
-      ctx.font = '900 34px sans-serif';
+      ctx.font = '900 34px ' + GF;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.lineWidth = 8;
@@ -1131,6 +1177,207 @@ window.Starlight.FX = (() => {
   // 6. 궁극기 발동 시 아케이드 컷인 배너 (화면 상단-중단 슬라이드 인!)
   // callout: { text, charId, color, timer, maxTimer }
   // =====================================================================
+  // ===== 쓰러지는 모션 (혼자 하기·함께하기 공용) =====
+  // t: 쓰러지기 시작한 뒤 흐른 시간(초). 튕겨 오르며 넘어가고, 바닥에 닿으며 한 번 찌그러진다.
+  const FALL_DOWN_SEC = 0.42;
+  function computeFall(t) {
+    const p = Math.max(0, Math.min(1, t / FALL_DOWN_SEC));
+    const after = t - FALL_DOWN_SEC;
+    const z = after < 0 ? Math.sin(Math.PI * p) * 24 : (after < 0.16 ? Math.sin((Math.PI * after) / 0.16) * 6 : 0);
+    const land = after > 0 && after < 0.18 ? Math.sin((Math.PI * after) / 0.18) : 0;
+    return { lean: p * p * (3 - 2 * p), z, land };
+  }
+
+  // 구름 거품에 갇힌 캐릭터: 몸 가운데를 중심으로 넘어가 거품 안에 누워 떠 있는다
+  function applyDownPose(ctx, t, dir, size, time) {
+    const k = computeFall(t);
+    const cy = -size * 0.17;
+    ctx.translate(0, cy + k.lean * (-4 - cy) - k.z + (t > FALL_DOWN_SEC ? Math.sin(time * 2.6) * 2 : 0));
+    ctx.rotate((dir || 1) * 1.4 * k.lean);
+    ctx.translate(0, -cy);
+  }
+
+  // ===== 자동 회복 중 표시: 발밑에서 초록 고리가 퍼지며 올라온다 =====
+  function drawRegenGlow(ctx, r, time, strong) {
+    ctx.save();
+    const base = ctx.globalAlpha;
+    ctx.globalAlpha = base * (strong ? 0.32 : 0.2);
+    ctx.fillStyle = '#4ade80';
+    ctx.beginPath();
+    ctx.ellipse(0, r - 3, r + 12, r * 0.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = strong ? 3.5 : 2.2;
+    ctx.strokeStyle = '#86efac';
+    for (let i = 0; i < 2; i++) {
+      const q = (time * 0.9 + i * 0.5) % 1;
+      ctx.globalAlpha = base * (strong ? 0.95 : 0.5) * Math.sin(Math.PI * q);
+      ctx.beginPath();
+      ctx.ellipse(0, r - 3 - q * 40, r + 10 - q * 6, r * 0.6 - q * 4, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawFallenActor(ctx, f, time) {
+    const Sprites = window.Starlight.Sprites;
+    const k = computeFall(f.t);
+    const r = f.radius || 20;
+    const size = r * 3.5;
+    const slide = 1 - Math.pow(1 - Math.min(1, f.t / 0.5), 3);
+    const x = f.x + (f.tx - f.x) * slide;
+    const y = f.y + (f.ty - f.y) * slide;
+    const cy = -size * 0.17;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.globalAlpha = Math.max(0, Math.min(1, (f.dur - f.t) / 0.45));
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+    ctx.beginPath();
+    ctx.ellipse(0, r - 2, r + 5 + k.lean * 9, r * 0.52, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.save();
+    ctx.translate(0, cy + k.lean * (r * 0.36 - cy) - k.z);
+    ctx.scale(1 + k.land * 0.14, 1 - k.land * 0.2);
+    ctx.rotate((f.dir || 1) * 1.45 * k.lean);
+    ctx.scale(f.facingLeft ? -1 : 1, 1);
+    const sheet = Sprites && Sprites.getCharSheet ? Sprites.getCharSheet(f.charId) : null;
+    const flash = Sprites && Sprites.getCharSheetFlash ? Sprites.getCharSheetFlash(f.charId) : null;
+    const sprite = Sprites ? Sprites.getChar(f.charId) : null;
+    if (sheet) {
+      Sprites.drawPoseCell(ctx, sheet, 0, -size / 2, -size / 2, size, size);
+      if (f.t < 0.1 && flash) Sprites.drawPoseCell(ctx, flash, 0, -size / 2, -size / 2, size, size);
+    } else if (sprite) {
+      ctx.drawImage(sprite, -size / 2, -size / 2, size, size);
+    } else {
+      ctx.fillStyle = '#94a3b8';
+      ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+
+    // 머리 위를 도는 어질어질 별
+    if (f.t > FALL_DOWN_SEC + 0.05) {
+      const hx = (f.dir || 1) * size * 0.27;
+      ctx.fillStyle = '#fde047';
+      ctx.strokeStyle = '#78350f';
+      ctx.lineWidth = 1.6;
+      for (let i = 0; i < 3; i++) {
+        const a = time * 6.5 + (i * Math.PI * 2) / 3;
+        const sx = hx + Math.cos(a) * 17;
+        const sy = -r * 0.55 + Math.sin(a) * 6;
+        ctx.beginPath();
+        for (let j = 0; j < 10; j++) {
+          const sa = -Math.PI / 2 + (j * Math.PI) / 5;
+          const sr = j % 2 === 0 ? 6 : 2.6;
+          if (j === 0) ctx.moveTo(sx + Math.cos(sa) * sr, sy + Math.sin(sa) * sr);
+          else ctx.lineTo(sx + Math.cos(sa) * sr, sy + Math.sin(sa) * sr);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  // ===== 쇼다운 시작 카운트다운 (3 · 2 · 1 · 시작!) =====
+  function drawStartCountdown(ctx, width, height, left, go) {
+    if (!(left > 0) && !(go > 0)) return;
+    const counting = left > 0;
+    const n = Math.ceil(left);
+    const q = counting ? n - left : 1 - go / 0.9; // 숫자 하나가 나온 뒤 흐른 비율 0~1
+    const pop = 1 - Math.pow(1 - Math.min(1, q / 0.24), 3);
+    const fade = q > 0.72 ? Math.max(0, 1 - (q - 0.72) / 0.28) : 1;
+    const cy = height * 0.33;
+    const base = Math.min(height * 0.28, width * 0.24, 190);
+    ctx.save();
+    if (counting) {
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.34)';
+      ctx.fillRect(0, 0, width, height);
+    }
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.translate(width / 2, cy);
+    ctx.globalAlpha = counting ? 0.35 + 0.65 * fade : fade;
+    const s = 1 + (1 - pop) * 0.85;
+    ctx.scale(s, s);
+    ctx.font = `900 ${Math.round(counting ? base : base * 0.72)}px ${GF}`;
+    const text = counting ? String(n) : '시작!';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = base * 0.11;
+    ctx.strokeText(text, 0, 0);
+    ctx.fillStyle = counting ? (n >= 3 ? '#7dd3fc' : (n === 2 ? '#fde047' : '#fb7185')) : '#fef08a';
+    ctx.fillText(text, 0, 0);
+    ctx.restore();
+  }
+
+  // ===== 내 필살기 한 번의 합계 =====
+  // 같은 필살기(id)의 합계가 늘어날 때마다 부른다. best는 이번 경기에서 지금까지의 최고 기록
+  function feedSuperTotal(st, id, dmg, heal, hits, best) {
+    if (!st || st.id !== id) st = { id, dmg: 0, heal: 0, hits: 0, shown: 0, pop: 0, idle: 0, best, isBest: false };
+    st.dmg = dmg;
+    st.heal = heal;
+    st.hits = hits;
+    st.idle = 0;
+    st.pop = 1;
+    st.isBest = st.best > 0 && Math.max(dmg, heal) > st.best;
+    return st;
+  }
+
+  function tickSuperTotal(st, dt) {
+    if (!st) return null;
+    const goal = Math.max(st.dmg, st.heal);
+    st.shown = Math.min(goal, st.shown + Math.max((goal - st.shown) * dt * 11, dt * 700));
+    st.pop = Math.max(0, st.pop - dt * 4.5);
+    st.idle += dt;
+    return st.idle < 2.4 ? st : null;
+  }
+
+  function drawSuperTotal(ctx, width, height, st) {
+    if (!st || st.shown <= 0) return;
+    const isHeal = st.heal > st.dmg;
+    const num = Math.round(st.shown).toLocaleString();
+    const size = Math.max(34, Math.min(58, width * 0.045));
+    const sub = [];
+    if (st.hits > 1) sub.push(isHeal ? `${st.hits}명 회복` : `적 ${st.hits}명 명중`);
+    if (st.isBest) sub.push('🏅 내 최고 기록!');
+    const fade = Math.min(1, (2.4 - st.idle) / 0.45);
+    const p = st.pop;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, fade);
+    ctx.translate(width / 2, Math.min(height * 0.24, 152) + 78);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#0f172a';
+
+    ctx.font = '900 17px ' + GF;
+    ctx.lineWidth = 6;
+    const label = isHeal ? '내 필살기 회복량' : '내 필살기 피해량';
+    ctx.strokeText(label, 0, -size * 0.78);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(label, 0, -size * 0.78);
+
+    ctx.save();
+    ctx.scale(1 + p * p * 0.2, 1 + p * p * 0.2);
+    ctx.font = `900 ${size}px ${GF}`;
+    ctx.lineWidth = 11;
+    ctx.strokeText(num, 0, 0);
+    ctx.fillStyle = isHeal ? '#4ade80' : (st.isBest ? '#fb923c' : '#fde047');
+    ctx.fillText(num, 0, 0);
+    ctx.restore();
+
+    if (sub.length) {
+      ctx.font = '900 16px ' + GF;
+      ctx.lineWidth = 6;
+      const line = sub.join('  ');
+      ctx.strokeText(line, 0, size * 0.82);
+      ctx.fillStyle = st.isBest ? '#fed7aa' : '#e2e8f0';
+      ctx.fillText(line, 0, size * 0.82);
+    }
+    ctx.restore();
+  }
+
   function drawSuperCallout(ctx, width, height, callout) {
     if (!callout || callout.timer <= 0) return;
     const prog = 1 - Math.max(0, callout.timer / Math.max(0.01, callout.maxTimer));
@@ -1169,7 +1416,7 @@ window.Starlight.FX = (() => {
       ctx.drawImage(sp, -bw / 2 + 18, -32, 60, 60);
     }
 
-    ctx.font = '900 20px sans-serif';
+    ctx.font = '900 20px ' + GF;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineWidth = 5;
@@ -1573,6 +1820,14 @@ window.Starlight.FX = (() => {
     drawBossDefeatRays,
     drawSuperEffect,
     drawSuperCallout,
+    feedSuperTotal,
+    tickSuperTotal,
+    drawSuperTotal,
+    computeFall,
+    applyDownPose,
+    drawFallenActor,
+    drawRegenGlow,
+    drawStartCountdown,
     drawPoisonCloudBoundary,
     computeLungeOffset,
     computeProceduralPose,

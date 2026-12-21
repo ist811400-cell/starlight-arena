@@ -2,6 +2,9 @@
 // (OffscreenCanvas 정적 캐싱 · DPR 1.25 상한 · 무블러 · 오브젝트 풀링 · 클라이언트 보간 · 동료 단순화 0.35 · 150ms 보스 대미지 합산)
 window.Starlight = window.Starlight || {};
 
+// 게임용 글꼴 (css/font.css에서 불러온다. 없는 화면에서는 기본 글꼴로 나온다)
+const GF = "'Starlight Jua', sans-serif";
+
 window.Starlight.MPRenderer = class MPRenderer {
   constructor(canvas, options = {}) {
     this.canvas = canvas;
@@ -60,6 +63,10 @@ window.Starlight.MPRenderer = class MPRenderer {
     this.superFlash = 0;
     this.koWhiteFlash = 0;
     this.superCallout = null;
+    this.superTotal = null; // 방금 쓴 내 필살기의 피해·회복 합계
+    this.superBest = 0;
+    this._castRec = null;
+    this.myTeam = 0;        // 팀전에서 내 팀 (1 파랑, 2 빨강)
     this.cameraZoom = 1.0;
     this.kickX = 0;
     this.kickY = 0;
@@ -71,10 +78,35 @@ window.Starlight.MPRenderer = class MPRenderer {
     this.bossHitFlash = 0;
     this.prevDefeatClimax = 0;
     this.lastMyHp = null;
+    this.fallen = [];       // 쓰러지는 캐릭터들
+    this.myFallHold = 0;    // 내가 쓰러지는 모습을 다 보여 준 뒤 관전으로 넘어간다
+    this.hitstop = 0;       // 궁극기 명중 순간 멈칫
+    this.superDim = 0;
+    this.superHitFlash = 0;
+    this.superHitCd = 0;
+    this.startCd = 0;
+    this.goTimer = 0;
+    this._cdSnap = null;
+    this.pred = null;       // 서버 답을 기다리지 않고 바로 움직이는 내 캐릭터 위치
+    this.localMx = 0;
+    this.localMy = 0;
+    this.lastSnapAt = 0;
     this.lastSnapAngDeg = 1;
     this.time = 0;
 
     this.resize();
+  }
+
+  // 새 경기가 시작되면 필살기 최고 기록을 지운다
+  resetMatch() {
+    this.superTotal = null;
+    this.superBest = 0;
+    this._castRec = null;
+  }
+
+  // 팀전에서 상대 팀인지
+  _isFoe(p) {
+    return this.myTeam > 0 && p.tm !== this.myTeam;
   }
 
   setMapInfo(info) {
@@ -177,6 +209,14 @@ window.Starlight.MPRenderer = class MPRenderer {
   }
 
   getTheme(snap) {
+    if (snap && snap.gm === 'team') {
+      return {
+        id: 'team', outerBg: '#0b1a33',
+        floor: ['#35507c', '#2f4870'],
+        wallFront: '#334155', wallTop: '#94a3b8', wallTrim: '#f1f5f9',
+        bushDark: '#166534', bushMid: '#22c55e', bushLight: '#86efac'
+      };
+    }
     if (snap && snap.gm === 'br') {
       return {
         id: 'showdown', outerBg: '#1c1917',
@@ -217,14 +257,204 @@ window.Starlight.MPRenderer = class MPRenderer {
     if (!octx) return null;
 
     this._drawFloor(octx, theme, stageNum);
+    if (theme.id === 'team') this._drawTeamSides(octx);
     this._drawFixedWalls(octx, theme, stageNum);
     this.staticCache = off;
     this.staticCacheKey = key;
     return off;
   }
 
+  // 팀전 바닥: 왼쪽은 파랑 팀, 오른쪽은 빨강 팀 진영으로 물들이고 가운데 선을 긋는다
+  _drawTeamSides(ctx) {
+    const { worldWidth: w, worldHeight: h } = this.mapInfo;
+    for (const [x0, x1, c] of [[0, w * 0.42, '56, 189, 248'], [w, w * 0.58, '251, 113, 133']]) {
+      const g = ctx.createLinearGradient(x0, 0, x1, 0);
+      g.addColorStop(0, `rgba(${c}, 0.42)`);
+      g.addColorStop(1, `rgba(${c}, 0)`);
+      ctx.fillStyle = g;
+      ctx.fillRect(Math.min(x0, x1), 0, Math.abs(x1 - x0), h);
+    }
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+    ctx.lineWidth = 5;
+    ctx.setLineDash([22, 18]);
+    ctx.beginPath(); ctx.moveTo(w / 2, 0); ctx.lineTo(w / 2, h); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // 별 모으기: 가운데 별샘. 고리가 다 차면 별이 하나 나온다
+  _drawStarSpring(ctx, snap) {
+    const tw = snap.tw;
+    if (!tw || tw.k !== 'star') return;
+    const pulse = 0.5 + 0.5 * Math.sin(this.time * 3.6);
+    ctx.save();
+    ctx.translate(this.mapInfo.worldWidth / 2, this.mapInfo.worldHeight / 2);
+    ctx.fillStyle = 'rgba(253, 224, 71, 0.2)';
+    ctx.beginPath(); ctx.arc(0, 0, 50 + pulse * 5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#78350f';
+    ctx.beginPath(); ctx.arc(0, 5, 36, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#d97706';
+    ctx.beginPath(); ctx.arc(0, 0, 32, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#451a03';
+    ctx.beginPath(); ctx.arc(0, 0, 21, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#fef08a';
+    ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.arc(0, 0, 26, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, (tw.mp || 0) / 100)); ctx.stroke();
+    ctx.fillStyle = '#fde047';
+    this._drawStarShape(ctx, 0, 0, 5, 12 + pulse * 2, 5.5);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // 팀전에서 쓰러졌을 때: 몇 초 뒤에 다시 나오는지 알려 준다
+  _drawRespawnNotice(ctx, me) {
+    const y = this.height * 0.56;
+    ctx.save();
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
+    this._roundRect(ctx, this.width / 2 - 170, y - 40, 340, 80, 20);
+    ctx.fill();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '900 24px ' + GF;
+    ctx.fillStyle = '#fef08a';
+    ctx.fillText(`${me.rs}초 뒤 다시 나와요!`, this.width / 2, y - 10);
+    ctx.font = '700 14px ' + GF;
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillText('우리 진영에서 다시 시작해요', this.width / 2, y + 18);
+    ctx.restore();
+  }
+
   _angToRad(val, isDeg) {
     return isDeg ? (val || 0) * (Math.PI / 180) : (val || 0);
+  }
+
+  // ===== 내 캐릭터 바로 움직이기 =====
+  // 키를 누르는 즉시 이 화면에서 먼저 움직이고, 서버가 알려 주는 위치와 어긋난 만큼만 조금씩 맞춘다.
+  // 이동 계산(가속 30, 제동 40, 벽 충돌)은 server/raid_sim.js의 _updatePlayer와 같아야 한다.
+  setLocalInput(mx, my) {
+    this.localMx = mx;
+    this.localMy = my;
+  }
+
+  predictAdvance(now) {
+    const pr = this.pred;
+    if (!pr) return;
+    let left = Math.min(0.25, (now - pr.t) / 1000);
+    if (left <= 0) return;
+    pr.t = now;
+    const ease = Math.exp(-14 * left);
+    pr.ox *= ease;
+    pr.oy *= ease;
+    if (now - this.lastSnapAt > 400) return; // 연결이 끊기면 혼자 멀리 가지 않는다
+    let mx = this.localMx;
+    let my = this.localMy;
+    const mag = Math.hypot(mx, my);
+    if (mag > 1) { mx /= mag; my /= mag; }
+    const rate = mag > 0.05 ? 30 : 40;
+    while (left > 0.0001) {
+      const dt = Math.min(0.02, left);
+      left -= dt;
+      const k = 1 - Math.exp(-rate * dt);
+      pr.vx += (mx * pr.speed - pr.vx) * k;
+      pr.vy += (my * pr.speed - pr.vy) * k;
+      if (Math.hypot(pr.vx, pr.vy) < 2 && mag < 0.05) { pr.vx = 0; pr.vy = 0; }
+      pr.x += pr.vx * dt;
+      pr.y += pr.vy * dt;
+      this._predictCollide(pr);
+    }
+    pr.hist.push({ t: now, x: pr.x, y: pr.y });
+    while (pr.hist.length > 2 && pr.hist[0].t < now - 1500) pr.hist.shift();
+  }
+
+  _predictCollide(pr) {
+    const { tileSize: ts, cols, rows, grid, worldWidth: ww, worldHeight: wh } = this.mapInfo;
+    const r = pr.radius;
+    pr.x = Math.max(ts + r, Math.min(ww - ts - r, pr.x));
+    pr.y = Math.max(ts + r, Math.min(wh - ts - r, pr.y));
+    const minC = Math.floor((pr.x - r) / ts) - 1;
+    const maxC = Math.floor((pr.x + r) / ts) + 1;
+    const minR = Math.floor((pr.y - r) / ts) - 1;
+    const maxR = Math.floor((pr.y + r) / ts) + 1;
+    for (let row = minR; row <= maxR; row++) {
+      for (let col = minC; col <= maxC; col++) {
+        const inside = row >= 0 && row < rows && col >= 0 && col < cols;
+        if (inside && grid[row][col] !== 1 && !pr.crates.has(row * cols + col)) continue;
+        const rx = col * ts;
+        const ry = row * ts;
+        const dx = pr.x - Math.max(rx, Math.min(pr.x, rx + ts));
+        const dy = pr.y - Math.max(ry, Math.min(pr.y, ry + ts));
+        const dSq = dx * dx + dy * dy;
+        if (dSq < r * r) {
+          const d = Math.sqrt(dSq);
+          if (d > 0.001) { pr.x += (dx / d) * (r - d); pr.y += (dy / d) * (r - d); }
+          else pr.y -= r;
+        }
+      }
+    }
+  }
+
+  // 서버 스냅샷이 올 때마다 부른다
+  onSnapshot(snap, now) {
+    this.lastSnapAt = now;
+    if (this.spectateMode || !this.myPlayerId || !this.mapInfo) return;
+    const me = (snap.pl || []).find((p) => p.id === this.myPlayerId);
+    const free = me && snap.st === 'playing' && !(snap.cd > 0) && !(snap.df > 0)
+      && !me.tr && !me.sb && !me.el && !me.fm && me.ak > 0 && me.sv > 0;
+    if (!free) { this.pred = null; return; }
+    let pr = this.pred;
+    if (!pr) {
+      let ip = this.interpPlayers.get(me.id);
+      if (ip && Math.hypot(ip.x - me.x, ip.y - me.y) > 220) ip = null; // 다시 나온 자리에서 바로 시작한다
+      pr = this.pred = {
+        x: ip ? ip.x : me.x, y: ip ? ip.y : me.y, vx: 0, vy: 0, ox: 0, oy: 0, t: now, hist: [],
+        radius: window.Starlight.getCharacterById(me.ch).radius, speed: me.sv, crates: new Set()
+      };
+      pr.hist.push({ t: now, x: pr.x, y: pr.y });
+    }
+    pr.speed = me.sv;
+    pr.crates.clear();
+    for (const cr of snap.cr || []) pr.crates.add(cr[1] * this.mapInfo.cols + cr[0]);
+
+    // 서버가 말하는 위치(me)는 내 시계로 me.ak 때의 위치다. 그때 내 화면의 위치와 비교한다.
+    this.predictAdvance(now);
+    const h = pr.hist;
+    if (me.ak < h[0].t) return;
+    let i = h.length - 1;
+    while (i > 0 && h[i].t > me.ak) i--;
+    const a = h[i];
+    const b = h[Math.min(h.length - 1, i + 1)];
+    const f = b.t > a.t ? Math.max(0, Math.min(1, (me.ak - a.t) / (b.t - a.t))) : 0;
+    const ex = me.x - (a.x + (b.x - a.x) * f);
+    const ey = me.y - (a.y + (b.y - a.y) * f);
+    const err = Math.hypot(ex, ey);
+    this.predErr = err;
+    const moving = Math.hypot(pr.vx, pr.vy) > 20;
+    // 멈춰 있을 때의 작은 차이는 그대로 둔다 (멈춘 뒤에 미끄러져 보이지 않게)
+    if (err < (moving ? 1.5 : 14)) return;
+    const k = err > 140 ? 1 : 0.25;
+    pr.x += ex * k;
+    pr.y += ey * k;
+    pr.ox -= ex * k; // 화면에서는 한 번에 튀지 않고 부드럽게 따라간다
+    pr.oy -= ey * k;
+    for (const s of h) { s.x += ex * k; s.y += ey * k; }
+  }
+
+  // 궁극기가 꽂히는 순간: 멈칫 + 화면 당김 + 큰 폭발
+  _superHit(x, y, ang, col, mine) {
+    const focus = mine || this.spectateMode;
+    if (this.superFx.length < this.MAX_SUPER_FX) {
+      this.superFx.push({ kind: 'super_impact', x, y, angle: ang, color: col, radius: 128, alphaMult: focus ? 1 : 0.9, life: 0.4, maxLife: 0.4 });
+    }
+    if (this.spectateMode) { this.shake = Math.max(this.shake, 7); return; }
+    if (this.superHitCd > 0) return;
+    this.superHitCd = 0.4;
+    this.shake = Math.max(this.shake, mine ? 18 : 13);
+    this.hitstop = mine ? 0.1 : 0.05;
+    if (mine) {
+      this.superHitFlash = 0.12;
+      this.cameraZoom = Math.max(this.cameraZoom, 1.14);
+      this.kickX = Math.cos(ang) * 13;
+      this.kickY = Math.sin(ang) * 13;
+    }
   }
 
   ingestEvents(events, isAngDeg = true) {
@@ -234,6 +464,11 @@ window.Starlight.MPRenderer = class MPRenderer {
     for (const ev of events) {
       if (ev.k === 'flt') {
         this._spawnFloater(ev.x, ev.y, ev.t, ev.c || '#fff', { isBig: !!ev.bg });
+      } else if (ev.k === 'cast') {
+        if (this.spectateMode || ev.to !== this.myPlayerId) continue;
+        if (!this._castRec || this._castRec.id !== ev.id) this._castRec = { id: ev.id, best: this.superBest };
+        this.superTotal = window.Starlight.FX.feedSuperTotal(this.superTotal, ev.id, ev.d, ev.h, ev.n, this._castRec.best);
+        this.superBest = Math.max(this.superBest, ev.d, ev.h);
       } else if (ev.k === 'mf') {
         const ang = this._angToRad(ev.a, degFlag);
         const isOtherAlly = !this.spectateMode && ev.pid && ev.pid !== this.myPlayerId;
@@ -299,6 +534,12 @@ window.Starlight.MPRenderer = class MPRenderer {
           ip.squash = 1.0;
         }
         const ang = this._angToRad(ev.a, degFlag);
+        if (ip && ev.sp) {
+          ip.hitFlash = 0.14;
+          ip.flinchX = Math.cos(ang) * 26;
+          ip.flinchY = Math.sin(ang) * 26;
+          if (ev.pid === this.myPlayerId) this._superHit(ev.x, ev.y, ang, ev.c || '#fb7185', false);
+        }
         for (let i = 0; i < 4; i++) {
           const sa = ang + Math.PI + (Math.random() - 0.5) * 1.7;
           const spd = 110 + Math.random() * 110;
@@ -314,6 +555,13 @@ window.Starlight.MPRenderer = class MPRenderer {
         const fxAlpha = (!isMine && !this.spectateMode) ? 0.35 : 1;
         const ang = this._angToRad(ev.a, degFlag);
         const col = ev.c || (ev.k === 'hit' ? '#fef08a' : '#fb7185');
+        if (ev.sp && (isMine || this.spectateMode)) {
+          this._superHit(ev.x, ev.y, ang, col, isMine);
+          // 보스와 부하는 아래에서 숫자가 나오므로, 상대 학생을 맞힌 숫자만 여기서 보여 준다
+          if (isMine && !ev.tb && !ev.mid && ev.d > 0) {
+            this._spawnFloater(ev.x, ev.y - 18, `💥 -${ev.d}`, '#fde047', { size: 32, isBig: true, isDmg: true });
+          }
+        }
 
         if (this.shockwaves.length < this.MAX_SHOCKWAVES) {
           this.shockwaves.push({
@@ -416,9 +664,34 @@ window.Starlight.MPRenderer = class MPRenderer {
           }
         }
         if (ev.pid === this.myPlayerId || this.spectateMode) {
-          if (ev.pid === this.myPlayerId) this.superFlash = 0.28;
+          if (ev.pid === this.myPlayerId) {
+            this.superFlash = 0.28;
+            this.superDim = 0.5;
+            this.cameraZoom = Math.max(this.cameraZoom, 1.1);
+          }
           this.shake = Math.max(this.shake, 11);
           this.superCallout = { text: `${ev.em} ${ev.nm} — ${ev.sn}!!`, charId: ev.ch, color: ev.c, timer: 1.05, maxTimer: 1.05 };
+        }
+      } else if (ev.k === 'fall') {
+        const ip = this.interpPlayers.get(ev.pid);
+        const facingLeft = !!(ip && ip.facingLeft);
+        const x = ip ? ip.x : ev.x;
+        const y = ip ? ip.y : ev.y;
+        this.fallen.push({
+          x, y, tx: x + (ev.tx - ev.x), ty: y + (ev.ty - ev.y),
+          charId: ev.ch, radius: window.Starlight.getCharacterById(ev.ch).radius,
+          dir: ev.d || (facingLeft ? 1 : -1), facingLeft, t: 0, dur: 1.7, landed: false
+        });
+        if (this.fallen.length > 12) this.fallen.shift();
+        if (!this.spectateMode && ev.pid === this.myPlayerId) {
+          this.myFallHold = 1.6;
+          this.hitstop = Math.max(this.hitstop, 0.1);
+          this.shake = Math.max(this.shake, 14);
+        } else if (!this.spectateMode && ev.by && ev.by === this.myPlayerId) {
+          // 쓰러뜨린 순간은 일반 명중보다 확실히 크게
+          this.hitstop = Math.max(this.hitstop, 0.08);
+          this.cameraZoom = Math.max(this.cameraZoom, 1.07);
+          this.shake = Math.max(this.shake, 12);
         }
       } else if (ev.k === 'sup_fx') {
         const supAlpha = (!ev.pid || ev.pid === this.myPlayerId || this.spectateMode) ? 1 : 0.45;
@@ -494,16 +767,18 @@ window.Starlight.MPRenderer = class MPRenderer {
   _getCameraOrigin() {
     const ww = this.mapInfo ? this.mapInfo.worldWidth : 1792;
     const wh = this.mapInfo ? this.mapInfo.worldHeight : 1344;
-    const brZoom = (!this.spectateMode && this.mapInfo && this.mapInfo.mode === 'battle_royale') ? 1.06 : 1.0;
+    const brZoom = (!this.spectateMode && this.mapInfo && this.mapInfo.mode && this.mapInfo.mode !== 'boss_raid') ? 1.06 : 1.0;
     const zoom = (this.cameraZoom || 1) * this._getWidescreenZoom() * brZoom;
     const viewW = this.width / zoom;
     const viewH = this.height / zoom;
     let centerX = this.camera.x;
     let centerY = this.camera.y;
-    if (ww <= viewW) centerX = ww / 2;
-    else centerX = Math.max(viewW / 2, Math.min(ww - viewW / 2, centerX));
-    if (wh <= viewH) centerY = wh / 2;
-    else centerY = Math.max(viewH / 2, Math.min(wh - viewH / 2, centerY));
+    // 경기장 끝에 서면 그만큼 더 지나가서, 순위판·점수판이 내 캐릭터를 가리지 않게 한다
+    const pad = this._edgePad();
+    const minX = viewW / 2 - pad.left / zoom, maxX = ww - viewW / 2 + pad.right / zoom;
+    const minY = viewH / 2 - pad.top / zoom, maxY = wh - viewH / 2 + pad.bottom / zoom;
+    centerX = minX > maxX ? (minX + maxX) / 2 : Math.max(minX, Math.min(maxX, centerX));
+    centerY = minY > maxY ? (minY + maxY) / 2 : Math.max(minY, Math.min(maxY, centerY));
     centerX += this.kickX;
     centerY += this.kickY;
     if (this.shake > 0.2) {
@@ -514,6 +789,26 @@ window.Starlight.MPRenderer = class MPRenderer {
   }
 
   render(snap, dt, aimInput = null) {
+    this.predictAdvance(performance.now());
+    if (this.superHitCd > 0) this.superHitCd -= dt;
+    if (this.superHitFlash > 0) this.superHitFlash = Math.max(0, this.superHitFlash - dt);
+    if (this.myFallHold > 0) this.myFallHold -= dt;
+    if (this.goTimer > 0) this.goTimer = Math.max(0, this.goTimer - dt);
+    // 시작 카운트다운: 스냅샷 사이는 이 화면에서 이어서 센다
+    if (snap && snap !== this._cdSnap) {
+      const cd = (snap.cd || 0) / 100;
+      if (this.startCd > 0 && cd <= 0 && snap.gm !== 'raid') this.goTimer = 0.9;
+      this.startCd = cd;
+      this._cdSnap = snap;
+    } else if (this.startCd > 0) {
+      this.startCd = Math.max(0.01, this.startCd - dt);
+    }
+    this.superTotal = window.Starlight.FX.tickSuperTotal(this.superTotal, dt);
+    // 멈칫하는 동안 나머지는 거의 멈춘다 (내 캐릭터 이동 계산은 위에서 따로 하므로 조작은 끊기지 않는다)
+    if (this.hitstop > 0) {
+      this.hitstop -= dt;
+      dt *= 0.08;
+    }
     this.time += dt;
     const ctx = this.ctx;
     const theme = this.getTheme(snap);
@@ -549,6 +844,11 @@ window.Starlight.MPRenderer = class MPRenderer {
 
     // 1) 플레이어 선형 보간 + 절차적 모션 상태 갱신
     const isBR = !!(snap && snap.gm === 'br');
+    const isTeam = !!(snap && snap.gm === 'team');
+    const pvp = isBR || isTeam; // 학생끼리 겨루는 모드
+    const meRow = this.spectateMode ? null : (snap.pl || []).find((p) => p.id === this.myPlayerId);
+    this.myTeam = isTeam && meRow ? meRow.tm : 0;
+    this.royaleTruce = (snap && snap.tc) || 0;
     const seenIds = new Set();
     let pSeedIdx = 0;
     for (const p of snap.pl || []) {
@@ -566,8 +866,25 @@ window.Starlight.MPRenderer = class MPRenderer {
         this.interpPlayers.set(p.id, cur);
       } else {
         const prevX = cur.x, prevY = cur.y;
-        cur.x += (p.x - cur.x) * lerpRate;
-        cur.y += (p.y - cur.y) * lerpRate;
+        const own = p.id === this.myPlayerId ? this.pred : null;
+        if (own) {
+          cur.x = own.x + own.ox;
+          cur.y = own.y + own.oy;
+        } else {
+          cur.x += (p.x - cur.x) * lerpRate;
+          cur.y += (p.y - cur.y) * lerpRate;
+        }
+        if (p.tr) {
+          if (!cur.downT) cur.fallDir = cur.facingLeft ? 1 : -1;
+          cur.downT = (cur.downT || 0) + dt;
+        } else {
+          cur.downT = 0;
+        }
+        if (cur.flinchX || cur.flinchY) {
+          const fd = Math.pow(0.0008, dt);
+          cur.flinchX *= fd;
+          cur.flinchY *= fd;
+        }
         cur.z += ((p.z || 0) - cur.z) * lerpRate;
         cur.displayHp += (p.hp - cur.displayHp) * Math.min(1, dt * 7);
         const targetBushFade = (p.ib && !p.rv && !p.tr && !p.sb) ? 0.52 : 1.0;
@@ -589,7 +906,9 @@ window.Starlight.MPRenderer = class MPRenderer {
         // 서버 모션 상태(p.an) + 로컬 이벤트 타이머 합성 (공격/필살기 중 조준 방향 시선 고정!)
         const srvAn = typeof p.an === 'number' ? p.an : 0;
         if (moved > 0.35 && !p.tr && !p.sb) {
-          cur.walkPhase = (cur.walkPhase || 0) + dt * 13.5;
+          // 보는 쪽과 반대로 움직이면 다리를 거꾸로 돌려 뒷걸음질로 보이게 한다
+          const backpedal = Math.abs(dx) > moved * 0.4 && (dx < 0) !== !!cur.facingLeft;
+          cur.walkPhase = (cur.walkPhase || 0) + dt * (backpedal ? -13.5 : 13.5);
           cur.walkBlend = Math.min(1, (cur.walkBlend || 0) + dt * 12);
         } else {
           cur.walkBlend = Math.max(0, (cur.walkBlend || 0) - dt * 12);
@@ -600,18 +919,35 @@ window.Starlight.MPRenderer = class MPRenderer {
             ? 3
             : ((srvAn === 2 || cur.attackAnimTimer > 0)
               ? 2
-              : ((srvAn === 1 || cur.walkBlend > 0.16) ? 1 : 0)));
-        if (Math.abs(dx) > 0.25) {
-          cur.facingLeft = dx < 0;
-        } else if (cur.animState === 2 || cur.animState === 3) {
-          const aimRad = this._angToRad(p.a, isDeg);
-          const ac = Math.cos(aimRad);
-          if (ac < -0.1) cur.facingLeft = true;
-          else if (ac > 0.1) cur.facingLeft = false;
+              : (((srvAn === 1 && !own) || cur.walkBlend > 0.16) ? 1 : 0)));
+        // 몸 방향: 쏘는 동안과 쏜 직후에는 쏜 방향(발사 이벤트에서 정해진 facingLeft)을 유지하고, 그 밖에는 이동 방향을 본다.
+        // 봇은 잠깐씩 방향이 바뀌어도 바로 뒤집히지 않도록 0.12초 이상 이어질 때만 돌아선다.
+        if (cur.animState === 2 || cur.animState === 3) {
+          if (!(cur.attackAnimTimer > 0 || cur.superAnimTimer > 0 || cur.aimFaceTimer > 0)) {
+            // 발사 이벤트를 받지 못한 경우에는 서버가 알려 준 조준 방향을 쓴다
+            const ac = Math.cos(this._angToRad(p.a, isDeg));
+            if (ac < -0.1) cur.facingLeft = true;
+            else if (ac > 0.1) cur.facingLeft = false;
+          }
+          cur.aimFaceTimer = p.bot ? 0.5 : 0.15;
+          cur.turnTimer = 0;
+        } else if (cur.aimFaceTimer > 0) {
+          cur.aimFaceTimer -= dt;
+        } else if (Math.abs(dx) > 0.25) {
+          const left = dx < 0;
+          if (left === cur.facingLeft) {
+            cur.turnTimer = 0;
+          } else {
+            cur.turnTimer = (cur.turnTimer || 0) + dt;
+            if (!p.bot || cur.turnTimer >= 0.12) {
+              cur.facingLeft = left;
+              cur.turnTimer = 0;
+            }
+          }
         }
 
         // 풋스텝 먼지 & 부쉬 러슬 (수풀 은신 중인 숨겨진 라이벌은 먼지·흔들림·회복 파티클도 완전 비노출!)
-        const visibleForFx = this._isPlayerVisible(p, cur, snap, isBR);
+        const visibleForFx = this._isPlayerVisible(p, cur, snap, pvp);
         if (visibleForFx && moved > 0.7 && !p.tr && !p.sb) {
           cur.stepTimer -= dt;
           if (cur.stepTimer <= 0 && this.particles.length < 70 && !p.ib) {
@@ -728,6 +1064,12 @@ window.Starlight.MPRenderer = class MPRenderer {
       if (isBossDefeating && this.interpBoss) {
         this.camera.x += (this.interpBoss.x - this.camera.x) * Math.min(1, dt * 4.8);
         this.camera.y += (this.interpBoss.y - this.camera.y) * Math.min(1, dt * 4.8);
+      } else if (isEliminated && this.myFallHold > 0) {
+        // 내가 쓰러지는 모습을 다 보여 준 뒤 관전으로 넘어간다
+      } else if (isEliminated && isTeam) {
+        // 팀전은 곧 다시 나오므로 쓰러진 자리에 머문다
+        this.hitVignette = Math.max(0, this.hitVignette - dt * 4);
+        this.lastMyHp = null;
       } else if (isEliminated) {
         // 탈락 후 생존 중인 친구를 따라가며 실시간 관전!
         let followSnap = (snap.pl || []).find((p) => p.id === this.spectateTargetId && !p.el);
@@ -826,8 +1168,16 @@ window.Starlight.MPRenderer = class MPRenderer {
     this._drawBeamTelegraphs(ctx, snap, isDeg);
     this._drawBossCharge(ctx, snap, isDeg);
     this._drawCrates(ctx, snap, stageNum);
+    this._drawStarSpring(ctx, snap);
     this._drawPickups(ctx, snap);
     if (!this.spectateMode && aimInput) this._drawAimPreview(ctx, snap, aimInput);
+
+    // 궁극기를 쓰는 순간 바닥만 어두워져 캐릭터가 도드라진다
+    if (this.superDim > 0) {
+      ctx.fillStyle = `rgba(2, 6, 23, ${Math.min(0.58, this.superDim * 2)})`;
+      ctx.fillRect(cam.centerX - this.width, cam.centerY - this.height, this.width * 2, this.height * 2);
+      this.superDim = Math.max(0, this.superDim - dt);
+    }
 
     if (this.superFlash > 0) this.superFlash = Math.max(0, this.superFlash - dt);
     if (this.koWhiteFlash > 0) this.koWhiteFlash = Math.max(0, this.koWhiteFlash - dt * 1.4);
@@ -837,12 +1187,23 @@ window.Starlight.MPRenderer = class MPRenderer {
     }
 
     const drawables = [];
+    for (const fl of this.fallen) {
+      fl.t += dt;
+      if (!fl.landed && fl.t >= 0.42) {
+        fl.landed = true;
+        for (let i = 0; i < 6; i++) {
+          this._spawnParticle(fl.tx, fl.ty + 12, (Math.random() - 0.5) * 130, (Math.random() - 0.5) * 50, 'rgba(248,250,252,0.85)', 5 + Math.random() * 3, 0.36, 'dust');
+        }
+      }
+      drawables.push({ y: fl.y, fn: () => window.Starlight.FX.drawFallenActor(ctx, fl, this.time) });
+    }
+    this.fallen = this.fallen.filter((fl) => fl.t < fl.dur);
     for (const p of snap.pl || []) {
       if (p.el) continue;
       const ip = this.interpPlayers.get(p.id) || p;
-      if (!this._isPlayerVisible(p, ip, snap, isBR)) continue;
+      if (!this._isPlayerVisible(p, ip, snap, pvp)) continue;
       if (cull && (ip.x < cull.minX || ip.x > cull.maxX || ip.y < cull.minY || ip.y > cull.maxY)) continue;
-      drawables.push({ y: ip.y, fn: () => this._drawPlayer(ctx, p, ip, isDeg, isBR) });
+      drawables.push({ y: ip.y, fn: () => this._drawPlayer(ctx, p, ip, isDeg, pvp) });
     }
     const showDefeatingBoss = snap.b && defeatTimer > 0 && !snap.dc;
     if (snap.b && (!snap.b.dead || showDefeatingBoss)) {
@@ -905,11 +1266,19 @@ window.Starlight.MPRenderer = class MPRenderer {
       ctx.strokeRect(0, 0, this.width, this.height);
       ctx.restore();
     }
+    if (this.superHitFlash > 0) {
+      ctx.save(); ctx.fillStyle = `rgba(255, 255, 255, ${this.superHitFlash * 2.4})`; ctx.fillRect(0, 0, this.width, this.height); ctx.restore();
+    }
     if (this.koWhiteFlash > 0) {
       ctx.save(); ctx.fillStyle = `rgba(255, 252, 235, ${Math.min(0.75, this.koWhiteFlash * 2.4)})`; ctx.fillRect(0, 0, this.width, this.height); ctx.restore();
     }
     if (this.superCallout && window.Starlight.FX) {
       window.Starlight.FX.drawSuperCallout(ctx, this.width, this.height, this.superCallout);
+    }
+    if (this.superTotal) window.Starlight.FX.drawSuperTotal(ctx, this.width, this.height, this.superTotal);
+    if (isTeam && meRow && meRow.el && meRow.rs && this.myFallHold < 0.8) this._drawRespawnNotice(ctx, meRow);
+    if (window.Starlight.FX) {
+      window.Starlight.FX.drawStartCountdown(ctx, this.width, this.height, snap.st === 'playing' ? this.startCd : 0, this.goTimer);
     }
   }
 
@@ -1010,6 +1379,8 @@ window.Starlight.MPRenderer = class MPRenderer {
         this._drawStarShape(ctx, x + tileSize * 0.5, y + tileSize * 0.44, 5, 11, 5);
         ctx.fill();
         ctx.stroke();
+      }
+      if (isBR || snap.gm === 'team') {
         if (cr.length >= 4 && cr[2] < cr[3]) {
           const bw = tileSize - 10;
           const bx = x + 5;
@@ -1090,6 +1461,10 @@ window.Starlight.MPRenderer = class MPRenderer {
     for (const z of zones) {
       if (z.k === 'hazard') continue;
       const alpha = isDeg ? (z.a || 100) / 100 : (z.a ?? 1);
+      if (snap.gm === 'team' && (this.spectateMode || this._isFoe(z))) {
+        this._drawTeamZone(ctx, z, alpha);
+        continue;
+      }
       const isOtherAllyZone = (!this.spectateMode && z.ow && z.ow !== this.myPlayerId) || (this.spectateMode && crowded && z.k === 'paint');
       FX.drawTexturedZone(ctx, {
         x: z.x, y: z.y, radius: z.r,
@@ -1111,6 +1486,30 @@ window.Starlight.MPRenderer = class MPRenderer {
         simplified: false
       }, this.time);
     }
+  }
+
+  // 팀전에서 상대 팀이 깔아 둔 영역(교사 화면에서는 두 팀 모두)을 그 팀 색으로 그린다
+  _drawTeamZone(ctx, z, alpha) {
+    const c = z.tm === 2 ? '251, 113, 133' : '56, 189, 248';
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = `rgba(${c}, 0.3)`;
+    ctx.beginPath(); ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = `rgba(${c}, 0.95)`;
+    ctx.lineWidth = 4;
+    ctx.setLineDash([14, 10]);
+    ctx.lineDashOffset = -this.time * 26;
+    ctx.stroke();
+    ctx.setLineDash([]);
+    if (this.spectateMode) { ctx.restore(); return; }
+    ctx.font = '900 13px ' + GF;
+    ctx.textAlign = 'center';
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.92)';
+    ctx.strokeText('⚠️ 상대 영역', z.x, z.y + 5);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText('⚠️ 상대 영역', z.x, z.y + 5);
+    ctx.restore();
   }
 
   // 보스 위험 예고 장판 (항상 아군 장판 위 레이어! 우하 경고 링 역회전·맥동 + chargeRatio 붉은 원!)
@@ -1216,6 +1615,8 @@ window.Starlight.MPRenderer = class MPRenderer {
     if (!p || p.el) return false;
     if (!isBR) return true;
     if (!this.spectateMode && p.id === this.myPlayerId) return true;
+    const isTeam = !!(snap && snap.gm === 'team');
+    if (isTeam && this.myTeam && p.tm === this.myTeam) return true; // 같은 팀은 수풀 속에서도 보인다
     if (!p.ib || p.rv || p.sb || p.tr) return true;
     const px = ip ? ip.x : p.x;
     const py = ip ? ip.y : p.y;
@@ -1229,7 +1630,7 @@ window.Starlight.MPRenderer = class MPRenderer {
       return Math.hypot(px - viewer.x, py - viewer.y) <= revealDist;
     }
     for (const o of (snap && snap.pl) || []) {
-      if (o.id === p.id || o.el || o.tr || o.sb) continue;
+      if (o.id === p.id || o.el || o.tr || o.sb || (isTeam && o.tm === p.tm)) continue;
       const io = this.interpPlayers.get(o.id) || o;
       if (Math.hypot(px - io.x, py - io.y) <= revealDist) return true;
     }
@@ -1247,8 +1648,9 @@ window.Starlight.MPRenderer = class MPRenderer {
     const animState = (p.tr || p.sb) ? 0 : (ip.animState !== undefined ? ip.animState : (p.an || 0));
     const act = FX && FX.computeActionPoseOverlay ? FX.computeActionPoseOverlay(animState, false, !!sheet, this.time) : { scaleXMult: 1, scaleYMult: 1, offsetX: 0, offsetY: 0, tiltAdd: 0 };
     const isMe = p.id === this.myPlayerId;
-    const isRival = isBR && !isMe && !this.spectateMode;
-    const isOtherAlly = !isBR && !isMe && !this.spectateMode;
+    const isRival = isBR && !isMe && !this.spectateMode && (!p.tm || this._isFoe(p));
+    const isOtherAlly = !isRival && !isMe && !this.spectateMode;
+    const teamCol = p.tm === 1 ? '#38bdf8' : (p.tm === 2 ? '#fb7185' : null); // 팀전에서만 있는 팀 색
     const r = ch.radius;
     const z = ip.z !== undefined ? ip.z : (p.z || 0);
     const ammoVal = isDeg ? (p.am || 0) / 100 : (p.am || 0);
@@ -1266,18 +1668,20 @@ window.Starlight.MPRenderer = class MPRenderer {
     ctx.fillStyle = 'rgba(0,0,0,0.35)';
     ctx.beginPath(); ctx.ellipse(0, r - 2, (r + 5) * sScale, r * 0.56 * sScale, 0, 0, Math.PI * 2); ctx.fill();
 
+    if (p.rg && !p.tr) FX.drawRegenGlow(ctx, r, this.time, isMe);
+
     // 2. 고대비 팀 구분 링 (내 캐릭터: 고대비 시안색 / 쇼다운 라이벌: 코랄 레드 / 협동 동료: 은은한 보조 링)
     if (isMe) {
-      ctx.fillStyle = 'rgba(34, 211, 238, 0.16)';
+      ctx.fillStyle = p.tm === 2 ? 'rgba(251, 113, 133, 0.2)' : 'rgba(34, 211, 238, 0.16)';
       ctx.beginPath(); ctx.ellipse(0, r - 3, r + 8, r * 0.66, 0, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = 'rgba(15, 23, 42, 0.78)'; ctx.lineWidth = 7; ctx.stroke();
-      ctx.strokeStyle = '#22d3ee'; ctx.lineWidth = 4; ctx.stroke();
-      ctx.strokeStyle = '#cffafe'; ctx.lineWidth = 1.5;
+      ctx.strokeStyle = teamCol || '#22d3ee'; ctx.lineWidth = 4; ctx.stroke();
+      ctx.strokeStyle = p.tm === 2 ? '#ffe4e6' : '#cffafe'; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.ellipse(0, r - 3, r + 5, r * 0.54, 0, 0, Math.PI * 2); ctx.stroke();
-    } else if (isRival) {
+    } else if (isRival || teamCol) {
       ctx.strokeStyle = 'rgba(15, 23, 42, 0.68)'; ctx.lineWidth = 5.5;
       ctx.beginPath(); ctx.ellipse(0, r - 3, r + 6, r * 0.62, 0, 0, Math.PI * 2); ctx.stroke();
-      ctx.strokeStyle = '#ff5a5f'; ctx.lineWidth = 3.2; ctx.stroke();
+      ctx.strokeStyle = teamCol || '#ff5a5f'; ctx.lineWidth = 3.2; ctx.stroke();
     } else {
       ctx.strokeStyle = this.spectateMode ? (isBR ? 'rgba(250, 204, 21, 0.72)' : 'rgba(56, 189, 248, 0.65)') : 'rgba(125, 211, 252, 0.4)';
       ctx.lineWidth = this.spectateMode ? 2.5 : 2;
@@ -1303,10 +1707,13 @@ window.Starlight.MPRenderer = class MPRenderer {
       lungeAmp: ip.lungeAmp || 0,
       hitSquash: ip.squash || 0
     }, this.time, { isBoss: false, phaseSeed: ip.phaseSeed || 0 });
+    // 달리는 중에는 다리가 움직이는 달리기 시트를 쓴다 (다리가 움직이므로 통통 튐은 줄이고 좌우 기울기는 뺀다)
+    const run = (animState === 1 && Sprites && Sprites.getCharRun) ? Sprites.getCharRun(p.ch) : null;
+    if (run) { pose.walkBob *= 0.4; pose.walkTilt = 0; }
 
     ctx.save();
     const airScale = z > 0 ? 1 + z / 220 : 1;
-    ctx.translate(pose.lungeX, pose.lungeY - z - (z === 0 && !p.tr && !p.sb ? pose.walkBob : 0));
+    ctx.translate(pose.lungeX + (ip.flinchX || 0), pose.lungeY + (ip.flinchY || 0) - z - (z === 0 && !p.tr && !p.sb ? pose.walkBob : 0));
 
     if (p.frb) {
       const fp = 0.5 + 0.5 * Math.sin(this.time * 14);
@@ -1323,7 +1730,7 @@ window.Starlight.MPRenderer = class MPRenderer {
       ctx.restore();
     }
     if (p.sh || p.bf) {
-      const blink = p.sh ? (0.45 + 0.45 * Math.sin(this.time * 16)) : 0.72;
+      const blink = (this.royaleTruce > 3 && p.sh > 30) ? 0.6 : p.sh ? (0.45 + 0.45 * Math.sin(this.time * 16)) : 0.72;
       ctx.save(); ctx.globalAlpha = bushAlpha * blink * (isOtherAlly ? 0.5 : 1);
       ctx.fillStyle = p.bf ? 'rgba(250, 204, 21, 0.22)' : 'rgba(56, 189, 248, 0.26)';
       ctx.strokeStyle = p.bf ? '#fde047' : '#7dd3fc';
@@ -1336,16 +1743,23 @@ window.Starlight.MPRenderer = class MPRenderer {
       const size = r * 3.45;
       ctx.save();
       ctx.translate(act.offsetX, act.offsetY);
-      if (!p.tr && !p.sb && z === 0) ctx.rotate(pose.walkTilt + act.tiltAdd);
+      if (p.tr) FX.applyDownPose(ctx, ip.downT || 0, ip.fallDir, size, this.time);
+      else if (!p.sb && z === 0) ctx.rotate(pose.walkTilt + act.tiltAdd);
       ctx.scale(pose.scaleX * act.scaleXMult * airScale, pose.scaleY * act.scaleYMult * airScale);
-      Sprites.drawPoseCell(ctx, sheet, animState, -size / 2, -size * 0.67, size, size);
-      if (isHitFlash && sheetFlash) { ctx.globalAlpha = 0.9; Sprites.drawPoseCell(ctx, sheetFlash, animState, -size / 2, -size * 0.67, size, size); }
+      if (run) Sprites.drawRunFrame(ctx, run, ip.walkPhase, -size / 2, -size * 0.67, size, size);
+      else Sprites.drawPoseCell(ctx, sheet, animState, -size / 2, -size * 0.67, size, size);
+      if (isHitFlash && sheetFlash) {
+        ctx.globalAlpha = 0.9;
+        if (run) Sprites.drawRunFrame(ctx, run, ip.walkPhase, -size / 2, -size * 0.67, size, size, true);
+        else Sprites.drawPoseCell(ctx, sheetFlash, animState, -size / 2, -size * 0.67, size, size);
+      }
       ctx.restore();
     } else if (sprite) {
       const size = r * 3.35;
       ctx.save();
       ctx.translate(act.offsetX, act.offsetY);
-      if (!p.tr && !p.sb && z === 0) ctx.rotate(pose.walkTilt + act.tiltAdd);
+      if (p.tr) FX.applyDownPose(ctx, ip.downT || 0, ip.fallDir, size, this.time);
+      else if (!p.sb && z === 0) ctx.rotate(pose.walkTilt + act.tiltAdd);
       ctx.scale(pose.scaleX * act.scaleXMult * airScale, pose.scaleY * act.scaleYMult * airScale);
       ctx.drawImage(sprite, -size / 2, -size * 0.62, size, size);
       if (isHitFlash && flashMask) { ctx.globalAlpha = 0.9; ctx.drawImage(flashMask, -size / 2, -size * 0.62, size, size); }
@@ -1362,33 +1776,36 @@ window.Starlight.MPRenderer = class MPRenderer {
     if (p.sb) {
       ctx.fillStyle = 'rgba(253, 224, 71, 0.34)'; ctx.strokeStyle = '#fde047'; ctx.lineWidth = 4;
       ctx.beginPath(); ctx.arc(0, -4, r + 16, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.font = '900 13px sans-serif'; ctx.lineWidth = 3; ctx.strokeStyle = '#0f172a'; ctx.textAlign = 'center';
+      ctx.font = '900 13px ' + GF; ctx.lineWidth = 3; ctx.strokeStyle = '#0f172a'; ctx.textAlign = 'center';
       ctx.strokeText('📖 퀴즈 풀이 중!', 0, -r - 32); ctx.fillStyle = '#fef08a'; ctx.fillText('📖 퀴즈 풀이 중!', 0, -r - 32);
     }
 
-    if (p.tr) {
+    const bubble = p.tr ? Math.max(0, Math.min(1, ((ip.downT || 0) - 0.4) / 0.2)) : 0; // 쓰러진 다음에 거품이 감싼다
+    if (bubble > 0) {
+      ctx.globalAlpha *= bubble;
       ctx.fillStyle = 'rgba(186, 230, 253, 0.5)'; ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.arc(0, -4, r + 16, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, -4, (r + 16) * (0.6 + 0.4 * bubble), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       if (rpVal > 0) {
         ctx.strokeStyle = '#4ade80'; ctx.lineWidth = 6;
         ctx.beginPath(); ctx.arc(0, -4, r + 23, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (rpVal / 2.0)); ctx.stroke();
       }
-      ctx.font = '900 13px sans-serif'; ctx.lineWidth = 3; ctx.strokeStyle = '#0f172a'; ctx.textAlign = 'center';
+      ctx.font = '900 13px ' + GF; ctx.lineWidth = 3; ctx.strokeStyle = '#0f172a'; ctx.textAlign = 'center';
       ctx.strokeText('🆘 구해줘!', 0, -r - 30); ctx.fillStyle = '#fff'; ctx.fillText('🆘 구해줘!', 0, -r - 30);
     }
     ctx.restore();
 
     // 4. 다이제틱 오버헤드 바 (주연: 선명·노란 ▼ 마커 / 쇼다운 파워 스타 ⭐ 배지 / 동료 AI: 크기·투명도 낮춤)
     if (!p.tr) {
-      ctx.globalAlpha = bushAlpha * (isOtherAlly ? 0.65 : (this.spectateMode ? 0.9 : 1));
+      ctx.globalAlpha = bushAlpha * (isOtherAlly ? (teamCol ? 0.88 : 0.65) : (this.spectateMode ? 0.9 : 1));
       const barW = isMe ? 58 : (isOtherAlly ? 40 : 50);
       const barH = isMe ? 9.5 : (isOtherAlly ? 6.5 : 8);
       const barY = -r - 32 - z;
-      ctx.font = isMe ? '900 13.5px sans-serif' : (isOtherAlly ? '600 9.5px sans-serif' : '700 11px sans-serif');
+      ctx.font = isMe ? '900 13.5px ' + GF : (isOtherAlly ? '600 9.5px sans-serif' : '700 11px sans-serif');
       ctx.textAlign = 'center'; ctx.lineWidth = isMe ? 4 : 2.6; ctx.strokeStyle = 'rgba(15, 23, 42, 0.92)';
-      ctx.strokeText(p.n, 0, barY - 5); ctx.fillStyle = isMe ? '#fef08a' : (isRival ? '#fecdd3' : '#e0f2fe'); ctx.fillText(p.n, 0, barY - 5);
+      ctx.strokeText(p.n, 0, barY - 5); ctx.fillStyle = isMe ? '#fef08a' : ((teamCol ? p.tm === 2 : isRival) ? '#fecdd3' : '#e0f2fe'); ctx.fillText(p.n, 0, barY - 5);
 
-      const hasStars = (p.ps || 0) > 0;
+      const starNum = p.ps || p.gs || 0; // 쇼다운 파워 스타, 또는 팀전에서 들고 있는 별
+      const hasStars = starNum > 0;
       if (hasStars) {
         const pillW = 44;
         ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
@@ -1399,7 +1816,7 @@ window.Starlight.MPRenderer = class MPRenderer {
         ctx.stroke();
         ctx.font = '900 11.5px sans-serif';
         ctx.fillStyle = '#fef08a';
-        ctx.fillText(`⭐ ${p.ps}`, 0, barY - 22.5);
+        ctx.fillText(`⭐ ${starNum}`, 0, barY - 22.5);
       }
 
       // 내 캐릭터(나) 머리 위 위아래로 움직이는 노란 역삼각형 마커 (▼)
@@ -1434,7 +1851,7 @@ window.Starlight.MPRenderer = class MPRenderer {
       const lagR = Math.max(0, Math.min(1, (ip.displayHp ?? p.hp) / Math.max(1, p.mhp)));
       const hpR = Math.max(0, p.hp / Math.max(1, p.mhp));
       if (lagR > hpR) { ctx.fillStyle = '#fef08a'; this._roundRect(ctx, -barW / 2, barY + 1, barW * lagR, barH - 2, 2.5); ctx.fill(); }
-      ctx.fillStyle = isRival ? '#ff5a5f' : (hpR < 0.35 ? '#f59e0b' : (isMe ? '#22c55e' : '#38bdf8'));
+      ctx.fillStyle = teamCol && !isMe ? teamCol : isRival ? '#ff5a5f' : (hpR < 0.35 ? '#f59e0b' : (isMe ? '#22c55e' : '#38bdf8'));
       if (hpR > 0) { this._roundRect(ctx, -barW / 2, barY + 1, barW * hpR, barH - 2, 2.5); ctx.fill(); }
 
       // 내 캐릭터(나)가 배틀로얄 수풀에 은신 중일 때 직관적인 은신 배지 표시!
@@ -1565,7 +1982,7 @@ window.Starlight.MPRenderer = class MPRenderer {
     }
 
     if (stunSec > 0) {
-      ctx.font = '900 14px sans-serif'; ctx.lineWidth = 4; ctx.strokeStyle = '#020617'; ctx.textAlign = 'center';
+      ctx.font = '900 14px ' + GF; ctx.lineWidth = 4; ctx.strokeStyle = '#020617'; ctx.textAlign = 'center';
       ctx.strokeText(`💫 기절 ${stunSec.toFixed(1)}s`, 0, -b.r - 44);
       ctx.fillStyle = '#4ade80'; ctx.fillText(`💫 기절 ${stunSec.toFixed(1)}s`, 0, -b.r - 44);
     }
@@ -1603,12 +2020,19 @@ window.Starlight.MPRenderer = class MPRenderer {
       const py = ipr ? ipr.y : p.y;
       if (cull && (px < cull.minX || px > cull.maxX || py < cull.minY || py > cull.maxY)) continue;
 
-      const isAlly = !isBR && p.tm === 1;
+      const isTeam = snap.gm === 'team';
+      const foeShot = isTeam && this._isFoe(p);
+      const isAlly = isTeam ? !foeShot && !this.spectateMode : !isBR && p.tm === 1;
       const isMine = p.ow === this.myPlayerId;
       // 동료 탄막 단순화 (배틀로얄에서는 라이벌 탄환 시인성 100% 유지!)
       const simplified = isAlly && ((!this.spectateMode && !isMine) || (this.spectateMode && heavyCrowd && p.sh !== 'laser'));
       const alpha = simplified ? 0.35 : (isAlly && this.spectateMode ? 0.62 : 1);
-      const isEnemy = isBR ? (!this.spectateMode && !isMine) : !isAlly;
+      const isEnemy = isTeam ? foeShot : isBR ? (!this.spectateMode && !isMine) : !isAlly;
+      if (isTeam && !isMine) {
+        // 어느 팀 탄인지 바닥의 색 그림자로 구분한다
+        ctx.fillStyle = p.tm === 2 ? 'rgba(251, 113, 133, 0.34)' : 'rgba(56, 189, 248, 0.34)';
+        ctx.beginPath(); ctx.arc(px, py, p.r + (foeShot || this.spectateMode ? 9 : 5), 0, Math.PI * 2); ctx.fill();
+      }
       FX.drawStyledProjectile(ctx, {
         x: px, y: py, angle: this._angToRad(p.a, isDeg), radius: p.r,
         color: p.c, glow: p.g, shape: p.sh,
@@ -1621,6 +2045,20 @@ window.Starlight.MPRenderer = class MPRenderer {
   _drawPickups(ctx, snap) {
     for (const pk of snap.pk || []) {
       const bob = Math.sin(this.time * 4.4 + pk.x * 0.05) * 5;
+      if (pk.k === 'star') {
+        const sp = 0.5 + 0.5 * Math.sin(this.time * 5 + pk.x);
+        ctx.save();
+        ctx.translate(pk.x, pk.y);
+        ctx.fillStyle = 'rgba(253, 224, 71, 0.26)';
+        ctx.beginPath(); ctx.arc(0, 2, 21 + sp * 5, 0, Math.PI * 2); ctx.fill();
+        ctx.translate(0, -4 + bob * 0.7);
+        ctx.rotate(Math.sin(this.time * 2.6 + pk.y) * 0.22);
+        ctx.strokeStyle = '#78350f'; ctx.lineWidth = 5; ctx.lineJoin = 'round';
+        ctx.fillStyle = '#facc15'; this._drawStarShape(ctx, 0, 0, 5, 17, 8); ctx.stroke(); ctx.fill();
+        ctx.fillStyle = '#fef9c3'; this._drawStarShape(ctx, -1, -2, 5, 8, 4); ctx.fill();
+        ctx.restore();
+        continue;
+      }
       const isPowerStar = pk.k === 'power_star';
       const isHeal = pk.k === 'heal_berry';
       const col = isPowerStar ? '#facc15' : (isHeal ? '#4ade80' : '#facc15');
@@ -1671,7 +2109,7 @@ window.Starlight.MPRenderer = class MPRenderer {
 
   _drawDamageVignette(ctx, snap) {
     const me = (snap.pl || []).find((p) => p.id === this.myPlayerId);
-    const lowHp = me && !me.tr && (me.hp / Math.max(1, me.mhp)) <= 0.28;
+    const lowHp = me && !me.tr && !me.el && (me.hp / Math.max(1, me.mhp)) <= 0.28;
     const lowA = lowHp ? (0.3 + 0.25 * Math.sin(this.time * 8.5)) : 0;
     const strength = Math.max(this.hitVignette * 0.65, lowA);
     if (strength <= 0.02) return;
@@ -1686,7 +2124,7 @@ window.Starlight.MPRenderer = class MPRenderer {
   _drawLobbed(ctx, snap, isDeg) {
     const FX = window.Starlight.FX;
     for (const lb of snap.lb || []) {
-      const isOtherAlly = !this.spectateMode && lb.ow && lb.ow !== this.myPlayerId;
+      const isOtherAlly = !this.spectateMode && lb.ow && lb.ow !== this.myPlayerId && !(snap.gm === 'team' && this._isFoe(lb));
       FX.drawStyledLobbed(ctx, {
         sx: lb.sx, sy: lb.sy, tx: lb.tx, ty: lb.ty,
         p: isDeg ? (lb.p || 0) / 100 : (lb.p || 0),
@@ -1760,7 +2198,7 @@ window.Starlight.MPRenderer = class MPRenderer {
       const a = Math.max(0, p.life / p.maxLife);
       ctx.save(); ctx.globalAlpha = a;
       if (p.kind === 'plus') {
-        ctx.fillStyle = '#4ade80'; ctx.strokeStyle = '#052e16'; ctx.lineWidth = 2.5; ctx.font = '900 15px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillStyle = '#4ade80'; ctx.strokeStyle = '#052e16'; ctx.lineWidth = 2.5; ctx.font = '900 15px ' + GF; ctx.textAlign = 'center';
         ctx.strokeText('+', p.x, p.y); ctx.fillText('+', p.x, p.y);
       } else if (p.kind === 'spark') {
         ctx.strokeStyle = p.color; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.vx * 0.045, p.y - p.vy * 0.045); ctx.stroke();
@@ -1891,7 +2329,7 @@ window.Starlight.MPRenderer = class MPRenderer {
       ctx.translate(f.x, f.y);
       ctx.scale(pop, pop);
       ctx.globalAlpha = alpha;
-      ctx.font = `900 ${f.size || 15}px sans-serif`;
+      ctx.font = `900 ${f.size || 15}px ${GF}`;
       ctx.textAlign = 'center';
       ctx.lineWidth = f.isBig ? 4.5 : 3.5;
       ctx.strokeStyle = 'rgba(15, 23, 42, 0.92)';
@@ -1952,6 +2390,15 @@ window.Starlight.MPRenderer = class MPRenderer {
         }
       }
     }
+    if (snap.gm === 'team' && snap.tw && snap.tw.k === 'star') {
+      targets.push({ x: this.mapInfo.worldWidth / 2, y: this.mapInfo.worldHeight / 2, color: '#fde047', icon: '⭐' });
+      if (snap.tw.ct && snap.tw.ct !== this.myTeam) {
+        // 상대가 곧 이긴다: 별을 가장 많이 든 상대를 가리킨다
+        let top = null;
+        for (const p of snap.pl || []) if (p.tm === snap.tw.ct && !p.el && (p.gs || 0) > (top ? top.gs : 0)) top = p;
+        if (top) targets.push({ x: top.x, y: top.y, color: top.tm === 2 ? '#fb7185' : '#38bdf8', icon: '🎯' });
+      }
+    }
     const pad = 42;
     for (const t of targets) {
       const sx = (t.x - cam.centerX) * cam.zoom + this.width / 2;
@@ -1971,15 +2418,40 @@ window.Starlight.MPRenderer = class MPRenderer {
     }
   }
 
+  _edgePad() {
+    if (this.spectateMode || !this.mapInfo) return { left: 0, right: 0, top: 0, bottom: 0 };
+    const k = this._uiScale();
+    const boards = this.width > 700 && this.height > 460;
+    const raid = !this.mapInfo.mode || this.mapInfo.mode === 'boss_raid';
+    return { left: boards && raid ? 140 * k : 0, right: this.width >= 560 ? 128 * k : 0, top: 34 * k, bottom: 72 * k };
+  }
+
+  // 화면 크기에 따른 배율. css/battle.css의 --u와 같은 값이다
+  _uiScale() { return Math.max(0.72, Math.min(1.5, Math.min(this.width / 1366, this.height / 650))); }
+
+  _minimapRect() {
+    const k = this.spectateMode ? 1 : this._uiScale();
+    const mw = Math.round(156 * k);
+    const mh = Math.round((this.mapInfo.worldHeight / this.mapInfo.worldWidth) * mw);
+    return { k, mw, mh, mx: this.width - mw - Math.round(14 * k), my: Math.round(80 * k) };
+  }
+
+  // 순위판을 미니맵 바로 아래에 붙이기 위한 위치
+  minimapBottom() {
+    const { mh, my } = this._minimapRect();
+    return my + mh;
+  }
+
   _drawMinimap(ctx, snap) {
     if (this.width < 560) return;
     const { worldWidth, worldHeight, tileSize } = this.mapInfo;
-    const mw = 156, mh = Math.round((worldHeight / worldWidth) * mw);
-    const mx = this.width - mw - 14, my = 80;
+    const { k, mw, mh, mx, my } = this._minimapRect();
     const isBR = snap && snap.gm === 'br';
     ctx.save();
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.76)'; ctx.strokeStyle = 'rgba(255, 255, 255, 0.34)'; ctx.lineWidth = 2;
-    this._roundRect(ctx, mx, my, mw, mh, 10); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(36, 37, 82, 0.86)';
+    this._roundRect(ctx, mx, my, mw, mh, 9 * k); ctx.fill();
+    ctx.strokeStyle = '#2a2136'; ctx.lineWidth = 7 * k; ctx.stroke();
+    ctx.strokeStyle = '#f2ab2e'; ctx.lineWidth = 2.4 * k; ctx.stroke();
     const sx = mw / worldWidth, sy = mh / worldHeight;
     if ((snap.si || 0) > 8) {
       const ins = tileSize + snap.si;
@@ -2005,9 +2477,9 @@ window.Starlight.MPRenderer = class MPRenderer {
     for (const p of snap.pl || []) {
       if (p.el) continue;
       const ip = this.interpPlayers.get(p.id) || p;
-      if (!this._isPlayerVisible(p, ip, snap, isBR)) continue;
+      if (!this._isPlayerVisible(p, ip, snap, snap.gm !== 'raid')) continue;
       const isMe = p.id === this.myPlayerId;
-      ctx.fillStyle = p.tr ? '#fb7185' : (p.sb ? '#facc15' : (isMe ? '#fef08a' : (isBR ? '#ff5a5f' : '#38bdf8')));
+      ctx.fillStyle = p.tr ? '#fb7185' : (p.sb ? '#facc15' : (isMe ? '#fef08a' : ((isBR || p.tm === 2) ? '#ff5a5f' : '#38bdf8')));
       ctx.beginPath(); ctx.arc(mx + p.x * sx, my + p.y * sy, isMe ? 4.5 : 3, 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();

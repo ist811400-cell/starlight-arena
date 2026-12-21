@@ -35,6 +35,16 @@ window.Starlight.Sprites = (() => {
     boss_lava:   'assets/sprites/sheets/boss_stage3_sheet.png'
   };
 
+  // 달리기 전용 시트 (한 칸 256px, 왼쪽 위부터 순서대로 재생)
+  // frames: 컷 수, steps: 그 컷들이 담고 있는 걸음 수 (걸음 1번 = walkPhase π)
+  const RUN_MAP = {
+    char_splash: { src: 'assets/sprites/run/char_splash_run.png', cols: 3, rows: 1, frames: 3, steps: 1 },
+    char_spark:  { src: 'assets/sprites/run/char_spark_run.png',  cols: 2, rows: 2, frames: 4, steps: 2 },
+    char_bloom:  { src: 'assets/sprites/run/char_bloom_run.png',  cols: 3, rows: 1, frames: 3, steps: 1 },
+    char_dash:   { src: 'assets/sprites/run/char_dash_run.png',   cols: 3, rows: 1, frames: 3, steps: 1 },
+    char_popo:   { src: 'assets/sprites/run/char_popo_run.png',   cols: 3, rows: 1, frames: 3, steps: 1 }
+  };
+
   const BOSS_ID_TO_KEY = {
     slime: 'boss_slime',
     storm_king: 'boss_storm',
@@ -49,6 +59,7 @@ window.Starlight.Sprites = (() => {
   const flashMasks = {};
   const sheetImages = {};
   const sheetFlashMasks = {};
+  const runSheets = {}; // key -> { img, flash, cols, rows, frames, steps }
   let tileSheetVersion = 0;
 
   function buildFlashMask(img) {
@@ -89,6 +100,13 @@ window.Starlight.Sprites = (() => {
         sheetFlashMasks[key] = buildFlashMask(img);
       };
       img.src = SHEET_MAP[key];
+    });
+    Object.keys(RUN_MAP).forEach((key) => {
+      const img = new Image();
+      img.onload = () => {
+        runSheets[key] = Object.assign({ img, flash: buildFlashMask(img) }, RUN_MAP[key]);
+      };
+      img.src = RUN_MAP[key].src;
     });
   }
 
@@ -152,6 +170,18 @@ window.Starlight.Sprites = (() => {
     return true;
   }
 
+  // 달리기 시트에서 걸음 위상(walkPhase)에 맞는 컷 하나를 그린다. flash가 true면 흰색 피격 마스크를 그린다.
+  function drawRunFrame(ctx, run, walkPhase, dx, dy, dw, dh, flash = false) {
+    const src = run && (flash ? run.flash : run.img);
+    if (!src || !src.width || !src.height) return false;
+    const cycle = (((walkPhase || 0) / Math.PI / run.steps) % 1 + 1) % 1;
+    const idx = Math.min(run.frames - 1, Math.floor(cycle * run.frames));
+    const cw = src.width / run.cols;
+    const ch = src.height / run.rows;
+    ctx.drawImage(src, (idx % run.cols) * cw, Math.floor(idx / run.cols) * ch, cw, ch, dx, dy, dw, dh);
+    return true;
+  }
+
   return {
     getPath(key) {
       return MAP[key] || '';
@@ -177,6 +207,9 @@ window.Starlight.Sprites = (() => {
     },
     getCharSheetFlash(charId) {
       return sheetFlashMasks[`char_${charId}`] || null;
+    },
+    getCharRun(charId) {
+      return runSheets[`char_${charId}`] || null;
     },
     getBoss(bossId) {
       const k = BOSS_ID_TO_KEY[bossId] || 'boss_slime';
@@ -206,6 +239,7 @@ window.Starlight.Sprites = (() => {
     },
     drawTileCell,
     drawVfxCell,
-    drawPoseCell
+    drawPoseCell,
+    drawRunFrame
   };
 })();

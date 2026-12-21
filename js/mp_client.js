@@ -46,8 +46,8 @@
     nameInput: document.getElementById('stu-name'),
     btnJoin: document.getElementById('btn-join-room'),
     btnJoinText: document.getElementById('btn-join-text'),
-    waitingBox: document.getElementById('waiting-box'),
-    waitingCountText: document.getElementById('waiting-count-text'),
+    connText: document.getElementById('conn-text'),
+    hero: document.getElementById('stu-hero'),
     rosterCount: document.getElementById('stu-roster-count'),
     rosterPills: document.getElementById('stu-roster-pills'),
     charGrid: document.getElementById('stu-char-grid'),
@@ -58,6 +58,11 @@
     btnSoundHud: document.getElementById('btn-stu-sound'),
     btnAutoAim: document.getElementById('btn-stu-autoaim'),
     btnAutoFire: document.getElementById('btn-stu-autofire'),
+    toolAim: document.getElementById('stu-tool-aim'),
+    toolFire: document.getElementById('stu-tool-fire'),
+    aimLabel: document.getElementById('stu-aim-label'),
+    fireLabel: document.getElementById('stu-fire-label'),
+    bossImg: document.getElementById('stu-boss-img'),
 
     bossBoard: document.getElementById('stu-boss-board'),
     royaleBoard: document.getElementById('stu-royale-board'),
@@ -65,6 +70,14 @@
     royaleStars: document.getElementById('stu-royale-stars'),
     royaleKills: document.getElementById('stu-royale-kills'),
     royaleGas: document.getElementById('stu-royale-gas'),
+    royaleGasIt: document.getElementById('stu-royale-gas-it'),
+    teamBoard: document.getElementById('stu-team-board'),
+    teamB: document.getElementById('stu-team-b'),
+    teamR: document.getElementById('stu-team-r'),
+    teamTimer: document.getElementById('stu-team-timer'),
+    teamGoal: document.getElementById('stu-team-goal'),
+    rankLeft: document.getElementById('stu-rank-left'),
+    rankRight: document.getElementById('stu-rank-right'),
     playerDock: document.getElementById('stu-player-dock'),
     spectateBar: document.getElementById('stu-spectate-bar'),
     spectateText: document.getElementById('stu-spectate-text'),
@@ -123,8 +136,14 @@
     vcTime: document.getElementById('vc-time_super'),
 
     pauseModal: document.getElementById('stu-pause-modal'),
+    pauseTitle: document.getElementById('stu-pause-title'),
+    pauseSub: document.getElementById('stu-pause-sub'),
     resModal: document.getElementById('stu-result-modal'),
-    resTrophy: document.getElementById('stu-res-trophy'),
+    resIcon: document.getElementById('stu-res-icon'),
+    resStage: document.getElementById('stu-res-stage'),
+    resHero: document.getElementById('stu-res-hero'),
+    resName: document.getElementById('stu-res-name'),
+    resMine: document.getElementById('stu-res-mine'),
     resTitle: document.getElementById('stu-res-title'),
     resSub: document.getElementById('stu-res-sub'),
     resPill: document.getElementById('stu-res-pill'),
@@ -171,20 +190,58 @@
     el.nameInput.value = `학생${Math.floor(10 + Math.random() * 89)}`;
   }
 
+  // ===== 대기실 (돌 무대) =====
+  const icon = (id) => `<svg class="sl-ico" aria-hidden="true"><use href="#i-${id}"/></svg>`;
+  const STAT_ROWS = [['heart', '체력', 'hp'], ['power', '공격', 'power'], ['speed', '속도', 'speed'], ['support', '도움', 'support']];
+  let connected = false;
+  let sentName = ''; // 마지막으로 서버에 보낸 이름. 이름표를 고치면 단추가 '이름 바꾸기'가 된다
+
+  function sendJoin() {
+    sentName = el.nameInput.value.trim() || '학생';
+    send({ type: 'join_student', name: sentName, charId: selectedCharId });
+  }
+
+  // 무대 위 캐릭터에게 짧은 동작을 시킨다: 'swap'(새로 등장) | 'ready'(입장하며 폴짝)
+  function heroMove(kind) {
+    el.hero.classList.remove('swap', 'ready');
+    void el.hero.offsetWidth;
+    el.hero.classList.add(kind);
+  }
+
+  function updateJoinUi() {
+    const renaming = joined && (el.nameInput.value.trim() || '학생') !== sentName;
+    el.btnJoin.classList.toggle('wait', !connected);
+    el.btnJoin.classList.toggle('joined', connected && joined && !renaming);
+    el.btnJoinText.textContent = !connected ? '연결 중...' : (!joined ? '입장하기' : (renaming ? '이름 바꾸기' : '준비 완료!'));
+    el.connBadge.classList.toggle('on', connected);
+    el.connBadge.classList.toggle('off', !connected);
+    el.connText.textContent = !connected
+      ? '교실에 연결하는 중...'
+      : (joined ? '선생님이 시작하면 바로 출발해요!' : '이름을 쓰고 입장해요');
+  }
+
   function renderChars() {
     el.charGrid.innerHTML = '';
     CHARACTERS.forEach((c) => {
       const btn = document.createElement('button');
-      btn.className = 'char-card' + (c.id === selectedCharId ? ' selected' : '');
-      btn.innerHTML = `<div class="char-avatar" style="background:radial-gradient(circle at 30% 25%, ${c.accent}, ${c.color})"><img src="assets/sprites/char_${c.id}.png" alt="${c.name}" /></div><div class="char-name">${c.name}</div><div class="char-role-mini">${c.roleTag}</div>`;
+      const on = c.id === selectedCharId;
+      btn.className = 'sl-slot' + (on ? ' selected' : '');
+      btn.setAttribute('aria-pressed', String(on));
+      btn.style.setProperty('--a', c.accent);
+      btn.style.setProperty('--c', c.color);
+      btn.innerHTML = `<span class="arch"></span><img src="assets/sprites/char_${c.id}.png" alt="" /><span class="nm sl-ink">${c.name}</span>`;
       btn.addEventListener('click', () => {
         Audio.unlock(); Audio.playClick();
         selectedCharId = c.id;
-        renderChars();
+        el.charGrid.querySelectorAll('.sl-slot').forEach((b) => {
+          b.classList.toggle('selected', b === btn);
+          b.setAttribute('aria-pressed', String(b === btn));
+        });
         renderCharDetail();
+        heroMove('swap');
         if (joined) {
+          sendJoin();
           saveStudentSession(true);
-          send({ type: 'join_student', name: el.nameInput.value.trim(), charId: selectedCharId });
         }
       });
       el.charGrid.appendChild(btn);
@@ -193,21 +250,102 @@
 
   function renderCharDetail() {
     const c = getCharacterById(selectedCharId);
+    el.lobby.style.setProperty('--hero', c.color);
+    el.hero.querySelector('img').src = `assets/sprites/char_${c.id}.png`;
+    const gems = (n) => [1, 2, 3, 4, 5].map((i) => `<i class="sl-gem${i <= n ? ' on' : ''}"></i>`).join('');
     el.charDetail.innerHTML = `
-      <div class="detail-top">
-        <div class="detail-orb" style="background:radial-gradient(circle at 30% 25%, ${c.accent}, ${c.color})"><img src="assets/sprites/char_${c.id}.png" alt="${c.name}" /></div>
-        <div>
-          <div class="detail-name-row"><span class="detail-name">${c.name}</span><span class="detail-role-pill" style="background:${c.accent}">${c.role}</span></div>
-          <div class="detail-hp-line">체력 <strong>${c.maxHp.toLocaleString()}</strong></div>
-        </div>
-      </div>
-      <div class="skill-box"><strong>🎯 ${c.attackName}</strong> — ${c.attackDesc}</div>
-      <div class="skill-box"><strong>⚡ ${c.superName}</strong> — ${c.superDesc}</div>
-      <div class="tip-box">💡 ${c.tip}</div>
+      <div class="sl-c-name sl-ink">${c.name}</div>
+      <div class="sl-c-role">${c.role}</div>
+      ${STAT_ROWS.map(([ic, label, key]) => `<div class="sl-stat" aria-label="${label} 5칸 중 ${c.stats[key]}칸">${icon(ic)}<span>${label}</span>${gems(c.stats[key])}</div>`).join('')}
+      <div class="sl-skill">${icon('shot')}<div><small>공격</small>${c.attackName}</div></div>
+      <div class="sl-skill">${icon('super')}<div><small>궁극기</small>${c.superName}</div></div>
     `;
   }
 
+  const isTeamGame = (mode) => mode === 'team_star' || mode === 'team_kill';
+  const bgmFor = (mode) => (mode === 'boss_raid' ? 'battle' : 'royale');
+
+  // 모드에 맞는 위쪽 점수판과 양옆 순위판만 보인다. kind: 'raid' | 'br' | 'team'
+  function showBoards(kind) {
+    el.bossBoard.classList.toggle('hidden', kind !== 'raid');
+    el.royaleBoard.classList.toggle('hidden', kind !== 'br');
+    el.teamBoard.classList.toggle('hidden', kind !== 'team');
+    el.rankLeft.classList.toggle('hidden', kind !== 'raid');
+    el.rankRight.classList.toggle('hidden', kind === 'br');
+    el.hud.style.setProperty('--mm', `${renderer.minimapBottom()}px`);
+  }
+
+  // 순위 줄: 앞의 몇 명과, 그 안에 없으면 내 순위를 함께 보여 준다. idx는 0 딜, 1 힐, 2 구조(팀전은 처치)
+  function rankRows(idx, topN, unit, only) {
+    const people = new Map((latestSnap.pl || []).map((p) => [p.id, p]));
+    const list = Object.entries(lastRanks)
+      .filter(([id, v]) => v[idx] > 0 && people.has(id) && (!only || only(people.get(id))))
+      .sort((a, b) => b[1][idx] - a[1][idx]);
+    const row = ([id, v], i) => `<div class="rank-row${id === myId ? ' me' : ''}"><span class="rank-no">${i + 1}</span><span class="rank-name">${esc(people.get(id).n)}</span><span class="rank-val">${v[idx].toLocaleString()}${unit}</span></div>`;
+    const html = list.slice(0, topN).map(row);
+    const mine = list.findIndex(([id]) => id === myId);
+    if (mine >= topN) html.push(row(list[mine], mine));
+    return html.join('') || '<div class="rank-empty">아직 없어요</div>';
+  }
+  const rankTitle = (ic, text) => `<div class="rank-title">${icon(ic)}${text}</div>`;
+  const rankCard = (ic, text, idx, topN, unit) => `<div class="rank-card">${rankTitle(ic, text)}${rankRows(idx, topN, unit)}</div>`;
+
+  // 팀전 공헌도: 두 팀의 합계(파랑 : 빨강)와 우리 팀의 딜·힐·킬 순위
+  function teamBoardHtml() {
+    const pl = latestSnap.pl || [];
+    const me = pl.find((p) => p.id === myId);
+    const myTm = me ? me.tm : 1;
+    const sum = { 1: [0, 0, 0], 2: [0, 0, 0] };
+    for (const p of pl) {
+      const v = lastRanks[p.id];
+      if (v && sum[p.tm]) v.forEach((n, i) => { sum[p.tm][i] += n; });
+    }
+    const line = (ic, i) => {
+      const b = sum[1][i], r = sum[2][i];
+      const share = b + r > 0 ? Math.round((b / (b + r)) * 100) : 50;
+      return `<div class="tc-line"><span class="b">${b.toLocaleString()}</span>${icon(ic)}<span class="r">${r.toLocaleString()}</span><div class="tc-bar"><i style="width:${share}%"></i></div></div>`;
+    };
+    const ours = (p) => p.tm === myTm;
+    const top = input.usingTouch ? 2 : 3; // 터치 기기는 오른쪽 아래에 공격 단추가 있어 짧게 보인다
+    return `<div class="rank-card tc-sum">${line('power', 0)}${line('support', 1)}${line('ko', 2)}</div>`
+      + `<div class="rank-card tc-card">${rankTitle('power', '우리 팀 딜')}${rankRows(0, top, '', ours)}${rankTitle('support', '우리 팀 힐')}${rankRows(1, top, '', ours)}${rankTitle('ko', '우리 팀 처치')}${rankRows(2, top, '번', ours)}</div>`;
+  }
+
+  let lastRanks = {};
+  function renderRanks() {
+    if (latestSnap.gm === 'team') {
+      el.rankRight.innerHTML = teamBoardHtml();
+      return;
+    }
+    el.rankLeft.innerHTML = rankCard('power', '딜 순위', 0, 5, '');
+    el.rankRight.innerHTML = rankCard('support', '힐 순위', 1, 3, '') + rankCard('hand', '구조 순위', 2, 3, '번');
+  }
+
+  // ===== 별 장면 전환: 화면이 별로 덮인 순간에 apply()로 장면을 바꾼다 =====
+  let sceneJob = null;
+  function changeScene(apply) {
+    if (sceneJob) { sceneJob.apply = apply; sceneJob.after = []; return; }
+    const job = sceneJob = { apply, after: [] };
+    window.Starlight.SceneWipe.run(() => {
+      sceneJob = null;
+      job.apply();
+      job.after.forEach((fn) => fn());
+    });
+  }
+  // 전환 중이면 장면이 바뀐 뒤에, 아니면 바로 실행한다
+  function whenSceneReady(fn) {
+    if (sceneJob) sceneJob.after.push(fn);
+    else fn();
+  }
+
   function enterGameUI() {
+    if (sceneJob && sceneJob.apply === setupGameUI) return;
+    const fromOther = el.lobby.classList.contains('active') || !el.resModal.classList.contains('hidden');
+    if (fromOther || sceneJob) changeScene(setupGameUI);
+    else setupGameUI();
+  }
+
+  function setupGameUI() {
     el.lobby.classList.add('hidden');
     el.lobby.classList.remove('active');
     el.resModal.classList.add('hidden');
@@ -216,28 +354,34 @@
     el.playerDock.classList.remove('hidden');
     myPlacement = 0;
     renderer.spectateTargetId = null;
-    const isBR = currentGameMode === 'battle_royale';
-    el.bossBoard.classList.toggle('hidden', isBR);
-    el.royaleBoard.classList.toggle('hidden', !isBR);
+    showBoards(currentGameMode === 'battle_royale' ? 'br' : (isTeamGame(currentGameMode) ? 'team' : 'raid'));
     el.hudEmoji.innerHTML = `<img src="assets/sprites/char_${selectedCharId}.png" alt="hero" />`;
     el.btnQuiz.classList.toggle('hidden', !quizEnabled);
-    Audio.startBgm(isBR ? 'royale' : 'battle');
+    Audio.startBgm(bgmFor(currentGameMode));
 
     if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
       input.usingTouch = true;
       autoAim = true;
+      el.hud.classList.add('touch');
       el.touchJoy.classList.remove('hidden');
       el.touchActions.classList.remove('hidden');
       updateAutoAimBtn();
     }
   }
 
+  let bossIntroNo = 0;
   function hideBossIntro() {
+    bossIntroNo++;
     bossIntroTimeLeft = 0;
     el.bossIntroModal.classList.add('hidden');
   }
 
   function enterLobbyUI() {
+    if (el.lobby.classList.contains('active') && !sceneJob) setupLobbyUI();
+    else changeScene(setupLobbyUI);
+  }
+
+  function setupLobbyUI() {
     el.hud.classList.add('hidden');
     el.pqModal.classList.add('hidden');
     el.gqModal.classList.add('hidden');
@@ -254,13 +398,13 @@
   }
 
   function updateAutoAimBtn() {
-    el.btnAutoAim.textContent = autoAim ? '🎯 오토에임 ON' : '🎯 마우스 조준';
-    el.btnAutoAim.classList.toggle('active', autoAim);
+    el.aimLabel.textContent = autoAim ? '자동 조준' : '마우스 조준';
+    el.toolAim.classList.toggle('on', autoAim);
   }
 
   function updateAutoFireBtn() {
-    el.btnAutoFire.textContent = autoFire ? '🔫 자동공격 ON' : '🔫 자동공격 OFF';
-    el.btnAutoFire.classList.toggle('active', autoFire);
+    el.fireLabel.textContent = autoFire ? '자동공격 켜짐' : '자동공격 꺼짐';
+    el.toolFire.classList.toggle('on', autoFire);
   }
 
   // ===== WebSocket 연결 =====
@@ -269,24 +413,19 @@
     ws = new WebSocket(`${proto}//${location.host}`);
 
     ws.addEventListener('open', () => {
+      connected = true;
       const sess = loadStudentSession();
       if (sess && sess.joined && sess.name) {
-        el.connBadge.textContent = '🟢 교실 서버 자동 재연결 완료!';
-        el.connBadge.style.borderColor = '#34d399';
-        el.connBadge.style.color = '#a7f3d0';
+        sentName = sess.name;
         send({ type: 'join_student', name: sess.name, charId: sess.charId || selectedCharId });
-      } else {
-        el.connBadge.textContent = '🟢 교실 서버 연결 완료!';
-        el.connBadge.style.borderColor = '#34d399';
-        el.connBadge.style.color = '#a7f3d0';
       }
+      updateJoinUi();
     });
 
     ws.addEventListener('close', () => {
-      el.connBadge.textContent = '🔴 연결이 끊어졌어요. 다시 연결 중...';
-      el.connBadge.style.borderColor = '#fb7185';
-      el.connBadge.style.color = '#fecdd3';
+      connected = false;
       joined = false;
+      updateJoinUi();
       setTimeout(connect, 2000);
     });
 
@@ -317,7 +456,7 @@
       el.touchJoy.classList.add('hidden');
       el.touchActions.classList.add('hidden');
       el.spectateBar.classList.remove('hidden');
-      el.spectateText.textContent = `💥 ${msg.placement}위로 탈락! (${esc(msg.killerName || '독구름')}) · 👀 친구 경기 관전 중`;
+      el.spectateText.textContent = `${msg.placement}위로 탈락! (${esc(msg.killerName || '독구름')}) · 친구 경기 관전 중`;
       return;
     }
 
@@ -327,10 +466,10 @@
     }
 
     if (msg.type === 'joined_ok') {
+      if (!joined) heroMove('ready');
       joined = true;
       saveStudentSession(true);
-      el.waitingBox.classList.remove('hidden');
-      el.btnJoinText.textContent = '이름·캐릭터 변경 적용';
+      updateJoinUi();
       if (msg.state === 'boss_intro' || msg.state === 'playing' || msg.state === 'paused' || msg.state === 'global_quiz') {
         enterGameUI();
       }
@@ -339,6 +478,10 @@
 
     if (msg.type === 'match_started') {
       if (msg.gameMode) currentGameMode = msg.gameMode;
+      renderer.resetMatch();
+      lastRanks = {};
+      el.rankLeft.innerHTML = '';
+      el.rankRight.innerHTML = '';
       if (joined) enterGameUI();
       return;
     }
@@ -351,7 +494,8 @@
         window.Starlight.BossIntro.renderInto(el.bossIntroCard, { ...msg, allowSkip: false });
         bossIntroDur = msg.manualHold ? 0 : (msg.duration || 10);
         bossIntroTimeLeft = bossIntroDur;
-        el.bossIntroModal.classList.remove('hidden');
+        const no = ++bossIntroNo;
+        whenSceneReady(() => { if (no === bossIntroNo) el.bossIntroModal.classList.remove('hidden'); });
       }
       return;
     }
@@ -369,19 +513,23 @@
     if (msg.type === 'pause_state') {
       el.pauseModal.classList.toggle('hidden', !msg.paused);
       if (msg.paused) Audio.stopBgm();
-      else Audio.startBgm(currentGameMode === 'battle_royale' ? 'royale' : 'battle');
+      else Audio.startBgm(bgmFor(currentGameMode));
       return;
     }
 
     if (msg.type === 'kicked') {
       try { sessionStorage.removeItem(STU_SESSION_KEY); } catch (e) {}
-      alert('선생님에 의해 대기실로 이동되었습니다.');
-      location.reload();
+      el.pauseTitle.textContent = '대기실로 돌아가요';
+      el.pauseSub.textContent = '선생님이 대기실로 보냈어요. 이름을 확인하고 다시 입장해요.';
+      el.pauseModal.classList.remove('hidden');
+      setTimeout(() => location.reload(), 2200);
       return;
     }
 
     if (msg.type === 'snap') {
       latestSnap = msg;
+      if (msg.rk) { lastRanks = msg.rk; renderRanks(); }
+      renderer.onSnapshot(msg, performance.now());
       renderer.ingestEvents(msg.ev, !!msg.angDeg);
       handleSfx(msg.ev);
       if (joined && el.lobby.classList.contains('active') && (msg.st === 'boss_intro' || msg.st === 'playing' || msg.st === 'global_quiz')) {
@@ -410,7 +558,7 @@
       msg.choices.forEach((c, idx) => {
         const b = document.createElement('button');
         b.className = 'quiz-choice-btn';
-        b.innerHTML = `<span style="color:#fde047;margin-right:6px;">${idx + 1}.</span> ${esc(c)}`;
+        b.innerHTML = `<b class="q-no">${idx + 1}</b><span>${esc(c)}</span>`;
         b.addEventListener('click', () => {
           if (!activePQ) return;
           send({ type: 'answer_personal_quiz', quizId: activePQ.quizId, choiceIdx: idx });
@@ -474,12 +622,11 @@
       msg.choices.forEach((c, idx) => {
         const b = document.createElement('button');
         b.className = 'quiz-choice-btn';
-        b.innerHTML = `<span style="color:#fde047;margin-right:6px;">${idx + 1}.</span> ${esc(c)}`;
+        b.innerHTML = `<b class="q-no">${idx + 1}</b><span>${esc(c)}</span>`;
         b.addEventListener('click', () => {
           if (gqAnswered) return;
           gqAnswered = true;
-          b.style.borderColor = '#38bdf8';
-          b.style.background = '#1d4ed8';
+          b.classList.add('picked');
           Audio.playClick();
           send({ type: 'answer_global_quiz', choiceIdx: idx });
           el.gqFeedback.classList.remove('hidden');
@@ -578,24 +725,53 @@
       const r = msg.result;
       const isBR = r.gameMode === 'battle_royale';
       el.spectateBar.classList.add('hidden');
-      el.resTrophy.textContent = isBR ? (myPlacement === 0 || myPlacement === 1 ? '🏆' : (myPlacement <= 3 ? '🏅' : '⭐')) : (r.victory ? '🏆' : '🌟');
+      const wonBR = isBR && (myPlacement === 0 || myPlacement === 1);
+      let resIcon = isBR ? (myPlacement <= 3 ? 'trophy' : 'star') : (r.victory ? 'trophy' : 'star');
+      let win = isBR ? wonBR : !!r.victory;
       el.resTitle.textContent = isBR
-        ? `🏆 ${r.championEmoji || ''} ${r.championName || '우승자'} 최종 우승!!`
-        : (r.clearedStages > 0 ? `🏰 ${r.clearedStages}단계 클리어! (${r.reachedStage}단계 도달)` : '🌟 멋진 도전이었어요!');
+        ? `${r.championName || '우승자'} 최종 우승!`
+        : (r.clearedStages > 0 ? `${r.clearedStages}단계 클리어!` : '멋진 도전이었어요!');
       el.resSub.textContent = r.subtitle;
       el.resPill.textContent = isBR
         ? (myPlacement > 0
-          ? `내 순위 ${myPlacement}위 / ${r.playerCount}명 · 우승자 파워 스타 ⭐ ${r.championStars || 0}개`
-          : `🏆 최후의 1인 우승! · 참여 ${r.playerCount}명 · 파워 스타 ⭐ ${r.championStars || 0}개`)
+          ? `내 순위 ${myPlacement}위 / ${r.playerCount}명 · 우승자 파워 스타 ${r.championStars || 0}개`
+          : `최후의 1인 우승! · 참여 ${r.playerCount}명 · 파워 스타 ${r.championStars || 0}개`)
         : `참여 ${r.playerCount}명 · 대필살기 저지 ${r.bossShieldBreaks}회 · 최고 기록 ${r.bestRecord.clearedStages}단계 클리어`;
+      const myRow = ((latestSnap && latestSnap.pl) || []).find((p) => p.id === myId);
+      const myName = myRow ? myRow.n : sentName;
       el.resBadges.innerHTML = '';
       (r.badges || []).forEach((b) => {
         const card = document.createElement('div');
-        card.className = 'badge-card';
-        card.innerHTML = `<div class="badge-icon">${b.icon}</div><div class="badge-title">${b.title}</div><div class="badge-winner">${b.charEmoji} ${esc(b.winner)}</div><div class="badge-detail">${b.detail}</div>`;
+        card.className = 'badge-card' + (b.winner === myName ? ' mine' : '');
+        card.innerHTML = `<div class="badge-icon">${b.icon}</div><div class="badge-title">${b.title}</div><div class="badge-winner">${esc(b.winner)}</div><div class="badge-detail">${b.detail}</div>`;
         el.resBadges.appendChild(card);
       });
-      el.resModal.classList.remove('hidden');
+      if (isTeamGame(r.gameMode)) {
+        const my = (r.members && r.members[myId]) || 'blue';
+        const other = my === 'blue' ? 'red' : 'blue';
+        const teamName = my === 'blue' ? '파랑 팀' : '빨강 팀';
+        const unit = r.gameMode === 'team_star' ? '별' : '처치';
+        win = r.winner === my;
+        resIcon = r.winner === 'draw' ? 'people' : (win ? 'trophy' : 'star');
+        el.resTitle.textContent = r.winner === 'draw'
+          ? '무승부! 정말 팽팽했어요!'
+          : (r.winner === my ? `우리 ${teamName} 승리!` : '끝까지 잘 싸웠어요!');
+        el.resPill.textContent = `${unit} · 우리 팀 ${r.scores[my]} : ${r.scores[other]} 상대 팀`;
+      }
+      const st = r.stats && r.stats[myId];
+      const third = r.gameMode === 'battle_royale' || isTeamGame(r.gameMode) ? ['ko', '내 처치'] : ['hand', '내 구조'];
+      el.resMine.innerHTML = st
+        ? [['power', '내 딜'], ['support', '내 힐'], third].map(([ic, label], i) => `<div>${icon(ic)}<small>${label}</small><b>${st[i].toLocaleString()}</b></div>`).join('')
+        : '';
+      el.resIcon.setAttribute('href', `#i-${resIcon}`);
+      el.resHero.src = `assets/sprites/char_${selectedCharId}.png`;
+      el.resName.textContent = myName;
+      el.resModal.classList.toggle('win', win);
+      if (!el.resStage.querySelector('.sl-floor')) {
+        // 대기실의 돌 무대를 그대로 빌려 쓴다 (겹치지 않게 이름표만 바꾼다)
+        el.resStage.insertAdjacentHTML('afterbegin', document.querySelector('#student-lobby .sl-floor').outerHTML.replace(/fl-/g, 'fr-'));
+      }
+      changeScene(() => el.resModal.classList.remove('hidden'));
     }
   }
 
@@ -603,13 +779,17 @@
     quizEnabled = !!(lobby.settings && lobby.settings.quizEnabled);
     currentGameMode = (lobby.settings && lobby.settings.gameMode) || 'boss_raid';
     const isBR = currentGameMode === 'battle_royale';
-    if (el.modeLabel) el.modeLabel.textContent = isBR ? '16인 별빛 쇼다운' : '학급 협동 레이드';
+    const teamLabel = { team_star: '별 모으기 팀전', team_kill: '처치 대결 팀전' }[currentGameMode];
+    el.modeLabel.textContent = teamLabel || (isBR ? '16인 별빛 쇼다운' : '학급 협동 레이드');
     const list = lobby.roster || [];
     el.rosterCount.textContent = String(list.length);
-    el.waitingCountText.textContent = isBR
-      ? `현재 ${list.length}명 대기 중! 선생님이 시작하면 🏆 16인 배틀로얄이 시작됩니다!`
-      : `현재 ${list.length}명이 대기 중이에요! 선생님이 시작하면 바로 출발합니다!`;
-    el.rosterPills.innerHTML = list.map((r) => `<span class="summary-chip">${r.emoji} ${esc(r.name)}</span>`).join('');
+    el.rosterPills.classList.toggle('many', list.length > 8);
+    el.rosterPills.classList.toggle('crowd', list.length > 22);
+    const mineFirst = [...list].sort((a, b) => (b.id === myId) - (a.id === myId));
+    el.rosterPills.innerHTML = mineFirst.map((r) => {
+      const c = getCharacterById(r.charId);
+      return `<div class="sl-f${r.id === myId ? ' me' : ''}"><img src="assets/sprites/char_${c.id}.png" alt="${c.name}" style="--c:${c.color}" /><span>${esc(r.name)}</span></div>`;
+    }).join('') || '<div class="sl-f-empty">아직 아무도 없어요.<br />첫 번째로 입장해요!</div>';
   }
 
   let stuHitCombo = 0;
@@ -626,6 +806,7 @@
         stuHitCombo = (now - stuHitComboTs < 1500) ? Math.min(8, stuHitCombo + 1) : 1;
         stuHitComboTs = now;
         Audio.playHit(stuHitCombo, ev.ch || selectedCharId);
+        if (ev.sp) Audio.playSuperHit();
         continue;
       }
       if (ev.k !== 'sfx') continue;
@@ -641,6 +822,8 @@
         if (ev.to === myId) Audio.playPlayerHurt();
       } else if (ev.n === 'knockout') {
         if (ev.to === myId) Audio.playKnockout();
+      } else if (ev.n === 'start_count') {
+        Audio.playCountdown(false);
       } else if (ev.n === 'match_start') {
         Audio.playMatchStart();
       } else if (ev.n === 'power_star') {
@@ -699,10 +882,9 @@
     lastStuHudTs = now;
 
     const isBR = snap.gm === 'br';
-    if (stuHudCache.isBR !== isBR) {
-      stuHudCache.isBR = isBR;
-      el.bossBoard.classList.toggle('hidden', isBR);
-      el.royaleBoard.classList.toggle('hidden', !isBR);
+    if (stuHudCache.gm !== snap.gm) {
+      stuHudCache.gm = snap.gm;
+      showBoards(snap.gm);
     }
 
     const pl = snap.pl || [];
@@ -714,28 +896,56 @@
     }
 
     if (isBR) {
-      setStuText('rAl', el.royaleAlive, `👥 생존 ${snap.ra ?? alive} / ${snap.rt ?? pl.length}`);
+      setStuText('rAl', el.royaleAlive, `${snap.ra ?? alive} / ${snap.rt ?? pl.length}`);
       const ps = me ? (me.ps || 0) : 0;
-      setStuText('rPs', el.royaleStars, ps > 0 ? `⭐ 파워 ${ps} (+${ps * 10}%)` : '⭐ 파워 0');
-      setStuText('rKl', el.royaleKills, `💥 처치 ${me ? (me.kl || 0) : 0}`);
-      const gasStr = (snap.gd || 0) > 0
-        ? `☠️ 독구름 ${snap.gd}초`
-        : (renderer.stormVignette > 0.15 ? '🚨 독구름 위험!' : '☠️ 독구름 수축 중');
+      setStuText('rPs', el.royaleStars, ps > 0 ? `${ps} (+${ps * 10}%)` : '0');
+      setStuText('rKl', el.royaleKills, String(me ? (me.kl || 0) : 0));
+      const gasStr = (snap.tc || 0) > 0
+        ? `전투까지 ${snap.tc}초`
+        : (snap.gd || 0) > 0
+        ? `독구름 ${snap.gd}초`
+        : (renderer.stormVignette > 0.15 ? '독구름 위험!' : '좁아지는 중');
       setStuText('rGas', el.royaleGas, gasStr);
-      el.royaleGas.classList.toggle('danger', renderer.stormVignette > 0.15);
+      el.royaleGasIt.classList.toggle('danger', renderer.stormVignette > 0.15);
       const isFinal = (snap.ra ?? alive) <= 4;
       Audio.setBgmRate(isFinal ? 1.08 : 1.0);
       Audio.setBgmIntensity(isFinal ? 'intense' : 'royale');
       if (me && me.el) {
         const watched = pl.find((p) => p.id === renderer.spectateTargetId && !p.el);
         const label = watched
-          ? `💥 ${myPlacement || '?'}위 탈락 · 👀 [${watched.n}] 관전 중 (생존 ${snap.ra ?? alive}명)`
-          : `💥 ${myPlacement || '?'}위 탈락 · 👀 친구 경기 관전 중 (생존 ${snap.ra ?? alive}명)`;
+          ? `${myPlacement || '?'}위 탈락 · [${watched.n}] 관전 중 (생존 ${snap.ra ?? alive}명)`
+          : `${myPlacement || '?'}위 탈락 · 친구 경기 관전 중 (생존 ${snap.ra ?? alive}명)`;
         setStuText('spTxt', el.spectateText, label);
       }
+    } else if (snap.tw) {
+      const tw = snap.tw;
+      if (stuHudCache.twK !== tw.k) {
+        stuHudCache.twK = tw.k;
+        el.teamBoard.querySelectorAll('.tm-ico use').forEach((u) => u.setAttribute('href', tw.k === 'star' ? '#i-star' : '#i-ko'));
+      }
+      setStuText('twB', el.teamB, String(tw.b));
+      setStuText('twR', el.teamR, String(tw.r));
+      setStuText('twT', el.teamTimer, formatTime(snap.tl));
+      const myTm = me ? me.tm : 0;
+      const goal = tw.ct
+        ? `${tw.ct === myTm ? '지켜요!' : '막아요!'} ${tw.cs}초`
+        : (tw.k === 'star' ? `별 ${tw.g}개 모으기` : `먼저 ${tw.g}번 처치`);
+      setStuText('twG', el.teamGoal, goal);
+      const goalCls = tw.ct ? 'countdown-pill' : 'team-goal';
+      if (stuHudCache.twC !== goalCls) { stuHudCache.twC = goalCls; el.teamGoal.className = goalCls; }
+      if (stuHudCache.twMy !== myTm) {
+        stuHudCache.twMy = myTm;
+        el.teamBoard.classList.toggle('my-blue', myTm === 1);
+        el.teamBoard.classList.toggle('my-red', myTm === 2);
+      }
+      const hot = tw.ct || snap.tl <= 30;
+      Audio.setBgmRate(hot ? 1.08 : 1.0);
+      Audio.setBgmIntensity(hot ? 'intense' : 'royale');
     } else if (snap.b) {
-      setStuText('stg', el.stageBadge, `🏰 ${snap.stg}단계`);
-      setStuText('bt', el.bossTitle, `${snap.b.spec.emoji} ${snap.b.spec.name} · ${snap.b.ph}페이즈`);
+      setStuText('stg', el.stageBadge, `${snap.stg}단계`);
+      setStuText('bt', el.bossTitle, `${snap.b.spec.name} · ${snap.b.ph}페이즈`);
+      const bossSrc = window.Starlight.Sprites.getBossPath(snap.b.spec.id);
+      if (stuHudCache.bossSrc !== bossSrc) { stuHudCache.bossSrc = bossSrc; el.bossImg.src = bossSrc; }
       setStuText('tl', el.timer, formatTime(snap.tl));
       const hpRatio = snap.b.hp / Math.max(1, snap.b.mhp);
       const pctStr = `${Math.round(Math.max(0, hpRatio * 1000)) / 10}%`;
@@ -752,7 +962,7 @@
       Audio.setBgmIntensity(snap.b.ph >= 3 ? 'intense' : 'battle');
     }
 
-    setStuText('alive', el.alive, `👥 ${alive}/${pl.length} 활동`);
+    setStuText('alive', el.alive, `${alive}/${pl.length}`);
 
     if (snap.bn) {
       const changed = stuHudCache.bnT !== snap.bn.t;
@@ -776,19 +986,27 @@
     setStuWidth('hpW', el.hpFill, myHpStr);
     setStuText('hpT', el.hpText, `${me.hp} / ${me.mhp}`);
 
+    const healing = !!me.rg && !me.tr && !me.el;
+    if (stuHudCache.heal !== healing) {
+      stuHudCache.heal = healing;
+      el.hpFill.classList.toggle('healing', healing);
+      if (healing) Audio.playRegenPulse();
+    }
+
     if (el.buffBar) {
       const pills = [];
+      if (healing) pills.push(`<span class="buff-pill buff-heal">${icon('heart')}체력 회복 중</span>`);
       if ((me.spb || 0) > 0) {
         const s = me.spb / 10;
-        pills.push(`<span class="buff-pill buff-speed${s <= 2 ? ' low' : ''}">⚡ 질주 ${s.toFixed(1)}s</span>`);
+        pills.push(`<span class="buff-pill buff-speed${s <= 2 ? ' low' : ''}">${icon('speed')}빨라짐 ${s.toFixed(1)}초</span>`);
       }
       if ((me.sh || 0) > 0) {
         const s = me.sh / 10;
-        pills.push(`<span class="buff-pill buff-shield${s <= 2 ? ' low' : ''}">🛡️ 방패 ${s.toFixed(1)}s</span>`);
+        pills.push(`<span class="buff-pill buff-shield${s <= 2 ? ' low' : ''}">${icon('shield')}방패 ${s.toFixed(1)}초</span>`);
       }
       if ((me.frb || 0) > 0) {
         const s = me.frb / 10;
-        pills.push(`<span class="buff-pill buff-fury${s <= 2 ? ' low' : ''}">🔥 광폭 ${s.toFixed(1)}s</span>`);
+        pills.push(`<span class="buff-pill buff-fury${s <= 2 ? ' low' : ''}">${icon('power')}힘셈 ${s.toFixed(1)}초</span>`);
       }
       const buffHtml = pills.join('');
       const hideBuff = pills.length === 0;
@@ -804,7 +1022,7 @@
     for (let i = 0; i < 3; i++) {
       setStuWidth(`am${i}`, el.ammo[i], `${Math.round(Math.max(0, Math.min(1, ammoVal - i)) * 100)}%`);
     }
-    const superReady = me.sp >= 100 && !me.tr && !me.sb;
+    const superReady = me.sp >= 100 && !me.tr && !me.sb && !me.el;
     if (stuHudCache.supR !== superReady) {
       stuHudCache.supR = superReady;
       el.btnSuper.disabled = !superReady;
@@ -812,28 +1030,50 @@
       el.btnTouchSuper.disabled = !superReady;
     }
     setStuText('supP', el.superPct, superReady ? '준비!' : `${me.sp}%`);
+    if (stuHudCache.supG !== me.sp) {
+      stuHudCache.supG = me.sp;
+      el.btnSuper.firstElementChild.style.setProperty('--p', me.sp);
+      el.btnTouchSuper.style.setProperty('--p', me.sp);
+    }
+    // 퀴즈 게이지: 기다리는 시간이 새로 시작되면 그 길이를 한 바퀴로 삼는다
+    if (me.qc > (stuHudCache.qcNow || 0)) stuHudCache.qcMax = me.qc;
+    if (stuHudCache.qcNow !== me.qc) {
+      stuHudCache.qcNow = me.qc;
+      el.btnQuiz.firstElementChild.style.setProperty('--p', Math.round((1 - me.qc / Math.max(1, stuHudCache.qcMax || 1)) * 100));
+    }
 
     const brFinalLock = isBR && (snap.ra ?? alive) <= 2;
-    const qReady = quizEnabled && me.qc <= 0 && !me.sb && !brFinalLock;
+    const holding = (me.gs || 0) > 0; // 팀전: 별을 든 채로는 퀴즈 보호막에 숨을 수 없다
+    const qReady = quizEnabled && me.qc <= 0 && !me.sb && !brFinalLock && !holding && !me.el;
     if (stuHudCache.qR !== qReady) {
       stuHudCache.qR = qReady;
       el.btnQuiz.disabled = !qReady;
       el.btnQuiz.classList.toggle('ready', qReady);
     }
-    setStuText('qCd', el.quizCd, brFinalLock ? '결승전' : (me.sb ? '풀이 중' : (qReady ? '열기!' : `${me.qc}초`)));
+    setStuText('qCd', el.quizCd, brFinalLock ? '결승전' : (holding ? '별 보유 중' : me.sb ? '풀이 중' : (qReady ? '열기!' : (me.el ? '잠시 뒤' : `${me.qc}초`))));
   }
 
   // ===== 버튼 & 입력 =====
   el.btnJoin.addEventListener('click', () => {
     Audio.unlock(); Audio.playClick();
-    send({ type: 'join_student', name: el.nameInput.value.trim() || '학생', charId: selectedCharId });
+    if (!connected) return;
+    sendJoin();
+    updateJoinUi();
+  });
+  el.nameInput.addEventListener('input', updateJoinUi);
+  el.nameInput.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.isComposing) return;
+    el.nameInput.blur();
+    el.btnJoin.click();
   });
 
   function toggleSound() {
     soundOn = !soundOn;
     Audio.setEnabled(soundOn);
-    el.btnSoundLobby.textContent = soundOn ? '🔊 효과음 ON' : '🔇 효과음 OFF';
-    el.btnSoundHud.textContent = soundOn ? '🔊' : '🔇';
+    el.btnSoundLobby.classList.toggle('off', !soundOn);
+    el.btnSoundLobby.setAttribute('aria-label', soundOn ? '효과음 끄기' : '효과음 켜기');
+    el.btnSoundHud.classList.toggle('off', !soundOn);
+    el.btnSoundHud.setAttribute('aria-label', soundOn ? '효과음 끄기' : '효과음 켜기');
   }
   el.btnSoundLobby.addEventListener('click', toggleSound);
   el.btnSoundHud.addEventListener('click', toggleSound);
@@ -842,10 +1082,12 @@
     bgmOn = !bgmOn;
     Audio.setBgmEnabled(bgmOn);
     if (bgmOn && latestSnap && latestSnap.st === 'playing') {
-      Audio.startBgm(latestSnap.gm === 'br' ? 'royale' : 'battle');
+      Audio.startBgm(latestSnap.gm === 'raid' ? 'battle' : 'royale');
     }
-    el.btnBgmLobby.textContent = bgmOn ? '🎵 BGM ON' : '🔇 BGM OFF';
-    el.btnBgmHud.textContent = bgmOn ? '🎵' : '🔇🎵';
+    el.btnBgmLobby.classList.toggle('off', !bgmOn);
+    el.btnBgmLobby.setAttribute('aria-label', bgmOn ? '배경 음악 끄기' : '배경 음악 켜기');
+    el.btnBgmHud.classList.toggle('off', !bgmOn);
+    el.btnBgmHud.setAttribute('aria-label', bgmOn ? '배경 음악 끄기' : '배경 음악 켜기');
   }
   el.btnBgmLobby.addEventListener('click', toggleBgm);
   el.btnBgmHud.addEventListener('click', toggleBgm);
@@ -885,9 +1127,13 @@
     });
   });
 
+  // 이동 키는 누르고 떼는 순간 바로 서버에 보낸다 (정기 전송을 기다리지 않아 반응이 빠르다)
+  const MOVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
   window.addEventListener('keydown', (e) => {
     if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+    const newMove = MOVE_KEYS.has(e.code) && !keys[e.code];
     keys[e.code] = true;
+    if (newMove) sendInput();
     if (activePQ && ['Digit1', 'Digit2', 'Digit3', 'Digit4'].includes(e.code)) {
       const idx = Number(e.code.slice(5)) - 1;
       send({ type: 'answer_personal_quiz', quizId: activePQ.quizId, choiceIdx: idx });
@@ -902,7 +1148,11 @@
     else if (e.code === 'KeyF') { toggleAutoFire(); }
     else if (e.code === 'KeyQ') { send({ type: 'open_personal_quiz' }); }
   });
-  window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+  window.addEventListener('keyup', (e) => {
+    const wasMove = MOVE_KEYS.has(e.code) && keys[e.code];
+    keys[e.code] = false;
+    if (wasMove) sendInput();
+  });
 
   canvas.addEventListener('mousemove', (e) => { input.mouseX = e.clientX; input.mouseY = e.clientY; });
   canvas.addEventListener('mousedown', (e) => {
@@ -911,7 +1161,9 @@
     else if (e.button === 2) input.superReq = true;
   });
   window.addEventListener('mouseup', (e) => { if (e.button === 0) input.fire = false; });
-  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  // 오른쪽 클릭 메뉴와 그림 끌기는 게임 화면에서 막는다 (이름 칸은 그대로)
+  document.addEventListener('contextmenu', (e) => { if (e.target.tagName !== 'INPUT') e.preventDefault(); });
+  document.addEventListener('dragstart', (e) => e.preventDefault());
 
   // 터치 가상 조이스틱
   let joyId = null;
@@ -923,7 +1175,7 @@
     e.preventDefault();
     for (const t of e.changedTouches) if (t.identifier === joyId) moveJoy(t.clientX, t.clientY);
   }, { passive: false });
-  function resetJoy() { joyId = null; input.touchX = 0; input.touchY = 0; el.joyKnob.style.transform = 'translate(-50%, -50%)'; }
+  function resetJoy() { joyId = null; input.touchX = 0; input.touchY = 0; el.joyKnob.style.transform = 'translate(-50%, -50%)'; sendInput(); }
   el.touchJoy.addEventListener('touchend', resetJoy);
   el.touchJoy.addEventListener('touchcancel', resetJoy);
   function moveJoy(cx, cy) {
@@ -939,10 +1191,13 @@
   el.btnTouchFire.addEventListener('touchend', () => { input.fire = false; });
   el.btnTouchSuper.addEventListener('touchstart', (e) => { e.preventDefault(); Audio.unlock(); input.superReq = true; }, { passive: false });
 
-  window.addEventListener('resize', () => renderer.resize());
+  window.addEventListener('resize', () => {
+    renderer.resize();
+    el.hud.style.setProperty('--mm', `${renderer.minimapBottom()}px`);
+  });
 
   // 16.7Hz(60ms) 경량 정수 입력 전송 + 60fps 렌더 루프
-  setInterval(() => {
+  function sendInput() {
     if (!joined || !latestSnap || latestSnap.st !== 'playing') return;
     let kx = 0, ky = 0;
     if (keys.KeyW || keys.ArrowUp) ky -= 1;
@@ -951,6 +1206,13 @@
     if (keys.KeyD || keys.ArrowRight) kx += 1;
     input.mx = Math.abs(input.touchX) > 0.08 ? input.touchX : kx;
     input.my = Math.abs(input.touchY) > 0.08 ? input.touchY : ky;
+    input.mx = Math.round(input.mx * 100) / 100;
+    input.my = Math.round(input.my * 100) / 100;
+
+    // 지금까지는 이전 방향으로, 이제부터는 새 방향으로 내 캐릭터를 바로 움직인다
+    const now = performance.now();
+    renderer.predictAdvance(now);
+    renderer.setLocalInput(input.mx, input.my);
 
     const me = renderer.interpPlayers.get(myId);
     if (me) {
@@ -961,8 +1223,9 @@
 
     send({
       type: 'input',
-      mx: Math.round(input.mx * 100) / 100,
-      my: Math.round(input.my * 100) / 100,
+      mx: input.mx,
+      my: input.my,
+      ct: Math.round(now),
       aimDeg: Math.round(input.aimAngle * 57.2957795),
       aimDist: Math.round(input.aimDist),
       fire: input.fire,
@@ -971,7 +1234,8 @@
       autoFire
     });
     input.superReq = false;
-  }, 60);
+  }
+  setInterval(sendInput, 60);
 
   let lastTs = performance.now();
   let lastTimerDomTs = 0;
@@ -1006,6 +1270,7 @@
 
   renderChars();
   renderCharDetail();
+  updateJoinUi();
   connect();
   requestAnimationFrame(frame);
 })();

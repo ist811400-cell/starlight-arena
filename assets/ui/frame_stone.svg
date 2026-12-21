@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
+  <rect x="1.5" y="1.5" width="93" height="93" rx="9" fill="#a99e97" stroke="#2f2638" stroke-width="3"/>
+  <!-- 가장자리 돌: 위·왼쪽은 밝게, 아래·오른쪽은 어둡게 -->
+  <rect x="32" y="3" width="32" height="26" fill="#b9aea4"/><rect x="32" y="3" width="32" height="5" fill="#d8cec0"/>
+  <rect x="32" y="67" width="32" height="26" fill="#8d8288"/><rect x="32" y="87" width="32" height="6" fill="#6b6070"/>
+  <rect x="3" y="32" width="26" height="32" fill="#b3a8a0"/><rect x="3" y="32" width="5" height="32" fill="#d0c6ba"/>
+  <rect x="67" y="32" width="26" height="32" fill="#968b8f"/><rect x="88" y="32" width="5" height="32" fill="#746978"/>
+  <g stroke="#4b4052" stroke-width="2.2" fill="none">
+    <path d="M48 3V29M48 67V93M3 48H29M67 48H93"/>
+  </g>
+  <!-- 안쪽 금테 -->
+  <rect x="28" y="28" width="40" height="40" fill="#2f2638"/>
+  <rect x="26" y="26" width="44" height="44" fill="none" stroke="#2f2638" stroke-width="8"/>
+  <rect x="26" y="26" width="44" height="44" fill="none" stroke="#d99a35" stroke-width="4"/>
+  <path d="M24.8 71.2V24.8H71.2" fill="none" stroke="#ffd984" stroke-width="1.6"/>
+  <!-- 모서리 금장식과 수정 -->
+  <g id="c"><g transform="translate(16.3 16.3) scale(.86) translate(-17 -17)">
+    <path d="M17 1.8 32.2 17 17 32.2 1.8 17Z" fill="#d99a35" stroke="#2f2638" stroke-width="2.6"/>
+    <path d="M17 5.5 5.5 17" stroke="#ffe3a0" stroke-width="2" fill="none"/>
+    <path d="M17 8.6 25.4 17 17 25.4 8.6 17Z" fill="#4fc3ee" stroke="#2f2638" stroke-width="1.8"/>
+    <path d="M17 9.8 9.9 17H17Z" fill="#c9f3ff"/><path d="M17 24.2 24.1 17H17Z" fill="#2b86c9"/></g>
+  </g>
+  <use href="#c" x="63.4"/><use href="#c" y="63.4"/><use href="#c" x="63.4" y="63.4"/>
+</svg>

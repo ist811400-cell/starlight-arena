@@ -32,6 +32,12 @@
     btnSound: document.getElementById('t-btn-sound'),
     btnBgm: document.getElementById('t-btn-bgm'),
     btnSettings: document.getElementById('t-btn-settings'),
+    matchCtl: document.getElementById('t-match-ctl'),
+    lobbyRibbon: document.getElementById('t-lobby-ribbon'),
+    matchBoards: document.getElementById('t-match-boards'),
+    modeLabel: document.getElementById('t-mode-label'),
+    logo: document.querySelector('.th-logo'),
+    notice: document.getElementById('t-notice'),
 
     lobbyView: document.getElementById('t-lobby-view'),
     spectateView: document.getElementById('t-spectate-view'),
@@ -44,16 +50,24 @@
     settingsChips: document.getElementById('t-settings-chips'),
     btnModeRaid: document.getElementById('t-mode-raid'),
     btnModeRoyale: document.getElementById('t-mode-royale'),
+    btnModeStar: document.getElementById('t-mode-star'),
+    btnModeKill: document.getElementById('t-mode-kill'),
     bossLineup: document.getElementById('t-boss-lineup'),
     btnAddBots: document.getElementById('t-btn-add-bots'),
     btnClearBots: document.getElementById('t-btn-clear-bots'),
 
     spBossBoard: document.getElementById('sp-boss-board'),
     spRoyaleBoard: document.getElementById('sp-royale-board'),
+    spTeamBoard: document.getElementById('sp-team-board'),
+    spTeamB: document.getElementById('sp-team-b'),
+    spTeamR: document.getElementById('sp-team-r'),
+    spTeamTimer: document.getElementById('sp-team-timer'),
+    spTeamGoal: document.getElementById('sp-team-goal'),
     spRoyaleAlive: document.getElementById('sp-royale-alive'),
     spRoyaleGas: document.getElementById('sp-royale-gas'),
     spRoyaleTimer: document.getElementById('sp-royale-timer'),
     spStage: document.getElementById('sp-stage-badge'),
+    spBossImg: document.getElementById('sp-boss-img'),
     spBossTitle: document.getElementById('sp-boss-title'),
     spTimer: document.getElementById('sp-timer'),
     spAlive: document.getElementById('sp-alive'),
@@ -123,7 +137,8 @@
     btnPinSubmit: document.getElementById('t-btn-pin-submit'),
 
     resModal: document.getElementById('t-result-modal'),
-    resTrophy: document.getElementById('t-res-trophy'),
+    resIcon: document.getElementById('t-res-icon'),
+    resHeroes: document.getElementById('t-res-heroes'),
     resTitle: document.getElementById('t-res-title'),
     resSub: document.getElementById('t-res-sub'),
     resPill: document.getElementById('t-res-pill'),
@@ -137,6 +152,20 @@
 
   function esc(s) {
     return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  const icon = (id) => `<svg class="sl-ico" aria-hidden="true"><use href="#i-${id}"/></svg>`;
+  const plain = (s) => String(s).replace(/[\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\uFE0F\u200D]/gu, '').replace(/ {2,}/g, ' ').trim();
+
+  // 화면 위에 잠깐 떴다 사라지는 알림
+  let noticeTimer = 0;
+  function notice(text) {
+    el.notice.textContent = plain(text);
+    el.notice.classList.add('hidden');
+    void el.notice.offsetWidth;
+    el.notice.classList.remove('hidden');
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => el.notice.classList.add('hidden'), 4200);
   }
 
   function sendHost(cmd, extra = {}) {
@@ -192,24 +221,55 @@
     .then((r) => r.json())
     .then((info) => {
       joinUrl = info.joinUrl || location.origin;
-      el.joinUrlBox.textContent = joinUrl;
-      QRCode.renderToCanvas(el.qrCanvas, joinUrl, 210);
+      showJoinUrl();
     })
-    .catch(() => {
-      el.joinUrlBox.textContent = joinUrl;
-      QRCode.renderToCanvas(el.qrCanvas, joinUrl, 210);
-    });
+    .catch(showJoinUrl);
+  function showJoinUrl() {
+    el.joinUrlBox.textContent = joinUrl.replace(/^http:\/\//, '');
+    // 주소가 길면 글자를 줄여 되도록 한 줄에 넣는다
+    el.joinUrlBox.style.setProperty('--fit', String(Math.max(0.6, Math.min(1, 17 / el.joinUrlBox.textContent.length))));
+    QRCode.renderToCanvas(el.qrCanvas, joinUrl, 420);
+  }
 
-  function setViewMode(inMatch) {
-    el.lobbyView.classList.toggle('hidden', inMatch);
-    el.spectateView.classList.toggle('hidden', !inMatch);
-    el.btnStart.classList.toggle('hidden', inMatch);
-    el.btnPause.classList.toggle('hidden', !inMatch);
-    el.btnFinish.classList.toggle('hidden', !inMatch);
-    el.btnLobby.classList.toggle('hidden', !inMatch);
-    if (inMatch) {
-      setTimeout(() => renderer.resize(), 30);
-    }
+  const isTeamGame = (mode) => mode === 'team_star' || mode === 'team_kill';
+  const bgmFor = (mode) => (mode === 'boss_raid' ? 'battle' : 'royale');
+
+  // 모드에 맞는 위쪽 점수판만 보인다. kind: 'raid' | 'br' | 'team'
+  function showBoards(kind) {
+    el.spBossBoard.classList.toggle('hidden', kind !== 'raid');
+    el.spRoyaleBoard.classList.toggle('hidden', kind !== 'br');
+    el.spTeamBoard.classList.toggle('hidden', kind !== 'team');
+  }
+
+  // 장면은 셋: lobby(대기실) | match(경기 중계) | result(결과). 바뀔 때 별 모양으로 넘어간다
+  let scene = 'lobby';
+  let wiping = false;
+  let afterWipe = [];
+  function goScene(next) {
+    if (scene === next) return;
+    scene = next;
+    wiping = true;
+    window.Starlight.SceneWipe.run(() => {
+      wiping = false;
+      showScene();
+      const jobs = afterWipe;
+      afterWipe = [];
+      jobs.forEach((fn) => fn());
+    });
+  }
+  function whenSceneReady(fn) {
+    if (wiping) afterWipe.push(fn); else fn();
+  }
+  function showScene() {
+    const lobby = scene === 'lobby';
+    el.lobbyView.classList.toggle('hidden', !lobby);
+    el.lobbyRibbon.classList.toggle('hidden', !lobby);
+    el.logo.classList.toggle('hidden', !lobby);
+    el.spectateView.classList.toggle('hidden', lobby);
+    el.matchBoards.classList.toggle('hidden', lobby);
+    el.matchCtl.classList.toggle('hidden', lobby);
+    el.resModal.classList.toggle('hidden', scene !== 'result');
+    if (!lobby) renderer.resize();
   }
 
   function applyLobby(lobby) {
@@ -218,53 +278,58 @@
     const roster = lobby.roster || [];
     const n = roster.length;
 
-    el.liveBadge.textContent = `👥 ${n}명 접속 중`;
+    el.liveBadge.textContent = `${n}명 접속 중`;
     el.rosterNum.textContent = String(n);
     const isBR = currentSettings.gameMode === 'battle_royale';
-    el.btnModeRaid.classList.toggle('active', !isBR);
-    el.btnModeRoyale.classList.toggle('active', isBR);
-    el.bossLineup.classList.toggle('hidden', isBR);
-    el.btnStart.textContent = isBR ? '🏆 쇼다운 시작!' : '🚀 레이드 시작!';
+    const isTeam = isTeamGame(currentSettings.gameMode);
+    [el.btnModeRaid, el.btnModeRoyale, el.btnModeStar, el.btnModeKill].forEach((b) => {
+      b.classList.toggle('active', b.dataset.gmode === currentSettings.gameMode);
+    });
+    el.bossLineup.classList.toggle('hidden', isBR || isTeam);
+    el.btnStart.querySelector('b').textContent = isTeam ? '팀전 시작!' : (isBR ? '쇼다운 시작!' : '레이드 시작!');
+    el.modeLabel.textContent = { battle_royale: '16인 별빛 쇼다운', team_star: '별 모으기 팀전', team_kill: '처치 대결 팀전' }[currentSettings.gameMode] || '학급 협동 레이드';
 
     const estHp = Math.round(52000 * (0.35 + Math.max(1, n) * 0.19));
-    el.scaleHint.textContent = isBR
-      ? `🏆 16~30인 배틀로얄 모드! (현재 ${n}명 접속 · 부족한 자리는 스마트 봇이 16명까지 자동 합류합니다)`
+    const teamRule = currentSettings.gameMode === 'team_star'
+      ? '가운데에서 나오는 별을 모아 끝까지 지키는 팀이 이겨요'
+      : '상대 팀을 정해진 횟수만큼 먼저 쓰러뜨리는 팀이 이겨요';
+    el.scaleHint.textContent = isTeam
+      ? `${teamRule}. 쓰러져도 다시 나와요. 팀은 자동으로 나뉘고, 10명보다 적거나 홀수면 봇이 채워요.`
+      : isBR
+      ? '마지막까지 남는 한 명이 이겨요. 16명보다 적으면 빈자리는 봇이 채워요.'
       : (n > 0
-        ? `현재 ${n}명 기준 1단계 보스 체력 자동 설정: 약 ${estHp.toLocaleString()} HP (협동 퀴즈 통과 목표: ${Math.max(1, Math.ceil(n * (currentSettings.coopPassRate / 100)))}명)`
-        : '학생들이 접속하거나 [🤖 테스트 봇 +5명]을 눌러 시작해 보세요!');
+        ? `${n}명에 맞춘 1단계 보스 체력은 약 ${estHp.toLocaleString()}, 협동 퀴즈는 ${Math.max(1, Math.ceil(n * (currentSettings.coopPassRate / 100)))}명이 맞히면 통과해요.`
+        : '인원수에 맞춰 보스 체력과 패턴이 저절로 맞춰져요.');
 
     if (lobby.bestRecord && lobby.bestRecord.clearedStages > 0) {
-      el.bestBadge.textContent = `🏆 최고 기록: ${lobby.bestRecord.clearedStages}단계 클리어 (${lobby.bestRecord.reachedStage}단계 도달)`;
+      el.bestBadge.textContent = `최고 기록: ${lobby.bestRecord.clearedStages}단계 클리어 (${lobby.bestRecord.reachedStage}단계 도달)`;
     } else {
-      el.bestBadge.textContent = '🏆 최고 기록: 아직 도전 전';
+      el.bestBadge.textContent = '최고 기록: 아직 도전 전';
     }
 
     const tempoLabel = (CONFIG.TEMPOS[currentSettings.tempo] || CONFIG.TEMPOS.calm).label;
     const diffLabel = (CONFIG.DIFFICULTIES[currentSettings.difficulty] || CONFIG.DIFFICULTIES.normal).label;
-    const introLabel = currentSettings.introMode === 'manual' ? '교사 수동 넘김' : (currentSettings.introMode === 'auto6' ? '패턴안내 6초' : '패턴안내 10초');
-    el.settingsChips.innerHTML = `
-      <span class="summary-chip">🏃 ${tempoLabel}</span>
-      <span class="summary-chip">🎚️ ${diffLabel}</span>
-      <span class="summary-chip">🎯 협동 통과 ${currentSettings.coopPassRate}%</span>
-      <span class="summary-chip">🖼️ ${introLabel}</span>
-      <span class="summary-chip">📚 퀴즈 ${currentSettings.quizEnabled ? `ON (${currentSettings.quizSubject})` : 'OFF'}</span>
-    `;
+    const introLabel = currentSettings.introMode === 'manual' ? '안내 직접 넘김' : (currentSettings.introMode === 'auto6' ? '안내 6초' : '안내 10초');
+    el.settingsChips.innerHTML = [
+      ['speed', tempoLabel.replace(/ \(.*\)/, '')],
+      ['power', `난이도 ${diffLabel.replace(/ \(.*\)/, '')}`],
+      ['people', `협동 통과 ${currentSettings.coopPassRate}%`],
+      ['clock', introLabel],
+      ['book', currentSettings.quizEnabled ? `퀴즈 켬 (${esc(currentSettings.quizSubject)})` : '퀴즈 끔']
+    ].map(([ic, t]) => `<span>${icon(ic)}${t}</span>`).join('');
 
     el.rosterGrid.innerHTML = '';
+    el.rosterGrid.dataset.size = n <= 12 ? 'l' : (n <= 20 ? 'm' : 's'); // 적을수록 이름표를 크게
     if (roster.length === 0) {
-      el.rosterGrid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:30px;color:#94a3b8;font-weight:700;">아직 접속한 학생이 없습니다. QR 코드를 스캔하거나 테스트 봇을 추가해 보세요!</div>';
+      el.rosterGrid.innerHTML = '<div class="th-empty">아직 아무도 없어요.<br />학생이 들어오면 여기에 보여요. 혼자 시험할 때는 연습 봇을 넣어 보세요.</div>';
     } else {
       roster.forEach((p) => {
         const chip = document.createElement('div');
-        chip.className = 'roster-chip';
-        chip.innerHTML = `
-          <div class="roster-chip-left">
-            <div class="roster-avatar" style="background:${p.color};padding:2px;"><img src="assets/sprites/char_${p.charId || 'spark'}.png" alt="${esc(p.name)}" /></div>
-            <div class="roster-name">${esc(p.name)}</div>
-          </div>
-          <button class="btn-kick" title="내보내기">✕</button>
-        `;
-        chip.querySelector('.btn-kick').addEventListener('click', () => {
+        chip.className = 'th-chip';
+        chip.innerHTML = `<img src="assets/sprites/char_${esc(p.charId || 'spark')}.png" alt="" /><span>${esc(p.name)}</span><button title="내보내기" aria-label="내보내기">✕</button>`;
+        chip.querySelector('img').style.setProperty('--c', p.color || '#4aa8f5');
+        chip.title = p.name;
+        chip.querySelector('button').addEventListener('click', () => {
           sendHost('kick_player', { targetId: p.id });
         });
         el.rosterGrid.appendChild(chip);
@@ -272,7 +337,8 @@
     }
 
     const inMatch = lobby.state === 'boss_intro' || lobby.state === 'playing' || lobby.state === 'paused' || lobby.state === 'global_quiz' || lobby.state === 'stage_clear';
-    setViewMode(inMatch);
+    if (inMatch) goScene('match');
+    else if (lobby.state === 'lobby') goScene('lobby'); // 끝난 뒤(ended)에는 결과 화면을 그대로 둔다
     el.pauseModal.classList.toggle('hidden', lobby.state !== 'paused');
   }
 
@@ -284,7 +350,7 @@
       row.className = 'quiz-item';
       row.innerHTML = `
         <div><strong>[${esc(q.subject)}]</strong> ${esc(q.question)}
-          <div style="color:#86efac;font-size:12px;">정답: ${q.answer + 1}번 (${esc(q.choices[q.answer] || '')})</div>
+          <div class="ans">정답: ${q.answer + 1}번 (${esc(q.choices[q.answer] || '')})</div>
         </div>
         <button class="quiz-item-del">삭제</button>
       `;
@@ -320,7 +386,9 @@
     });
   }
 
+  let bossIntroOn = false;
   function hideBossIntro() {
+    bossIntroOn = false;
     bossIntroTimeLeft = 0;
     el.bossIntroModal.classList.add('hidden');
   }
@@ -346,7 +414,7 @@
       return;
     }
     if (msg.type === 'toast' && msg.message) {
-      alert(msg.message);
+      notice(msg.message);
       return;
     }
     if (msg.type === 'welcome') {
@@ -372,34 +440,35 @@
     }
     if (msg.type === 'match_started') {
       hideBossIntro();
-      el.resModal.classList.add('hidden');
       el.gqModal.classList.add('hidden');
       el.voteModal.classList.add('hidden');
       Audio.clearBgmDuck();
       Audio.setBgmRate(1.0);
-      setViewMode(true);
-      const isBR = msg.gameMode === 'battle_royale' || currentSettings.gameMode === 'battle_royale';
-      el.spBossBoard.classList.toggle('hidden', isBR);
-      el.spRoyaleBoard.classList.toggle('hidden', !isBR);
-      Audio.startBgm(isBR ? 'royale' : 'battle');
+      goScene('match');
+      const mode = msg.gameMode || currentSettings.gameMode;
+      showBoards(mode === 'battle_royale' ? 'br' : (isTeamGame(mode) ? 'team' : 'raid'));
+      Audio.startBgm(bgmFor(mode));
       return;
     }
     if (msg.type === 'boss_intro') {
       if (authed && window.Starlight.BossIntro) {
-        setViewMode(true);
-        el.resModal.classList.add('hidden');
+        goScene('match');
         el.gqModal.classList.add('hidden');
         el.voteModal.classList.add('hidden');
         Audio.unduckBgm('stage_clear');
         Audio.unduckBgm('ko');
         Audio.unduckBgm('quiz');
         window.Starlight.BossIntro.renderInto(el.bossIntroCard, { ...msg, allowSkip: true });
+        el.bossIntroCard.querySelectorAll('.bi-stage-tag, .bi-section-label, .bi-leg, .bi-countdown-text').forEach((n) => { n.textContent = plain(n.textContent); });
         Audio.playBossIntro();
         bossIntroDur = msg.manualHold ? 0 : (msg.duration || 10);
         bossIntroTimeLeft = bossIntroDur;
-        el.bossIntroModal.classList.remove('hidden');
+        bossIntroOn = true;
+        whenSceneReady(() => { if (bossIntroOn) el.bossIntroModal.classList.remove('hidden'); });
         const skipBtn = el.bossIntroCard.querySelector('#btn-bi-skip');
         if (skipBtn) {
+          skipBtn.removeAttribute('style');
+          skipBtn.innerHTML = `${icon('play')}다 봤어요, 전투 시작!`;
           skipBtn.addEventListener('click', () => {
             Audio.playClick();
             sendHost('skip_boss_intro');
@@ -418,17 +487,16 @@
       Audio.clearBgmDuck();
       Audio.setBgmRate(1.0);
       Audio.startBgm('lobby');
-      el.resModal.classList.add('hidden');
       el.gqModal.classList.add('hidden');
       el.voteModal.classList.add('hidden');
       el.pauseModal.classList.add('hidden');
-      setViewMode(false);
+      goScene('lobby');
       return;
     }
     if (msg.type === 'pause_state') {
       el.pauseModal.classList.toggle('hidden', !msg.paused);
       if (msg.paused) Audio.stopBgm();
-      else Audio.startBgm(currentSettings.gameMode === 'battle_royale' ? 'royale' : 'battle');
+      else Audio.startBgm(bgmFor(currentSettings.gameMode));
       return;
     }
     if (msg.type === 'snap') {
@@ -458,7 +526,7 @@
       if (gqCard) gqCard.classList.remove('urgent-3s', 'quiz-fx-correct', 'quiz-fx-wrong');
       if (gqWrap) gqWrap.classList.remove('urgent-3s');
       el.tgqFeedback.classList.add('hidden');
-      el.tgqChoices.innerHTML = msg.choices.map((c, i) => `<div class="quiz-choice-btn" style="cursor:default;"><span style="color:#fde047;margin-right:6px;">${i + 1}.</span> ${esc(c)}</div>`).join('');
+      el.tgqChoices.innerHTML = msg.choices.map((c, i) => `<div class="quiz-choice-btn"><span class="q-no">${i + 1}</span><span>${esc(c)}</span></div>`).join('');
       el.gqModal.classList.remove('hidden');
       return;
     }
@@ -485,17 +553,15 @@
         gqCard.classList.add(msg.passed ? 'quiz-fx-correct' : 'quiz-fx-wrong');
       }
       el.tgqFeedback.classList.remove('hidden');
-      const exp = msg.explain ? ` (💡 ${msg.explain})` : '';
+      const exp = msg.explain ? `\n${msg.explain}` : '';
       if (msg.passed) {
         Audio.playShieldBreak();
-        el.tgqFeedback.style.background = 'rgba(16,185,129,0.28)';
-        el.tgqFeedback.style.color = '#a7f3d0';
-        el.tgqFeedback.textContent = `💥 학급 협동 성공! (${msg.correct}/${msg.total}명 정답 · 정답: ${msg.correctText})${exp}`;
+        el.tgqFeedback.className = 'quiz-feedback ok';
+        el.tgqFeedback.textContent = `우리 반 협동 성공! ${msg.total}명 가운데 ${msg.correct}명이 맞혔어요. 정답: ${msg.correctText}${exp}`;
       } else {
         Audio.playUltimateBoom();
-        el.tgqFeedback.style.background = 'rgba(225,29,72,0.28)';
-        el.tgqFeedback.style.color = '#fecdd3';
-        el.tgqFeedback.textContent = `🚨 목표 미달! (${msg.correct}/${msg.total}명 정답, 목표 ${msg.target}명 · 정답: ${msg.correctText})${exp}`;
+        el.tgqFeedback.className = 'quiz-feedback no';
+        el.tgqFeedback.textContent = `아쉬워요! ${msg.total}명 가운데 ${msg.correct}명이 맞혔어요. (목표 ${msg.target}명) 정답: ${msg.correctText}${exp}`;
       }
       setTimeout(() => {
         el.gqModal.classList.add('hidden');
@@ -510,7 +576,7 @@
       Audio.unduckBgm('ko');
       Audio.duckBgm('stage_clear');
       syncTeacherKoBanner(false);
-      el.tvSub.textContent = `${msg.clearedStage}단계 클리어! · 다음 보스: ${msg.nextBossName} (${msg.nextBossSub})`;
+      el.tvSub.textContent = plain(`${msg.clearedStage}단계 클리어! 다음 보스는 ${msg.nextBossName}`);
       el.tvcPower.textContent = '0표';
       el.tvcVitality.textContent = '0표';
       el.tvcTime.textContent = '0표';
@@ -548,23 +614,49 @@
       const r = msg.result;
       if (r.victory) Audio.playVictory(); else Audio.playDefeat();
       const isBR = r.gameMode === 'battle_royale';
-      el.resTrophy.textContent = isBR ? '🏆' : (r.victory ? '🏆' : '🌟');
+      let resIcon = isBR || r.victory ? 'trophy' : 'star';
+      let win = isBR || !!r.victory;
       el.resTitle.textContent = isBR
-        ? `🏆 ${r.championEmoji || ''} ${r.championName || '우승자'} 최종 우승!!`
-        : (r.clearedStages > 0 ? `🏰 ${r.clearedStages}단계 클리어! (${r.reachedStage}단계 도달)` : '🌟 멋진 도전이었어요!');
-      el.resSub.textContent = r.subtitle;
-      el.resPill.textContent = isBR
-        ? `참여 ${r.playerCount}명 · 별빛 쇼다운 챔피언 파워 스타 ⭐ ${r.championStars || 0}개`
-        : `참여 ${r.playerCount}명 · 필살기 저지 ${r.bossShieldBreaks}회 · 학급 최고 기록 ${r.bestRecord.clearedStages}단계 클리어`;
-      el.resBadges.innerHTML = '';
-      (r.badges || []).forEach((b) => {
-        const card = document.createElement('div');
-        card.className = 'badge-card mine';
-        card.innerHTML = `<div class="badge-icon">${b.icon}</div><div class="badge-title">${b.title}</div><div class="badge-winner">${b.charEmoji} ${esc(b.winner)}</div><div class="badge-detail">${b.detail}</div>`;
-        el.resBadges.appendChild(card);
-      });
-      el.resModal.classList.remove('hidden');
+        ? `${r.championName || '우승자'} 최종 우승!`
+        : (r.clearedStages > 0 ? `${r.clearedStages}단계 클리어!` : '멋진 도전이었어요!');
+      el.resSub.textContent = plain(r.subtitle || '');
+      if (isTeamGame(r.gameMode)) {
+        const draw = r.winner === 'draw';
+        resIcon = draw ? 'people' : 'trophy';
+        win = !draw;
+        el.resSub.textContent = ''; // 점수는 바로 위 줄에 나온다
+        el.resTitle.textContent = draw ? '두 팀 무승부!' : `${r.winner === 'blue' ? '파랑 팀' : '빨강 팀'} 승리!`;
+        el.resPill.textContent = `${r.gameMode === 'team_star' ? '모은 별' : '처치'} · 파랑 ${r.scores.blue} : ${r.scores.red} 빨강`;
+      } else {
+        el.resPill.textContent = isBR
+          ? `참여 ${r.playerCount}명 · 우승자 파워 스타 ${r.championStars || 0}개`
+          : `참여 ${r.playerCount}명 · 대필살기 저지 ${r.bossShieldBreaks}회 · 최고 기록 ${r.bestRecord.clearedStages}단계`;
+      }
+      el.resBadges.innerHTML = (r.badges || []).map((b) => {
+        const ic = BADGE_ICONS[b.icon];
+        return `<div class="badge-card"><div class="badge-icon">${ic ? icon(ic) : esc(b.icon)}</div><div class="badge-title">${esc(b.title)}</div><div class="badge-winner">${esc(b.winner)}</div><div class="badge-detail">${esc(b.detail)}</div></div>`;
+      }).join('');
+      el.resHeroes.innerHTML = resultHeroes(r).map((p, i) => `<div class="th-hero h${i + 1}"><img src="assets/sprites/char_${esc(p.ch)}.png" alt="" /><b class="sl-ink">${esc(p.n)}</b></div>`).join('');
+      el.resIcon.setAttribute('href', `#i-${resIcon}`);
+      el.resModal.classList.toggle('win', win);
+      goScene('result');
     }
+  }
+
+  const BADGE_ICONS = { '🏆': 'trophy', '⭐': 'star', '💥': 'ko', '🎯': 'shot', '📚': 'book', '🤝': 'hand', '🌸': 'support', '💚': 'support', '🔥': 'power' };
+
+  // 무대에 세울 세 명: 쇼다운은 우승자 먼저, 팀전은 이긴 팀에서, 나머지는 칭찬 배지를 받은 학생
+  function resultHeroes(r) {
+    const pl = (latestSnap && latestSnap.pl) || [];
+    const names = [];
+    if (r.gameMode === 'battle_royale' && r.championName) names.push(r.championName);
+    (r.badges || []).forEach((b) => names.push(b.winner));
+    let list = names.map((n) => pl.find((p) => p.n === n)).filter(Boolean);
+    if (isTeamGame(r.gameMode) && r.winner !== 'draw' && r.members) {
+      const score = (p) => { const s = (r.stats && r.stats[p.id]) || [0, 0, 0]; return s[2] * 3000 + s[0] + s[1]; };
+      list = pl.filter((p) => r.members[p.id] === r.winner).sort((a, b) => score(b) - score(a));
+    }
+    return [...new Set(list)].slice(0, 3);
   }
 
   // 교사 전자칠판 메인 스피커용 전체 전투 효과음 (마스터 컴프레서 + 60~90ms 쿨다운 + 최대 4동시 상한으로 30인 난전 클리핑 원천 차단!)
@@ -572,7 +664,7 @@
     if (!soundOn || !Array.isArray(events)) return;
     let playedBoom = false;
     for (const ev of events) {
-      if (ev.k === 'hit') { Audio.playHit(0, ev.ch || 'spark'); continue; }
+      if (ev.k === 'hit') { Audio.playHit(0, ev.ch || 'spark'); if (ev.sp) Audio.playSuperHit(); continue; }
       if (ev.k === 'crate') { Audio.playCrateBreak(); continue; }
       if (ev.k !== 'sfx') continue;
       if (ev.n.startsWith('shoot_')) Audio.playShoot(ev.n.slice(6));
@@ -596,6 +688,7 @@
       else if (ev.n === 'shield_up') Audio.playShieldUp();
       else if (ev.n === 'shield_break') Audio.playShieldBreak();
       else if (ev.n === 'ult_boom') Audio.playUltimateBoom();
+      else if (ev.n === 'start_count') Audio.playCountdown(false);
       else if (ev.n === 'match_start') Audio.playMatchStart();
       else if (ev.n === 'power_star') Audio.playPowerStar(2);
       else if (ev.n.startsWith('buff_') && Audio.playBuffPickup) Audio.playBuffPickup(ev.n.slice(5));
@@ -641,24 +734,43 @@
     lastTeacherHudTs = now;
 
     const isBR = snap.gm === 'br';
-    if (teacherHudCache.isBR !== isBR) {
-      teacherHudCache.isBR = isBR;
-      el.spBossBoard.classList.toggle('hidden', isBR);
-      el.spRoyaleBoard.classList.toggle('hidden', !isBR);
+    if (teacherHudCache.gm !== snap.gm) {
+      teacherHudCache.gm = snap.gm;
+      showBoards(snap.gm);
     }
 
     if (isBR) {
-      setTHud('rAlive', el.spRoyaleAlive, `👥 생존 ${snap.ra ?? 0} / ${snap.rt ?? 16}`);
-      const gasStr = (snap.gd || 0) > 0 ? `☠️ 독구름 ${snap.gd}초 후 시작` : '☠️ 독구름 수축 중!';
+      setTHud('rAlive', el.spRoyaleAlive, `${snap.ra ?? 0} / ${snap.rt ?? 16}`);
+      const gasStr = (snap.tc || 0) > 0 ? `전투까지 ${snap.tc}초` : (snap.gd || 0) > 0 ? `독구름 ${snap.gd}초 뒤` : '독구름 좁혀 오는 중!';
       setTHud('rGas', el.spRoyaleGas, gasStr);
       const s = Math.max(0, Math.ceil(snap.tl || 0));
       setTHud('rTl', el.spRoyaleTimer, `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`);
       const isFinal = (snap.ra ?? 16) <= 4;
       Audio.setBgmRate(isFinal ? 1.08 : 1.0);
       Audio.setBgmIntensity(isFinal ? 'intense' : 'royale');
+    } else if (snap.tw) {
+      const tw = snap.tw;
+      if (teacherHudCache.twK !== tw.k) {
+        teacherHudCache.twK = tw.k;
+        el.spTeamBoard.querySelectorAll('.tm-use').forEach((u) => u.setAttribute('href', tw.k === 'star' ? '#i-star' : '#i-ko'));
+      }
+      setTHud('twB', el.spTeamB, String(tw.b));
+      setTHud('twR', el.spTeamR, String(tw.r));
+      const s = Math.max(0, Math.ceil(snap.tl || 0));
+      setTHud('twT', el.spTeamTimer, `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`);
+      setTHud('twG', el.spTeamGoal, tw.ct
+        ? `${tw.ct === 2 ? '빨강 팀' : '파랑 팀'} 승리까지 ${tw.cs}초!`
+        : (tw.k === 'star' ? `별 ${tw.g}개 모으기` : `먼저 ${tw.g}번 처치`));
+      const goalCls = tw.ct ? 'countdown-pill' : 'team-goal';
+      if (teacherHudCache.twC !== goalCls) { teacherHudCache.twC = goalCls; el.spTeamGoal.className = goalCls; }
+      const hot = tw.ct || snap.tl <= 30;
+      Audio.setBgmRate(hot ? 1.08 : 1.0);
+      Audio.setBgmIntensity(hot ? 'intense' : 'royale');
     } else if (snap.b) {
-      setTHud('stg', el.spStage, `🏰 ${snap.stg}단계`);
-      setTHud('bt', el.spBossTitle, `${snap.b.spec.emoji} ${snap.b.spec.name} · ${snap.b.ph}페이즈`);
+      setTHud('stg', el.spStage, `${snap.stg}단계`);
+      setTHud('bt', el.spBossTitle, `${snap.b.spec.name} · ${snap.b.ph}페이즈`);
+      const bossSrc = window.Starlight.Sprites.getBossPath(snap.b.spec.id);
+      if (teacherHudCache.bossSrc !== bossSrc) { teacherHudCache.bossSrc = bossSrc; el.spBossImg.src = bossSrc; }
       const s = Math.max(0, Math.ceil(snap.tl));
       setTHud('tl', el.spTimer, `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`);
       const hpRatio = snap.b.hp / Math.max(1, snap.b.mhp);
@@ -678,7 +790,7 @@
     const pl = snap.pl || [];
     let alive = 0;
     for (let i = 0; i < pl.length; i++) if (!pl[i].tr && !pl[i].el) alive++;
-    setTHud('alive', el.spAlive, `👥 ${alive}/${pl.length} 활동`);
+    setTHud('alive', el.spAlive, `${alive}/${pl.length}`);
 
     if (snap.bn) {
       const changed = teacherHudCache.bnT !== snap.bn.t;
@@ -699,32 +811,17 @@
     if (snap.bd && now - lastBoardUpdateTs >= 300) {
       lastBoardUpdateTs = now;
       const bd = snap.bd;
-      const rows = (list, fmt) => list && list.length > 0
-        ? list.map((x, i) => `<div class="lb-row"><span>${i + 1}. ${esc(x.n)}</span><span class="lb-val">${fmt(x.v)}</span></div>`).join('')
-        : '<div class="lb-row" style="color:#94a3b8;"><span>집계 대기 중</span><span>-</span></div>';
-      const html = bd.br ? `
-        <div class="lb-status-bar">
-          <span class="lb-stat-pill">👥 생존 ${bd.ra ?? 0}/${bd.rt ?? 16}명</span>
-          <span class="lb-stat-pill">📖 퀴즈 ${bd.sb || 0}명</span>
-        </div>
-        <div class="lb-sec-title">⭐ 파워 스타 TOP 3</div>
-        ${rows(bd.stars, (v) => `⭐ ${v}`)}
-        <div class="lb-sec-title">💥 최다 처치 TOP 3</div>
-        ${rows(bd.kills, (v) => `${v}명`)}
-        <div class="lb-sec-title">🎯 누적 피해량 TOP 3</div>
-        ${rows(bd.dmg, (v) => v.toLocaleString())}
-      ` : `
-        <div class="lb-status-bar">
-          <span class="lb-stat-pill ${bd.tr > 0 ? 'warn' : ''}">🫧 거품 갇힘 ${bd.tr}명</span>
-          <span class="lb-stat-pill">📖 퀴즈 풀이 ${bd.sb}명</span>
-        </div>
-        <div class="lb-sec-title">🎯 누적 피해량 TOP 3</div>
-        ${rows(bd.dmg, (v) => v.toLocaleString())}
-        <div class="lb-sec-title">🤝 친구 구출 왕</div>
-        ${rows(bd.rsc, (v) => `${v}회`)}
-        <div class="lb-sec-title">📚 학급 퀴즈 박사</div>
-        ${rows(bd.qz, (v) => `${v}문제`)}
-      `;
+      const num = (v) => v.toLocaleString();
+      const sec = (ic, title, list, fmt) => `<div class="rank-title">${icon(ic)}${title}</div>` + (list && list.length > 0
+        ? list.map((x, i) => `<div class="rank-row"><span class="rank-no">${i + 1}</span><span class="rank-name">${esc(x.n)}</span><span class="rank-val">${fmt(x.v)}</span></div>`).join('')
+        : '<p class="rank-empty">아직 없어요</p>');
+      const quiz = `<span>${icon('book')}퀴즈 푸는 중 ${bd.sb || 0}명</span>`;
+      const stat = (inner) => `<div class="th-live-status">${inner}</div>`;
+      const html = bd.br
+        ? stat(quiz) + sec('star', '파워 스타', bd.stars, (v) => `${v}개`) + sec('ko', '처치', bd.kills, (v) => `${v}명`) + sec('power', '피해량', bd.dmg, num)
+        : bd.team
+        ? stat(quiz) + (bd.team === 'star' ? sec('star', '별 모으기', bd.stars, (v) => `${v}개`) : '') + sec('ko', '처치', bd.kills, (v) => `${v}번`) + sec('power', '피해량', bd.dmg, num) + sec('support', '회복량', bd.heal, num)
+        : stat(`<span class="${bd.tr > 0 ? 'warn' : ''}">${icon('bubble')}갇힌 친구 ${bd.tr}명</span>${quiz}`) + sec('power', '피해량', bd.dmg, num) + sec('hand', '친구 구출', bd.rsc, (v) => `${v}회`) + sec('book', '퀴즈 박사', bd.qz, (v) => `${v}문제`);
       if (teacherHudCache.boardHtml !== html) {
         teacherHudCache.boardHtml = html;
         el.boardBody.innerHTML = html;
@@ -737,10 +834,10 @@
     Audio.unlock(); Audio.playClick();
     sendHost('update_settings', { settings: { gameMode: 'boss_raid' } });
   });
-  el.btnModeRoyale.addEventListener('click', () => {
+  [el.btnModeRoyale, el.btnModeStar, el.btnModeKill].forEach((b) => b.addEventListener('click', () => {
     Audio.unlock(); Audio.playClick();
-    sendHost('update_settings', { settings: { gameMode: 'battle_royale' } });
-  });
+    sendHost('update_settings', { settings: { gameMode: b.dataset.gmode } });
+  }));
 
   el.btnStart.addEventListener('click', () => { Audio.unlock(); Audio.playClick(); sendHost('start_match'); });
   el.btnAgain.addEventListener('click', () => { Audio.playClick(); sendHost('start_match'); });
@@ -760,7 +857,8 @@
     Audio.unlock();
     soundOn = !soundOn;
     Audio.setEnabled(soundOn);
-    el.btnSound.textContent = soundOn ? '🔊 효과음 ON' : '🔇 효과음 OFF';
+    el.btnSound.classList.toggle('off', !soundOn);
+    el.btnSound.setAttribute('aria-label', soundOn ? '효과음 끄기' : '효과음 켜기');
     if (soundOn) Audio.playClick();
   });
 
@@ -770,25 +868,37 @@
     Audio.setBgmEnabled(bgmOn);
     if (bgmOn) {
       if (latestSnap && latestSnap.st === 'playing') {
-        Audio.startBgm(latestSnap.gm === 'br' ? 'royale' : 'battle');
+        Audio.startBgm(latestSnap.gm === 'raid' ? 'battle' : 'royale');
       } else {
         Audio.startBgm('lobby');
       }
     }
-    el.btnBgm.textContent = bgmOn ? '🎵 BGM ON' : '🎵 BGM OFF';
+    el.btnBgm.classList.toggle('off', !bgmOn);
+    el.btnBgm.setAttribute('aria-label', bgmOn ? '배경 음악 끄기' : '배경 음악 켜기');
     Audio.playClick();
   });
 
   el.btnToggleBoard.addEventListener('click', () => {
     const collapsed = el.liveBoard.classList.toggle('collapsed');
-    el.btnToggleBoard.textContent = collapsed ? '▸' : '▾';
+    el.btnToggleBoard.setAttribute('aria-expanded', String(!collapsed));
+    el.btnToggleBoard.setAttribute('aria-label', collapsed ? '중계판 펴기' : '중계판 접기');
   });
 
   el.btnCopy.addEventListener('click', () => {
-    navigator.clipboard?.writeText(joinUrl).then(() => {
-      el.btnCopy.textContent = '✅ 복사됨!';
-      setTimeout(() => { el.btnCopy.textContent = '📋 주소 복사'; }, 1500);
-    }).catch(() => {});
+    const label = el.btnCopy.querySelector('span');
+    // 학교 전자칠판은 http 주소로 열려 있어 clipboard가 막힐 수 있다. 그때는 옛 방식으로 복사한다
+    const done = () => { label.textContent = '복사했어요!'; setTimeout(() => { label.textContent = '주소 복사'; }, 1500); };
+    const old = () => {
+      const ta = document.createElement('textarea');
+      ta.value = joinUrl;
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      if (ok) done(); else notice('복사하지 못했어요. 주소를 직접 써 주세요.');
+    };
+    if (navigator.clipboard) navigator.clipboard.writeText(joinUrl).then(done).catch(old);
+    else old();
   });
 
   el.btnSettings.addEventListener('click', () => {
@@ -838,7 +948,7 @@
   el.btnAddQuiz.addEventListener('click', () => {
     const q = el.tqQuestion.value.trim();
     const choices = el.tqChoices.map((i) => i.value.trim());
-    if (!q || choices.some((c) => !c)) { alert('문제와 보기 4개를 모두 입력해 주세요!'); return; }
+    if (!q || choices.some((c) => !c)) { notice('문제와 보기 4개를 모두 입력해 주세요!'); return; }
     pendingBackupSave = true;
     sendHost('add_quiz', {
       quiz: { subject: el.tqSubject.value.trim() || '우리반', question: q, choices, answer: Number(el.tqAnswer.value) }
@@ -849,7 +959,7 @@
 
   el.btnBulkAdd.addEventListener('click', () => {
     const raw = el.tqBulkText.value.trim();
-    if (!raw) { alert('붙여넣을 퀴즈 내용을 입력해 주세요!'); return; }
+    if (!raw) { notice('붙여넣을 퀴즈 내용을 입력해 주세요!'); return; }
     const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
     const parsed = [];
     for (const line of lines) {
@@ -864,7 +974,7 @@
       });
     }
     if (parsed.length === 0) {
-      alert('형식에 맞는 문제가 없습니다.\n예: 수학 | 7×8은? | 54 | 56 | 63 | 64 | 2');
+      notice('형식에 맞는 문제가 없습니다.\n예: 수학 | 7×8은? | 54 | 56 | 63 | 64 | 2');
       return;
     }
     pendingBackupSave = true;
@@ -875,7 +985,7 @@
   el.btnRestoreBackup.addEventListener('click', () => {
     const bk = loadQuizBackup();
     if (!bk || bk.length === 0) {
-      alert('브라우저에 백업된 퀴즈가 없습니다.');
+      notice('브라우저에 백업된 퀴즈가 없습니다.');
       return;
     }
     if (confirm(`브라우저에 백업된 ${bk.length}문항으로 서버 퀴즈를 복원할까요?`)) {

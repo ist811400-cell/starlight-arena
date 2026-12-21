@@ -200,8 +200,17 @@ window.Starlight.Renderer = class GameRenderer {
     this.drawPickups(ctx, engine);
     this.drawAfterimages(ctx, engine);
 
+    // 궁극기를 쓰는 순간 바닥만 어두워져 캐릭터가 도드라진다
+    if (engine.superDim > 0) {
+      ctx.fillStyle = `rgba(2, 6, 23, ${Math.min(0.58, engine.superDim * 2)})`;
+      ctx.fillRect(cam.centerX - this.width, cam.centerY - this.height, this.width * 2, this.height * 2);
+    }
+
     const viewerTeam = engine.player ? engine.player.team : 'blue';
     const drawables = [];
+    for (const fl of engine.fallen || []) {
+      drawables.push({ y: fl.y, fn: () => window.Starlight.FX.drawFallenActor(ctx, fl, engine.time) });
+    }
     for (const a of engine.actors) {
       if (a.dead) continue;
       if (!engine.isVisibleToTeam(a, viewerTeam)) continue;
@@ -260,6 +269,12 @@ window.Starlight.Renderer = class GameRenderer {
       grad.addColorStop(1, `rgba(250, 204, 21, ${a})`);
       ctx.save(); ctx.fillStyle = grad; ctx.fillRect(0, 0, this.width, this.height); ctx.restore();
     }
+    if (engine.superHitFlash > 0) {
+      ctx.save();
+      ctx.fillStyle = `rgba(255, 255, 255, ${engine.superHitFlash * 2.4})`;
+      ctx.fillRect(0, 0, this.width, this.height);
+      ctx.restore();
+    }
     if (engine.koWhiteFlash > 0) {
       ctx.save();
       ctx.fillStyle = `rgba(255, 252, 235, ${Math.min(0.75, engine.koWhiteFlash * 2.4)})`;
@@ -269,10 +284,16 @@ window.Starlight.Renderer = class GameRenderer {
     if (engine.superCallout && window.Starlight.FX) {
       window.Starlight.FX.drawSuperCallout(ctx, this.width, this.height, engine.superCallout);
     }
+    if (engine.superTotal && window.Starlight.FX) {
+      window.Starlight.FX.drawSuperTotal(ctx, this.width, this.height, engine.superTotal);
+    }
 
     this.drawOffscreenIndicators(ctx, engine, cam);
     this.drawMinimap(ctx, engine);
     this.drawRespawnNotice(ctx, engine);
+    if (window.Starlight.FX) {
+      window.Starlight.FX.drawStartCountdown(ctx, this.width, this.height, engine.startCountdown, engine.goTimer);
+    }
   }
 
   drawSideVignette(ctx) {
@@ -831,6 +852,8 @@ window.Starlight.Renderer = class GameRenderer {
     ctx.ellipse(0, a.radius - 2, (a.radius + 5) * shadowScale, a.radius * 0.56 * shadowScale, 0, 0, Math.PI * 2);
     ctx.fill();
 
+    if (a.wasRegening && !a.trapped) FX.drawRegenGlow(ctx, a.radius, engine.time, a.isPlayer);
+
     // 2. 고대비 팀 구분 링 (내 캐릭터: 고대비 시안색 / 적: 코랄 레드 / 동료 AI: 은은한 보조 링)
     if (a.isPlayer) {
       ctx.fillStyle = 'rgba(34, 211, 238, 0.16)';
@@ -885,6 +908,9 @@ window.Starlight.Renderer = class GameRenderer {
 
     // 3. 절차적 모션 4종 (대기 0.96~1.04 호흡 / 이동 바운스·±4° 기울기·좌우반전 / 공격 6~10px 런지 / 0.08초 피격 플래시·찌그러짐)
     const pose = FX.computeProceduralPose(a, engine.time, { isBoss: false, phaseSeed: (a.id || 1) * 1.37 });
+    // 달리는 중에는 다리가 움직이는 달리기 시트를 쓴다 (다리가 움직이므로 통통 튐은 줄이고 좌우 기울기는 뺀다)
+    const run = (animState === 1 && Sprites && Sprites.getCharRun) ? Sprites.getCharRun(a.char.id) : null;
+    if (run) { pose.walkBob *= 0.4; pose.walkTilt = 0; }
     ctx.save();
     const airScale = a.z > 0 ? 1 + a.z / 220 : 1;
     const bodyOffX = (a.flinchX || 0) + pose.lungeX;
@@ -910,7 +936,7 @@ window.Starlight.Renderer = class GameRenderer {
       ctx.restore();
     }
     if (a.shieldTimer > 0 || hasTeamGold) {
-      const blink = a.shieldTimer > 0 ? (0.45 + 0.45 * Math.sin(engine.time * 16)) : 0.7;
+      const blink = (engine.royaleTruce > 3 && a.shieldTimer > 3) ? 0.6 : a.shieldTimer > 0 ? (0.45 + 0.45 * Math.sin(engine.time * 16)) : 0.7;
       ctx.save();
       ctx.globalAlpha *= blink * (isAllyOther ? 0.55 : 1);
       ctx.fillStyle = hasTeamGold ? 'rgba(250, 204, 21, 0.22)' : 'rgba(56, 189, 248, 0.26)';
@@ -924,19 +950,23 @@ window.Starlight.Renderer = class GameRenderer {
       const size = a.radius * 3.55;
       ctx.save();
       ctx.translate(act.offsetX, act.offsetY);
-      if (!a.trapped && a.z === 0) ctx.rotate(pose.walkTilt + act.tiltAdd);
+      if (a.trapped) FX.applyDownPose(ctx, engine.time - (a.downAt || 0), a.fallDir, size, engine.time);
+      else if (a.z === 0) ctx.rotate(pose.walkTilt + act.tiltAdd);
       ctx.scale(pose.scaleX * act.scaleXMult * airScale, pose.scaleY * act.scaleYMult * airScale);
-      Sprites.drawPoseCell(ctx, sheet, animState, -size / 2, -size * 0.67, size, size);
+      if (run) Sprites.drawRunFrame(ctx, run, a.walkPhase, -size / 2, -size * 0.67, size, size);
+      else Sprites.drawPoseCell(ctx, sheet, animState, -size / 2, -size * 0.67, size, size);
       if (a.hitFlash > 0 && sheetFlash) {
         ctx.globalAlpha = 0.9;
-        Sprites.drawPoseCell(ctx, sheetFlash, animState, -size / 2, -size * 0.67, size, size);
+        if (run) Sprites.drawRunFrame(ctx, run, a.walkPhase, -size / 2, -size * 0.67, size, size, true);
+        else Sprites.drawPoseCell(ctx, sheetFlash, animState, -size / 2, -size * 0.67, size, size);
       }
       ctx.restore();
     } else if (sprite) {
       const size = a.radius * 3.45;
       ctx.save();
       ctx.translate(act.offsetX, act.offsetY);
-      if (!a.trapped && a.z === 0) ctx.rotate(pose.walkTilt + act.tiltAdd);
+      if (a.trapped) FX.applyDownPose(ctx, engine.time - (a.downAt || 0), a.fallDir, size, engine.time);
+      else if (a.z === 0) ctx.rotate(pose.walkTilt + act.tiltAdd);
       ctx.scale(pose.scaleX * act.scaleXMult * airScale, pose.scaleY * act.scaleYMult * airScale);
       ctx.drawImage(sprite, -size / 2, -size * 0.62, size, size);
       if (a.hitFlash > 0 && flashMask) {
@@ -956,11 +986,13 @@ window.Starlight.Renderer = class GameRenderer {
     }
 
     // 구름 거품 (갇힘 상태)
-    if (a.trapped) {
+    const bubble = a.trapped ? Math.max(0, Math.min(1, (engine.time - (a.downAt || 0) - 0.4) / 0.2)) : 0; // 쓰러진 다음에 거품이 감싼다
+    if (bubble > 0) {
+      ctx.globalAlpha *= bubble;
       ctx.fillStyle = 'rgba(186, 230, 253, 0.5)';
       ctx.strokeStyle = '#38bdf8';
       ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.arc(0, -4, a.radius + 17, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, -4, (a.radius + 17) * (0.6 + 0.4 * bubble), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       const prog = a.rescueProgress / window.Starlight.CONFIG.COMBAT.RESCUE_TIME;
       if (prog > 0) {
         ctx.strokeStyle = '#4ade80';

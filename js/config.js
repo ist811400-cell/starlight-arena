@@ -36,9 +36,9 @@ window.Starlight.CONFIG = {
       reloadMult: 1.28,
       aiFireMult: 1.65,
       bossAttackMult: 1.54,
-      telegraphTime: 2.35,
-      chargeWindup: 1.75,
-      beamWindup: 2.35
+      telegraphTime: 1.75,
+      chargeWindup: 1.32,
+      beamWindup: 1.75
     },
     normal: {
       id: 'normal',
@@ -48,9 +48,9 @@ window.Starlight.CONFIG = {
       reloadMult: 1.16,
       aiFireMult: 1.38,
       bossAttackMult: 1.30,
-      telegraphTime: 2.05,
-      chargeWindup: 1.48,
-      beamWindup: 2.05
+      telegraphTime: 1.52,
+      chargeWindup: 1.12,
+      beamWindup: 1.52
     },
     fast: {
       id: 'fast',
@@ -60,9 +60,9 @@ window.Starlight.CONFIG = {
       reloadMult: 1.04,
       aiFireMult: 1.12,
       bossAttackMult: 1.10,
-      telegraphTime: 1.72,
-      chargeWindup: 1.22,
-      beamWindup: 1.72
+      telegraphTime: 1.28,
+      chargeWindup: 0.94,
+      beamWindup: 1.28
     }
   },
 
@@ -239,12 +239,20 @@ window.Starlight.CONFIG = {
 
   COMBAT: {
     MAX_AMMO: 3,
-    AUTO_HEAL_DELAY: 3.2,
-    AUTO_HEAL_DELAY_RAID: 4.8,     // 협력모드는 피해가 누적되도록 자동회복 시작 지연
+    // 맞지 않고 이 시간(초)이 지나면 체력이 차오른다. 공격해도 끊기지 않고, 맞으면 처음부터 다시 센다.
+    // RATE는 1초에 차오르는 양(최대 체력에 대한 비율). 함께하기는 server/raid_sim.js의 HEAL_ 값을 함께 바꾼다
+    AUTO_HEAL_DELAY: 3.0,
     AUTO_HEAL_RATE: 0.12,
-    AUTO_HEAL_RATE_RAID: 0.065,    // 협력모드 자동회복량 절제 (힐러 & 회피 중요!)
+    AUTO_HEAL_DELAY_RAID: 3.0,
+    AUTO_HEAL_RATE_RAID: 0.06,     // 보스전은 다 같이 싸우므로 절반 속도로 회복한다
     RESPAWN_TIME: 4.5,
     SPAWN_SHIELD_TIME: 2.5,
+    // 쇼다운에서만 곱하는 캐릭터별 공격력 배율. 함께하기는 server/raid_sim.js의 ROYALE_POWER를 함께 바꾼다
+    ROYALE_POWER: { splash: 0.82, spark: 1.35, bloom: 1.65, dash: 0.86, popo: 1.30 },
+    // 보스전에서만 필살기에 곱하는 배율. 함께하기는 server/raid_sim.js의 같은 이름 값을 함께 바꾼다
+    RAID_SUPER_BOOST: 1.6,
+    ROYALE_COUNTDOWN_SEC: 3,       // 쇼다운 시작 전 카운트다운(초). 함께하기는 server/raid_sim.js의 같은 이름 값을 함께 바꾼다
+    ROYALE_TRUCE_SEC: 8,           // 쇼다운 시작 후 서로 공격할 수 없는 시간(초). 함께하기는 server/raid_sim.js의 같은 이름 값을 함께 바꾼다
     BUSH_REVEAL_DIST: 150,
     BUSH_SHOOT_REVEAL: 1.2,
     GEM_SPAWN_INTERVAL: 7.5,
