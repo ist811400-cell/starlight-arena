@@ -3,12 +3,15 @@ window.Starlight = window.Starlight || {};
 
 window.Starlight.Sprites = (() => {
   const MAP = {
-    // 5종 스타 브롤러
+    // 6종 스타 브롤러
     char_splash: 'assets/sprites/char_splash.png',
     char_spark:  'assets/sprites/char_spark.png',
     char_bloom:  'assets/sprites/char_bloom.png',
     char_dash:   'assets/sprites/char_dash.png',
     char_popo:   'assets/sprites/char_popo.png',
+    char_volt:   'assets/sprites/char_volt.png',
+    // 볼트의 로봇 '너트' (한 칸 256px, 왼쪽: 서기 / 오른쪽: 쏘기)
+    robot_nut:   'assets/sprites/robot_nut.png',
     // 5종 단계별 보스 (3~5단계: 왕관 용왕 3부작!)
     boss_slime:  'assets/sprites/boss_slime.png',
     boss_storm:  'assets/sprites/boss_storm.png',
@@ -22,7 +25,15 @@ window.Starlight.Sprites = (() => {
     stage4_tiles: 'assets/tiles/stage4_tiles.png',
     stage5_tiles: 'assets/tiles/stage5_tiles.png',
     // 2×2 VFX 시트 (TL=타격, TR=번개, BL=아군 링, BR=보스 경고 링)
-    vfx_sheet: 'assets/vfx/vfx_sheet.png'
+    vfx_sheet: 'assets/vfx/vfx_sheet.png',
+    // 픽셀 효과 그림판 (pixelfx, MIT). 컷 크기와 순서는 fx_shapes.js의 PIXEL_FX
+    pfx_hit: 'assets/vfx/pixelfx/hit.png',
+    pfx_crit: 'assets/vfx/pixelfx/crit.png',
+    pfx_pick: 'assets/vfx/pixelfx/pick.png',
+    pfx_poof: 'assets/vfx/pixelfx/poof.png',
+    pfx_beam: 'assets/vfx/pixelfx/beam.png',
+    pfx_bloom: 'assets/vfx/pixelfx/bloom.png',
+    pfx_slam: 'assets/vfx/pixelfx/slam.png'
   };
 
   // 4포즈 2×2 모션 스프라이트 시트 (0:좌상 대기 / 1:우상 이동 / 2:좌하 공격·예고 / 3:우하 필살기·발동)
@@ -32,6 +43,7 @@ window.Starlight.Sprites = (() => {
     char_bloom:  'assets/sprites/sheets/char_bloom_sheet.png',
     char_dash:   'assets/sprites/sheets/char_dash_sheet.png',
     char_popo:   'assets/sprites/sheets/char_popo_sheet.png',
+    char_volt:   'assets/sprites/sheets/char_volt_sheet.png',
     boss_lava:   'assets/sprites/sheets/boss_stage3_sheet.png'
   };
 
@@ -42,7 +54,8 @@ window.Starlight.Sprites = (() => {
     char_spark:  { src: 'assets/sprites/run/char_spark_run.png',  cols: 2, rows: 2, frames: 4, steps: 2 },
     char_bloom:  { src: 'assets/sprites/run/char_bloom_run.png',  cols: 3, rows: 1, frames: 3, steps: 1 },
     char_dash:   { src: 'assets/sprites/run/char_dash_run.png',   cols: 3, rows: 1, frames: 3, steps: 1 },
-    char_popo:   { src: 'assets/sprites/run/char_popo_run.png',   cols: 3, rows: 1, frames: 3, steps: 1 }
+    char_popo:   { src: 'assets/sprites/run/char_popo_run.png',   cols: 3, rows: 1, frames: 3, steps: 1 },
+    char_volt:   { src: 'assets/sprites/run/char_volt_run.png',   cols: 3, rows: 1, frames: 3, steps: 1 }
   };
 
   const BOSS_ID_TO_KEY = {
@@ -84,7 +97,7 @@ window.Starlight.Sprites = (() => {
       const img = new Image();
       img.onload = () => {
         images[key] = img;
-        if (key.startsWith('char_') || key.startsWith('boss_')) {
+        if (key.startsWith('char_') || key.startsWith('boss_') || key.startsWith('robot_')) {
           flashMasks[key] = buildFlashMask(img);
         }
         if (key.endsWith('_tiles')) {
@@ -211,6 +224,9 @@ window.Starlight.Sprites = (() => {
     getCharRun(charId) {
       return runSheets[`char_${charId}`] || null;
     },
+    getRobot(flash = false) {
+      return (flash ? flashMasks.robot_nut : images.robot_nut) || null;
+    },
     getBoss(bossId) {
       const k = BOSS_ID_TO_KEY[bossId] || 'boss_slime';
       return images[k] || null;
@@ -230,6 +246,9 @@ window.Starlight.Sprites = (() => {
     getStageTiles(stageNum = 1) {
       const idx = ((Math.max(1, Math.floor(stageNum)) - 1) % 5) + 1;
       return images[`stage${idx}_tiles`] || null;
+    },
+    getPixelFx(key) {
+      return images[`pfx_${key}`] || null;
     },
     getVfxSheet() {
       return images.vfx_sheet || null;

@@ -81,18 +81,18 @@ window.Starlight.Audio = (() => {
   const sampleDecodePending = new Set();// key
   let lastSamplePlayed = null;
 
-  // ===== 상황별 고음질 외부 MP3 BGM (Kevin MacLeod, CC-BY 4.0) + 오프라인 합성 폴백 =====
+  // ===== 상황별 고음질 외부 MP3 BGM (ACE Music으로 만든 곡, 마디 단위로 잘라 끊김 없이 반복) + 오프라인 합성 폴백 =====
   const BGM_FILE_MAP = {
-    lobby:   'assets/bgm/bgm_lobby.mp3',
-    battle:  'assets/bgm/bgm_battle.mp3',
-    royale:  'assets/bgm/bgm_royale.mp3',
-    intense: 'assets/bgm/bgm_intense.mp3'
+    lobby:   'assets/bgm/ace_lobby.mp3',
+    battle:  'assets/bgm/ace_battle.mp3',
+    royale:  'assets/bgm/ace_battle.mp3',
+    intense: 'assets/bgm/ace_final.mp3' // 막판 (마지막 30초, 쇼다운 4명 이하, 보스 3페이즈)
   };
   const BGM_BASE_VOL = {
-    lobby:   0.38,
-    battle:  0.34,
-    royale:  0.36,
-    intense: 0.36
+    lobby:   0.46,
+    battle:  0.42,
+    royale:  0.42,
+    intense: 0.48
   };
   const BGM_CROSSFADE_SEC = 0.35;
 
@@ -120,6 +120,7 @@ window.Starlight.Audio = (() => {
     crate:   { cooldownMs: 80, maxConcurrent: 4, voiceDurMs: 165 },
     bush:    { cooldownMs: 90, maxConcurrent: 4, voiceDurMs: 100 },
     barrage: { cooldownMs: 85, maxConcurrent: 4, voiceDurMs: 130 },
+    robot:   { cooldownMs: 140, maxConcurrent: 2, voiceDurMs: 60 },
     click:   { cooldownMs: 60, maxConcurrent: 4, voiceDurMs: 55 }
   };
   const HEAL_SFX_COOLDOWN_MS = 420; // 꽃밭 힐 틱 중복 재생 방지 전용 쿨다운
@@ -1070,6 +1071,8 @@ window.Starlight.Audio = (() => {
 
     if (tr.pauseTimer) { clearTimeout(tr.pauseTimer); tr.pauseTimer = null; }
     tr.el.playbackRate = bgmRate;
+    // 막판 곡은 다시 켜질 때마다 처음부터 힘차게 시작한다
+    if (bgmMode === 'intense' && tr.el.paused && tr.el.currentTime > 0) tr.el.currentTime = 0;
     const baseVol = BGM_BASE_VOL[bgmMode] || 0.35;
     if (tr.gainNode && tr.gainNode.gain && ctx) {
       const g = tr.gainNode.gain;
@@ -1261,7 +1264,8 @@ window.Starlight.Audio = (() => {
           spark:  { k: 'shoot_spark',  vol: 0.44, rate: 1.06 },
           bloom:  { k: 'shoot_bloom',  vol: 0.46, rate: 1.02 },
           dash:   { k: 'shoot_dash',   vol: 0.44, rate: 1.12 },
-          popo:   { k: 'shoot_popo',   vol: 0.52, rate: 0.96 }
+          popo:   { k: 'shoot_popo',   vol: 0.52, rate: 0.96 },
+          volt:   { k: 'shoot_popo',   vol: 0.40, rate: 1.24 }
         };
         const cfg = keyMap[charId] || { k: 'shoot_spark', vol: 0.44, rate: 1.04 };
         playSample(cfg.k, {
@@ -1291,6 +1295,11 @@ window.Starlight.Audio = (() => {
         else if (charId === 'spark') punchBody(195, 70, 0.07, 0.13);
         else if (charId === 'dash') filteredNoise(0.085, 0.09, 'bandpass', 2200, 850, 1.2);
         else if (charId === 'popo') punchBody(150, 260, 0.065, 0.12);
+        else if (charId === 'volt') {
+          // 톱니바퀴가 튀어 나가는 '통, 팅'
+          punchBody(185, 66, 0.08, 0.15);
+          bell(1760, 1320, 0.07, 0.055, 0.012, null, 5200);
+        }
       });
       return true;
     },
@@ -1333,6 +1342,7 @@ window.Starlight.Audio = (() => {
           }
         });
         // 묵직한 타격 바디감: 모든 명중에 깊은 저음 펀치("퍽!") 레이어 보강 (마스터 컴프레서 경유)
+        if (weapon === 'volt') bell(1480, 1100, 0.09, 0.07, 0, null, 5200); // 쇠가 부딪히는 '챙'
         const thumpFreq = weapon === 'splash' ? 115 : (weapon === 'dash' ? 145 : 130);
         punchBody(thumpFreq, 38, 0.095, weapon === 'splash' ? 0.25 : 0.20);
       });
@@ -1483,7 +1493,29 @@ window.Starlight.Audio = (() => {
       });
     },
 
-    // 5종 캐릭터별 웅장한 필살기 효과음! (블룸: 부드러운 꽃잎 바람 + 맑은 오르골 하프로 편안하게!)
+    // 볼트의 로봇 '너트'가 쏘는 작은 '삑' (공격 소리에 묻힐 만큼 작게)
+    playRobotShot() {
+      if (!acquireSfxSlot('robot')) return false;
+      withPitchJitter(0.06, () => {
+        punchBody(760, 240, 0.055, 0.06, 0, 'triangle');
+        filteredNoise(0.03, 0.035, 'highpass', 3200, 1800, 1.2);
+      });
+      return true;
+    },
+
+    // 로봇이 부서지거나(broken) 시간이 다 되어 돌아갈 때
+    playRobotEnd(broken = false) {
+      if (broken) {
+        punchBody(210, 44, 0.2, 0.3);
+        filteredNoise(0.2, 0.18, 'bandpass', 2600, 500, 1.1);
+        bell(880, 330, 0.28, 0.09, 0.03, null, 3600);
+      } else {
+        bell(880, 880, 0.09, 0.06, 0, null, 3000);
+        bell(587, 587, 0.14, 0.06, 0.09, null, 3000);
+      }
+    },
+
+    // 6종 캐릭터별 웅장한 필살기 효과음! (블룸: 부드러운 꽃잎 바람 + 맑은 오르골 하프로 편안하게!)
     playSuperCast(charId = 'spark') {
       if (charId === 'bloom') {
         withPitchJitter(0.04, () => {
@@ -1491,6 +1523,17 @@ window.Starlight.Audio = (() => {
           [523, 659, 784].forEach((n, i) => {
             bell(n, n * 1.01, 0.22, 0.065, i * 0.055, null, 2400);
           });
+        });
+        return;
+      }
+      if (charId === 'volt') {
+        // 로봇을 휙 던지고 전원이 켜지는 '삐빅'
+        withPitchJitter(0.03, () => {
+          punchBody(190, 520, 0.2, 0.28);
+          filteredNoise(0.24, 0.16, 'bandpass', 900, 2600, 1.3, 0.02);
+          bell(660, 660, 0.09, 0.12, 0.1, null, 4200);
+          bell(990, 990, 0.09, 0.12, 0.2, null, 4200);
+          bell(1320, 1320, 0.18, 0.13, 0.3, null, 4200);
         });
         return;
       }
@@ -1559,6 +1602,14 @@ window.Starlight.Audio = (() => {
           });
           filteredNoise(0.28, 0.04, 'bandpass', 1800, 1100, 1.8, 0.04);
         });
+        return;
+      }
+      if (charId === 'volt') {
+        // 쿵 내려앉고 '삐빅' 대답한다
+        playSample('hit_heavy', { vol: 0.5, rate: 0.82, jitter: false });
+        punchBody(120, 34, 0.2, 0.3);
+        bell(1046, 1046, 0.07, 0.09, 0.12, null, 4200);
+        bell(1568, 1568, 0.12, 0.09, 0.2, null, 4200);
         return;
       }
       withPitchJitter(0.06, () => {
@@ -1837,6 +1888,14 @@ window.Starlight.Audio = (() => {
 
     // 배틀로얄 단발·지속 버프 아이템 획득음 (⚡ 번개 부츠 / 🛡️ 황금 보호막 / 🔥 광폭 물약)
     playBuffPickup(kind = 'speed_boots') {
+      if (kind === 'star_blitz') {
+        // 대박 아이템: 빠르게 치솟는 다섯 음 + 묵직한 한 방
+        playSample('pickup_star', { vol: 0.5, rate: 1.12, jitter: false });
+        punchBody(170, 60, 0.22, 0.26, 0);
+        [523, 659, 784, 1046, 1318].forEach((n, i) => warmMarimba(n, 0.24, 0.13, i * 0.05, null, 2600));
+        warmChord([523, 659, 784], 0.6, 0.12, 0.27, null, 1900, false, 'triangle');
+        return;
+      }
       playSample('pickup_heal', { vol: 0.44, rate: kind === 'power_fury' ? 0.92 : (kind === 'speed_boots' ? 1.12 : 1.0), jitter: false });
       if (kind === 'speed_boots') {
         filteredNoise(0.22, 0.12, 'bandpass', 1200, 2600, 1.3, 0);
@@ -1847,6 +1906,21 @@ window.Starlight.Audio = (() => {
       } else {
         punchBody(145, 58, 0.18, 0.22, 0);
         [440, 554, 659, 880].forEach((n, i) => warmMarimba(n, 0.20, 0.10, i * 0.05, null, 2200));
+      }
+    },
+
+    // 피버 별: warn(곧 떨어진다) / drop(떨어졌다) / on(누가 잡았다)
+    playFever(step = 'on') {
+      if (step === 'warn') {
+        [659, 880, 659, 880].forEach((n, i) => warmMarimba(n, 0.22, 0.12, i * 0.14, null, 2200));
+      } else if (step === 'drop') {
+        punchBody(130, 46, 0.34, 0.3, 0);
+        playSample('pickup_star', { vol: 0.5, rate: 0.86, jitter: false });
+        warmChord([392, 523, 659], 0.7, 0.14, 0.04, null, 1700, false, 'triangle');
+      } else {
+        punchBody(180, 58, 0.26, 0.3, 0);
+        [523, 659, 784, 1046, 1318, 1568].forEach((n, i) => warmMarimba(n, 0.28, 0.13, i * 0.06, null, 2600));
+        warmChord([523, 659, 784, 1046], 0.95, 0.15, 0.36, null, 2000, false, 'triangle');
       }
     },
 

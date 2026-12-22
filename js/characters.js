@@ -1,4 +1,4 @@
-// 별빛 아레나 — 5종 스타 브롤러 캐릭터 정의
+// 별빛 아레나 — 6종 스타 브롤러 캐릭터 정의
 window.Starlight = window.Starlight || {};
 
 window.Starlight.CHARACTERS = [
@@ -126,6 +126,31 @@ window.Starlight.CHARACTERS = [
     superRadius: 155,
     tip: '벽 뒤에 안전하게 숨어서 상대가 모여 있는 곳이나 보석 샘 위로 던져 보세요!',
     stats: { hp: 2, power: 4, speed: 3, support: 4 }
+  },
+  {
+    id: 'volt',
+    name: '볼트',
+    emoji: '🔧',
+    role: '꼬마 발명가',
+    roleTag: '로봇과 함께',
+    color: '#ef4444',
+    accent: '#fed7aa',
+    dark: '#991b1b',
+    maxHp: 3350,
+    speed: 234,
+    radius: 19,
+    reloadTime: 1.26,
+    attackRange: 375,
+    aimType: 'line',
+    aimWidth: 32,
+    attackName: '톱니바퀴 발사',
+    attackDesc: '빙글빙글 도는 커다란 톱니바퀴를 한 발씩 쏴요.',
+    superName: '너트 출동',
+    superDesc: '꼬마 로봇 너트를 세워요! 너트는 가까운 상대를 알아서 쏘고, 상대의 공격을 대신 맞아 주기도 해요.',
+    superRange: 300,
+    superRadius: 46,
+    tip: '너트는 한 번에 1대만 세울 수 있어요. 벽에 가리지 않는 곳에 세우고 너트와 함께 싸워 보세요!',
+    stats: { hp: 3, power: 3, speed: 3, support: 4 }
   }
 ];
 

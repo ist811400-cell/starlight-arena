@@ -124,6 +124,7 @@
 .hud .buff-pill.buff-shield { background: linear-gradient(180deg, #d99a35, #8f5a14); }
 .hud .buff-pill.buff-heal { background: linear-gradient(180deg, #3cb571, #14704a); }
 .hud .buff-pill.buff-fury { background: linear-gradient(180deg, #ee5a6b, #96203c); }
+.hud .buff-pill.buff-blitz { background: linear-gradient(180deg, #f7a51c, #b45309); }
 .hud .buff-pill.low { background: linear-gradient(180deg, #ff6a5f, #c0222f); }
 
 .hud .spectate-bar { padding: calc(11 * var(--u)) calc(20 * var(--u)); outline: 0; border-radius: calc(12 * var(--u)); background: linear-gradient(180deg, var(--slate1), var(--slate2)); border: calc(3 * var(--u)) solid var(--ink); box-shadow: inset 0 0 0 calc(2.5 * var(--u)) var(--gold2), 0 calc(4 * var(--u)) 0 var(--ink); }

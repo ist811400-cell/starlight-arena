@@ -451,9 +451,105 @@ window.Starlight.FX = (() => {
   }
 
   // =====================================================================
+  // 1-A. 픽셀 효과 그림판 (assets/vfx/pixelfx). 그림을 못 불러오면 예전 도형 효과가 대신 나온다.
+  // w·h: 한 컷 크기, px·py: 효과의 중심, cols: 한 줄의 컷 수, frames: 색 하나의 컷 수
+  // =====================================================================
+  const PIXEL_FX = {
+    hit: { w: 104, h: 68, px: 24, py: 35, cols: 19, frames: 8, fps: 20 },      // 총알 명중 (캐릭터 6색)
+    crit: { w: 158, h: 124, px: 63, py: 62, cols: 12, frames: 17, fps: 20 },   // 궁극기 명중
+    pick: { w: 74, h: 81, px: 34, py: 48, cols: 27, frames: 20, fps: 20 },     // 아이템 먹기 (초록·금·파랑·빨강)
+    poof: { w: 82, h: 81, px: 38, py: 45, cols: 24, frames: 26, fps: 20 },     // 쓰러진 뒤 연기
+    beam: { w: 110, h: 158, px: 55, py: 136, cols: 18, frames: 16, fps: 20 },  // 부활 빛기둥 (파랑·빨강)
+    bloom: { w: 224, h: 114, px: 112, py: 73, cols: 9, frames: 34, fps: 24 },  // 블룸 궁극기 (반지름 104 기준)
+    slam: { w: 230, h: 160, px: 115, py: 101, cols: 8, frames: 24, fps: 20 }   // 보스 내려찍기 (반지름 104 기준)
+  };
+  const HIT_VARIANT = {
+    splash: 0, spark: 1, bloom: 2, dash: 3, popo: 4, volt: 5,
+    '#bae6fd': 0, '#fef08a': 1, '#fbcfe8': 2, '#a7f3d0': 3, '#ddd6fe': 4, '#fed7aa': 5, '#4ade80': 3, '#cbd5e1': 0
+  };
+  const PICK_VARIANT = { '#4ade80': 0, '#facc15': 1, '#fde047': 1, '#38bdf8': 2, '#fb7185': 3 };
+  const POOF_AT = 0.75; // 쓰러지고 나서 연기가 터지는 때(초)
+  const SPAWN_IN_SEC = 0.8;
+
+  function pixelFxSheet(key) {
+    const S = window.Starlight.Sprites;
+    return S && S.getPixelFx ? S.getPixelFx(key) : null;
+  }
+
+  function pixelFxDur(key) {
+    return PIXEL_FX[key].frames / PIXEL_FX[key].fps;
+  }
+
+  // 그림이 있으면 그 효과의 길이, 없으면 예전 효과의 길이
+  function fxLife(key, oldLife) {
+    return pixelFxSheet(key) ? pixelFxDur(key) : oldLife;
+  }
+
+  // t초 때의 컷을 그린다. angle은 오른쪽을 0으로 한 방향이고, 왼쪽을 볼 때는 위아래가 뒤집히지 않게 한다.
+  function drawPixelFx(ctx, key, variant, t, x, y, scale, alpha = 1, angle = 0) {
+    const sheet = pixelFxSheet(key);
+    if (!sheet) return false;
+    const m = PIXEL_FX[key];
+    const f = Math.floor(t * m.fps);
+    if (f < 0 || f >= m.frames || alpha <= 0) return true;
+    const n = variant * m.frames + f;
+    ctx.save();
+    ctx.translate(x, y);
+    if (angle) {
+      ctx.rotate(angle);
+      if (Math.cos(angle) < 0) ctx.scale(1, -1);
+    }
+    ctx.globalAlpha = Math.min(1, alpha);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(sheet, (n % m.cols) * m.w, Math.floor(n / m.cols) * m.h, m.w, m.h, -m.px * scale, -m.py * scale, m.w * scale, m.h * scale);
+    ctx.restore();
+    return true;
+  }
+
+  // 명중 효과 하나. dir은 총알이 날아간 방향, ch는 쏜 캐릭터
+  function makeHitSpark({ x, y, dir, ch, color, size, alphaMult }) {
+    const life = fxLife('hit', 0.2);
+    return {
+      x, y, angle: Math.random() * Math.PI * 2, dir, color, size, alphaMult,
+      variant: HIT_VARIANT[ch] ?? HIT_VARIANT[color] ?? 1, life, maxLife: life
+    };
+  }
+
+  function makePickBurst(x, y, color, alphaMult) {
+    const life = pixelFxDur('pick');
+    return { kind: 'pick_burst', x, y, color, alphaMult, life, maxLife: life };
+  }
+
+  // 보스가 내려찍은 자리. 바닥에 깔아서 캐릭터와 다음 경고를 가리지 않는다.
+  function drawGroundSlam(ctx, x, y, radius, t) {
+    const dur = pixelFxDur('slam');
+    drawPixelFx(ctx, 'slam', 0, t, x, y, Math.max(0.7, radius / 104), Math.min(1, (dur - t) / 0.35));
+  }
+
+  // 부활: 빛기둥 속에서 발부터 나타난다. drawBody는 캐릭터를 그리는 함수
+  function drawSpawnIn(ctx, t, team, x, y, drawBody) {
+    const footY = y + 21;
+    if (!drawPixelFx(ctx, 'beam', team === 'red' ? 1 : 0, t, x, footY, 1.5)) return drawBody();
+    const k = Math.max(0, Math.min(1, (t - 0.05) / 0.475));
+    if (k >= 1) return drawBody();
+    const shown = 69 * 0.5 * (1 - Math.cos(Math.PI * k)) + 4;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x - 60, footY - shown, 120, shown + 24);
+    ctx.clip();
+    drawBody();
+    ctx.restore();
+  }
+
+  function fallDur() {
+    return pixelFxSheet('poof') ? POOF_AT + pixelFxDur('poof') : 1.7;
+  }
+
+  // =====================================================================
   // 1-C. vfx_sheet.png 좌상(0,0) 타격 스파크 (0.2초간 랜덤 각도 확대·페이드아웃!)
   // =====================================================================
   function drawVfxHitSpark(ctx, sp) {
+    if (sp.dir !== undefined && drawPixelFx(ctx, 'hit', sp.variant, sp.maxLife - sp.life, sp.x, sp.y, (sp.size || 26) > 30 ? 1.8 : 1.45, sp.alphaMult ?? 1, sp.dir)) return;
     const prog = 1 - Math.max(0, sp.life / Math.max(0.01, sp.maxLife));
     const scale = 0.55 + prog * 0.88;
     const alpha = Math.max(0, 1 - prog) * (sp.alphaMult ?? 1);
@@ -538,6 +634,233 @@ window.Starlight.FX = (() => {
   // 2. 탄환 이징 스쿼시-스트레치 + 속도감 꼬리 트레일 + 10종 고유 형태
   // p: { x, y, angle, radius, color, glow, shape, isEnemy, alpha, prog, trail, simplified }
   // =====================================================================
+  // 톱니바퀴 모양 (바깥 반지름 r, 이 n개)
+  function gearPath(ctx, r, n) {
+    const step = (Math.PI * 2) / n;
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const a = i * step;
+      ctx.arc(0, 0, r, a, a + step * 0.42);
+      ctx.arc(0, 0, r * 0.74, a + step * 0.55, a + step * 0.88);
+    }
+    ctx.closePath();
+  }
+
+  // 로봇 그림 한 칸. 발이 (0, 13)쯤에 오도록 그린다
+  function drawRobotBody(ctx, size, firing, flash) {
+    const S = window.Starlight.Sprites;
+    const img = S && S.getRobot ? S.getRobot(flash) : null;
+    if (img) {
+      const cell = (img.naturalHeight || img.height);
+      ctx.drawImage(img, firing ? cell : 0, 0, cell, cell, -size * 0.42, -size * 0.62, size, size);
+    } else {
+      ctx.fillStyle = flash ? '#ffffff' : '#e2e8f0';
+      ctx.beginPath(); ctx.arc(0, -4, size * 0.36, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  // ===== 볼트의 로봇 '너트' (혼자 하기·함께하기 공용) =====
+  // o: { x, y, left(왼쪽을 보는지), fire(방금 쏘았으면 0보다 큼), flash, age(선 뒤 흐른 시간), hp, life(남은 비율 0~1), ring(바닥 고리 색), mine }
+  function drawRobot(ctx, o, time) {
+    ctx.save();
+    ctx.translate(o.x, o.y);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+    ctx.beginPath(); ctx.ellipse(0, 14, 20, 9, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(0, 14, 23, 11, 0, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.68)'; ctx.lineWidth = 5; ctx.stroke();
+    ctx.strokeStyle = o.ring; ctx.lineWidth = o.mine ? 3.4 : 2.6; ctx.stroke();
+
+    // 내려앉으며 통통, 서 있을 때는 숨 쉬듯, 쏠 때는 뒤로 움찔
+    const land = o.age < 0.32 ? Math.sin((o.age / 0.32) * Math.PI) * 0.26 : 0;
+    const hum = Math.sin(time * 5 + o.x) * 0.02;
+    const kick = o.fire > 0 ? 3.5 : 0;
+    // 시간이 거의 다 되면 깜빡인다
+    if (o.life < 0.2 && Math.sin(time * 18) > 0.3) ctx.globalAlpha = 0.5;
+    ctx.save();
+    ctx.scale(o.left ? -1 : 1, 1);
+    ctx.translate(-kick, 14);
+    ctx.scale(1 + land + hum, 1 - land - hum);
+    ctx.translate(0, -14);
+    drawRobotBody(ctx, 48, o.fire > 0, false);
+    if (o.flash > 0) { ctx.globalAlpha = 0.8; drawRobotBody(ctx, 48, o.fire > 0, true); }
+    ctx.restore();
+    ctx.globalAlpha = 1;
+
+    // 체력 막대와 남은 시간 막대
+    const w = 34;
+    const y = -40;
+    ctx.fillStyle = '#0f172a';
+    roundRect(ctx, -w / 2 - 1.5, y - 1.5, w + 3, 10, 3); ctx.fill();
+    ctx.fillStyle = o.mine ? '#22c55e' : o.ring;
+    ctx.fillRect(-w / 2, y, w * Math.max(0, Math.min(1, o.hp)), 4.5);
+    ctx.fillStyle = '#fde047';
+    ctx.fillRect(-w / 2, y + 5.5, w * Math.max(0, Math.min(1, o.life)), 1.8);
+    ctx.restore();
+  }
+
+  // =====================================================================
+  // 별빛 난사 · 피버 별 (혼자 하기·함께하기 공용)
+  // =====================================================================
+  function itemLabel(ctx, text, y, size, fill) {
+    ctx.font = `900 ${size}px ${GF}`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 4; ctx.strokeText(text, 0, y);
+    ctx.fillStyle = fill; ctx.fillText(text, 0, y);
+  }
+
+  // 가운데가 밝고 바깥으로 사라지는 금빛 빛살. 한 번만 그려 두고 돌려 쓴다
+  let sunburst = null;
+  function drawSunburst(ctx, radius, rot, alpha) {
+    if (!sunburst) {
+      sunburst = document.createElement('canvas');
+      sunburst.width = sunburst.height = 256;
+      const g = sunburst.getContext('2d');
+      const soft = g.createRadialGradient(128, 128, 6, 128, 128, 128);
+      soft.addColorStop(0, 'rgba(255, 214, 90, 0.95)'); soft.addColorStop(0.45, 'rgba(255, 170, 40, 0.42)'); soft.addColorStop(1, 'rgba(255, 140, 20, 0)');
+      g.fillStyle = soft; g.fillRect(0, 0, 256, 256);
+      const ray = g.createRadialGradient(128, 128, 10, 128, 128, 128);
+      ray.addColorStop(0, 'rgba(255, 240, 180, 0.9)'); ray.addColorStop(0.6, 'rgba(255, 205, 80, 0.55)'); ray.addColorStop(1, 'rgba(255, 180, 50, 0)');
+      g.fillStyle = ray;
+      for (let k = 0; k < 9; k++) {
+        const a = (Math.PI * 2 * k) / 9;
+        g.beginPath(); g.moveTo(128, 128);
+        g.lineTo(128 + Math.cos(a - 0.17) * 128, 128 + Math.sin(a - 0.17) * 128);
+        g.lineTo(128 + Math.cos(a + 0.17) * 128, 128 + Math.sin(a + 0.17) * 128);
+        g.fill();
+      }
+    }
+    ctx.save();
+    ctx.globalAlpha *= alpha;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.rotate(rot);
+    ctx.drawImage(sunburst, -radius, -radius, radius * 2, radius * 2);
+    ctx.restore();
+  }
+
+  // 작은 지도에 피버 별이 떨어질 자리
+  function drawMinimapLanding(ctx, x, y, time) {
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#fde047';
+    ctx.beginPath(); ctx.arc(x, y, 5 + 4 * (0.5 + 0.5 * Math.sin(time * 6)), 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = '#fde047';
+    ctx.beginPath(); ctx.arc(x, y, 2.5, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // 바닥에 놓인 별빛 난사: 꼬리를 끌며 날아가는 별 세 개
+  function drawBlitzItem(ctx, x, y, time) {
+    const bob = Math.sin(time * 4.4 + x * 0.05) * 5;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+    ctx.beginPath(); ctx.ellipse(0, 17, 17, 6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.translate(0, -8 + bob);
+    drawSunburst(ctx, 46, time * 0.9, 0.85);
+    ctx.fillStyle = '#7c2d12'; ctx.beginPath(); ctx.arc(0, 0, 24, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#f97316'; ctx.beginPath(); ctx.arc(0, 0, 21, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.arc(-3, -4, 16, 0, Math.PI * 2); ctx.fill();
+    ctx.rotate(-0.5);
+    ctx.lineJoin = 'round';
+    for (const [sx, sy, r] of [[-3, -10, 5], [-3, 10, 5], [5, 0, 9]]) {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+      ctx.beginPath(); ctx.moveTo(sx, sy - r * 0.6); ctx.lineTo(sx - r * 2, sy); ctx.lineTo(sx, sy + r * 0.6); ctx.closePath(); ctx.fill();
+      starPath(ctx, sx, sy, 5, r, r * 0.5);
+      ctx.strokeStyle = '#7c2d12'; ctx.lineWidth = 3.5; ctx.stroke();
+      ctx.fillStyle = '#fffbeb'; ctx.fill();
+    }
+    ctx.rotate(0.5);
+    itemLabel(ctx, '별빛 난사', 38 - bob, 14, '#fef08a');
+    ctx.restore();
+  }
+
+  const FEVER_COLORS = ['#fb7185', '#fb923c', '#fde047', '#4ade80', '#38bdf8', '#a78bfa'];
+
+  // 가운데에 떨어진 피버 별: 무지개 고리와 빛기둥을 두른 큰 별
+  function drawFeverItem(ctx, x, y, time) {
+    const bob = Math.sin(time * 3.6) * 6;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = 'rgba(255, 170, 40, 0.2)';
+    ctx.beginPath(); ctx.moveTo(-30, 14); ctx.lineTo(-46, -210); ctx.lineTo(46, -210); ctx.lineTo(30, 14); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-15, 14); ctx.lineTo(-23, -210); ctx.lineTo(23, -210); ctx.lineTo(15, 14); ctx.closePath(); ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = 'rgba(253, 224, 71, 0.3)';
+    ctx.beginPath(); ctx.ellipse(0, 18, 46, 17, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.translate(0, -18 + bob);
+    drawSunburst(ctx, 88, time * 0.7, 1);
+    ctx.lineWidth = 6;
+    for (let i = 0; i < 6; i++) {
+      const a = time * 1.6 + (Math.PI * 2 * i) / 6;
+      ctx.strokeStyle = FEVER_COLORS[i];
+      ctx.beginPath(); ctx.arc(0, 0, 37, a, a + Math.PI / 3 + 0.03); ctx.stroke();
+    }
+    const s = 1 + Math.sin(time * 6) * 0.05;
+    ctx.scale(s, s);
+    ctx.rotate(Math.sin(time * 2.2) * 0.14);
+    ctx.lineJoin = 'round';
+    starPath(ctx, 0, 0, 5, 31, 15.5);
+    ctx.strokeStyle = '#7c2d12'; ctx.lineWidth = 8; ctx.stroke();
+    ctx.fillStyle = '#fbbf24'; ctx.fill();
+    starPath(ctx, -1.5, -3, 5, 20, 10);
+    ctx.fillStyle = '#fef9c3'; ctx.fill();
+    ctx.rotate(-Math.sin(time * 2.2) * 0.14);
+    itemLabel(ctx, '피버 별', 54, 19, '#fef9c3');
+    ctx.restore();
+  }
+
+  // 피버 별이 떨어질 자리: 줄어드는 고리와 남은 초
+  function drawFeverLanding(ctx, x, y, left, time) {
+    const sec = Math.ceil(left);
+    const q = sec - left; // 이번 1초에서 흐른 비율
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = 'rgba(255, 170, 40, 0.32)';
+    ctx.beginPath(); ctx.ellipse(0, 0, 58, 40, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.setLineDash([14, 10]);
+    ctx.lineDashOffset = -time * 40;
+    ctx.strokeStyle = '#fde047'; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.ellipse(0, 0, 58, 40, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 1 - q * 0.7;
+    ctx.strokeStyle = '#fffbeb'; ctx.lineWidth = 4;
+    const k = 1.9 - q * 0.9;
+    ctx.beginPath(); ctx.ellipse(0, 0, 58 * k, 40 * k, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.globalAlpha = 1;
+    itemLabel(ctx, String(sec), 0, 40, '#fef08a');
+    ctx.restore();
+  }
+
+  // 별빛 난사 중인 캐릭터를 두르는 빛. (0, 0)이 몸 가운데. left가 1초 아래면 옅어진다
+  function drawBlitzAura(ctx, r, time, left, mine) {
+    const a = Math.min(1, 0.35 + left * 0.65) * (mine ? 1 : 0.85);
+    ctx.save();
+    ctx.globalAlpha *= a;
+    ctx.translate(0, -4);
+    drawSunburst(ctx, r + 34, time * 2.4, 0.9);
+    ctx.strokeStyle = '#fff7cc'; ctx.lineWidth = 3.5;
+    ctx.beginPath(); ctx.arc(0, 0, r + 13 + Math.sin(time * 9) * 2, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 1.5; ctx.lineJoin = 'round';
+    for (let i = 0; i < 3; i++) {
+      const t = time * 5 + (Math.PI * 2 * i) / 3;
+      starPath(ctx, Math.cos(t) * (r + 18), Math.sin(t) * (r + 18) * 0.62, 5, 7, 3.4);
+      ctx.fillStyle = '#fffbeb'; ctx.fill(); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // 내가 별빛 난사 중일 때 화면 가장자리에 두르는 금빛 테두리
+  function drawBlitzFrame(ctx, width, height, left, time) {
+    const a = Math.min(1, left) * (0.8 + 0.2 * Math.sin(time * 8));
+    ctx.save();
+    ctx.globalAlpha *= a;
+    ctx.globalCompositeOperation = 'lighter';
+    for (const [w, c] of [[52, 'rgba(255, 140, 20, 0.1)'], [36, 'rgba(255, 150, 30, 0.12)'], [22, 'rgba(255, 170, 40, 0.18)'], [10, 'rgba(255, 215, 110, 0.6)']]) {
+      ctx.lineWidth = w; ctx.strokeStyle = c; ctx.strokeRect(0, 0, width, height);
+    }
+    ctx.restore();
+  }
+
   function drawStyledProjectile(ctx, p, time) {
     const r = p.radius || 9;
     const prog = p.prog ?? 0.4;
@@ -732,6 +1055,26 @@ window.Starlight.FX = (() => {
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 1.8;
       ctx.beginPath(); ctx.arc(-2, 0, r * 1.05, -0.7, 0.7); ctx.stroke();
+    } else if (shape === 'gear') {
+      // 🔧 볼트: 빙글빙글 도는 톱니바퀴!
+      ctx.rotate(time * 13);
+      gearPath(ctx, r + 2.5, 8);
+      ctx.fillStyle = '#7c2d12';
+      ctx.fill();
+      gearPath(ctx, r + 0.5, 8);
+      ctx.fillStyle = p.color;
+      ctx.fill();
+      ctx.strokeStyle = p.glow;
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.6, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#7c2d12';
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.32, 0, Math.PI * 2); ctx.fill();
+    } else if (shape === 'bolt') {
+      // 🤖 로봇 너트: 하늘색 전기 탄
+      ctx.fillStyle = p.color;
+      ctx.beginPath(); ctx.ellipse(0, 0, r * 1.45, r * 0.8, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.ellipse(r * 0.25, 0, r * 0.8, r * 0.4, 0, 0, Math.PI * 2); ctx.fill();
     } else if (shape === 'boss_storm') {
       // ⚡ 번개 대왕 탄환: 지직거리는 번개 화살!
       const jitter = Math.sin(time * 42 + p.x) * 3.5;
@@ -825,9 +1168,10 @@ window.Starlight.FX = (() => {
     if (lb.alphaMult !== undefined && lb.alphaMult < 1) ctx.globalAlpha = lb.alphaMult;
     // 착탄 예고 (회복 꽃밭 vs 페인트 물감)
     const isHeal = lb.k === 'heal_garden';
-    ctx.fillStyle = isHeal ? 'rgba(74, 222, 128, 0.24)' : 'rgba(168, 85, 247, 0.22)';
+    const isRobot = lb.k === 'robot';
+    ctx.fillStyle = isHeal ? 'rgba(74, 222, 128, 0.24)' : isRobot ? 'rgba(251, 146, 60, 0.26)' : 'rgba(168, 85, 247, 0.22)';
     ctx.beginPath(); ctx.arc(lb.tx, lb.ty, lb.r * t, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = isHeal ? '#4ade80' : '#c084fc';
+    ctx.strokeStyle = isHeal ? '#4ade80' : isRobot ? '#fdba74' : '#c084fc';
     ctx.lineWidth = 2.5;
     ctx.beginPath(); ctx.arc(lb.tx, lb.ty, lb.r, 0, Math.PI * 2); ctx.stroke();
 
@@ -838,6 +1182,13 @@ window.Starlight.FX = (() => {
 
     // 공중에서 회전하며 날아가는 풍선 / 치유 씨앗!
     ctx.translate(x, y - z);
+    if (isRobot) {
+      ctx.rotate((lb.tx < lb.sx ? -1 : 1) * t * Math.PI * 2);
+      ctx.scale(lb.tx < lb.sx ? -1 : 1, 1);
+      drawRobotBody(ctx, 48, false, false);
+      ctx.restore();
+      return;
+    }
     ctx.rotate(time * 9);
     const stretch = 1 + Math.abs(Math.cos(t * Math.PI)) * 0.22;
     ctx.scale(stretch, 2 - stretch);
@@ -917,6 +1268,14 @@ window.Starlight.FX = (() => {
   // fx: { kind, x, y, angle, radius, color, accent, life, maxLife, label }
   // =====================================================================
   function drawSuperEffect(ctx, fx, time) {
+    const age = fx.maxLife - fx.life;
+    const vis = fx.alphaMult ?? 1;
+    if (fx.kind === 'pick_burst') {
+      drawPixelFx(ctx, 'pick', PICK_VARIANT[fx.color] ?? 1, age, fx.x, fx.y, 1.6, vis);
+      return;
+    }
+    if (fx.kind === 'super_impact' && drawPixelFx(ctx, 'crit', 0, age, fx.x, fx.y, 2.7 * (fx.radius || 128) / 128, vis, fx.angle || 0)) return;
+    if (fx.kind === 'bloom_mandala' && drawPixelFx(ctx, 'bloom', 0, age, fx.x, fx.y + 12, (fx.radius || 150) / 104, vis)) return;
     const prog = 1 - Math.max(0, fx.life / Math.max(0.01, fx.maxLife));
     const easeOut = 1 - Math.pow(1 - prog, 3);
     const alpha = Math.max(0, 1 - prog) * (fx.alphaMult ?? 1);
@@ -946,6 +1305,29 @@ window.Starlight.FX = (() => {
       ctx.arc(0, 0, r * 1.15, time * 7, time * 7 + Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
+    } else if (fx.kind === 'robot_land') {
+      // 🔧 볼트 궁극기: 로봇이 쿵 내려앉으며 먼지 고리와 톱니바퀴가 튄다!
+      const R = (fx.radius || 46) * (0.6 + 1.25 * easeOut);
+      ctx.globalAlpha = alpha * 0.8;
+      ctx.strokeStyle = '#fed7aa';
+      ctx.lineWidth = 9 * (1 - prog) + 1.5;
+      ctx.beginPath(); ctx.ellipse(0, 12, R, R * 0.56, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 4 * (1 - prog) + 1;
+      ctx.beginPath(); ctx.ellipse(0, 12, R * 0.72, R * 0.4, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.globalAlpha = Math.min(1, alpha * 1.5);
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI) / 3 + 0.4;
+        ctx.save();
+        ctx.translate(Math.cos(a) * R * 1.05, Math.sin(a) * R * 0.62 - Math.sin(prog * Math.PI) * 26);
+        ctx.rotate(time * 9 + i);
+        gearPath(ctx, 8 + (i % 2) * 3, 7);
+        ctx.fillStyle = i % 2 ? '#fbbf24' : '#94a3b8';
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 2;
+        ctx.fill(); ctx.stroke();
+        ctx.restore();
+      }
     } else if (fx.kind === 'tsunami_crown') {
       // 💧 스플래시 궁극기 착지: 8갈래 거대 쓰나미 물기둥 왕관 + 하얀 파도 거품!
       const maxR = (fx.radius || 135) * 1.18;
@@ -1227,6 +1609,11 @@ window.Starlight.FX = (() => {
     const x = f.x + (f.tx - f.x) * slide;
     const y = f.y + (f.ty - f.y) * slide;
     const cy = -size * 0.17;
+    const poof = f.t >= POOF_AT && !!pixelFxSheet('poof');
+    if (poof && f.t >= POOF_AT + 0.08) { // 몸이 연기로 바뀌었다
+      drawPixelFx(ctx, 'poof', 0, f.t - POOF_AT, x, y + 2, 1.5, (f.dur - f.t) / 0.3);
+      return;
+    }
     ctx.save();
     ctx.translate(x, y);
     ctx.globalAlpha = Math.max(0, Math.min(1, (f.dur - f.t) / 0.45));
@@ -1277,6 +1664,7 @@ window.Starlight.FX = (() => {
       }
     }
     ctx.restore();
+    if (poof) drawPixelFx(ctx, 'poof', 0, f.t - POOF_AT, x, y + 2, 1.5);
   }
 
   // ===== 쇼다운 시작 카운트다운 (3 · 2 · 1 · 시작!) =====
@@ -1812,11 +2200,27 @@ window.Starlight.FX = (() => {
     drawBossBeamLaneTelegraph,
     drawBossChargeLaneTelegraph,
     drawBossWindupGlow,
+    SPAWN_IN_SEC,
+    pixelFxSheet,
+    pixelFxDur,
+    fxLife,
+    makeHitSpark,
+    makePickBurst,
+    drawGroundSlam,
+    drawSpawnIn,
+    fallDur,
     drawVfxHitSpark,
     drawVfxLightning,
     drawBossPhase2Aura,
     drawStyledProjectile,
     drawStyledLobbed,
+    drawRobot,
+    drawBlitzItem,
+    drawFeverItem,
+    drawFeverLanding,
+    drawMinimapLanding,
+    drawBlitzAura,
+    drawBlitzFrame,
     drawBossDefeatRays,
     drawSuperEffect,
     drawSuperCallout,

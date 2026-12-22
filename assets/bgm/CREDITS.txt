@@ -13,3 +13,9 @@ Included Tracks:
    Licensed under Creative Commons: By Attribution 4.0 License
 4. bgm_intense.mp3 — "Clash Defiant" Kevin MacLeod (incompetech.com)
    Licensed under Creative Commons: By Attribution 4.0 License
+
+--------------------------------------------------
+2026-12-23: 게임에서 지금 쓰는 배경 음악은 아래 세 곡입니다.
+ace_lobby.mp3, ace_battle.mp3, ace_final.mp3
+ACE Music V1 Flash로 이 게임을 위해 직접 만든 곡입니다.
+위의 bgm_*.mp3 네 곡은 게임에서 더 이상 재생하지 않습니다.

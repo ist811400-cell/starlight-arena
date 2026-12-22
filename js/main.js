@@ -799,6 +799,7 @@
         const s = p.shieldTimer;
         pills.push(`<span class="buff-pill buff-shield${s <= 2 ? ' low' : ''}">🛡️ 방패 ${s.toFixed(1)}s</span>`);
       }
+      if ((p.blitzTimer || 0) > 0.05) pills.unshift(`<span class="buff-pill buff-blitz">💫 별빛 난사 ${p.blitzTimer.toFixed(1)}s</span>`);
       if ((p.furyBuffTimer || 0) > 0.05) {
         const s = p.furyBuffTimer;
         pills.push(`<span class="buff-pill buff-fury${s <= 2 ? ' low' : ''}">🔥 광폭 ${s.toFixed(1)}s</span>`);
@@ -1232,7 +1233,7 @@
         const isBrFinal = engine.mode === CONFIG.MODES.BATTLE_ROYALE && engine.royaleAlive <= 4;
         Audio.setBgmRate((isPhase2OrBelow || isBrFinal) ? 1.08 : 1.0);
         const intenseNow = (engine.mode === CONFIG.MODES.BOSS_RAID && engine.boss && engine.boss.phase >= 3)
-          || (engine.mode === CONFIG.MODES.STAR_GRAB && engine.timeLeft <= 20)
+          || (engine.mode === CONFIG.MODES.STAR_GRAB && engine.timeLeft <= 30)
           || isBrFinal;
         const baseTrack = engine.mode === CONFIG.MODES.BATTLE_ROYALE ? 'royale' : 'battle';
         Audio.setBgmIntensity(intenseNow ? 'intense' : baseTrack);

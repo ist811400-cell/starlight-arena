@@ -378,7 +378,7 @@ input {
 
 .character-grid {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   gap: 8px;
   margin-bottom: 14px;
 }
@@ -2207,6 +2207,12 @@ input {
   border-color: #fb7185;
   color: #ffe4e6;
   background: linear-gradient(180deg, rgba(159, 18, 57, 0.92), rgba(15, 23, 42, 0.94));
+}
+
+.buff-pill.buff-blitz {
+  background: linear-gradient(180deg, #f59e0b, #92400e);
+  color: #fffbeb;
+  border-color: #fde68a;
 }
 
 .buff-pill.low {

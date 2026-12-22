@@ -211,6 +211,11 @@ wss.on('connection', (client) => {
       return;
     }
 
+    if (msg.type === 'pick_team' && client.role === 'student') {
+      sim.pickSeat(client.id, msg.team);
+      return;
+    }
+
     // 교사 전용 제어 명령 (PIN 인증된 teacher만 허용)
     if (msg.type === 'host_cmd' && client.role === 'teacher') {
       const cmd = msg.cmd;
@@ -225,6 +230,12 @@ wss.on('connection', (client) => {
         const tc = clientById.get(msg.targetId);
         if (tc) { tc.send({ type: 'kicked' }); tc.close(); }
         sim.removePlayer(msg.targetId);
+      } else if (cmd === 'set_team') {
+        sim.setSeat(msg.targetId, msg.team);
+      } else if (cmd === 'unlock_team') {
+        sim.unlockSeat(msg.targetId);
+      } else if (cmd === 'shuffle_teams') {
+        sim.shuffleSeats();
       } else if (cmd === 'update_settings') {
         sim.updateSettings(msg.settings || {});
       } else if (cmd === 'force_next_stage') {

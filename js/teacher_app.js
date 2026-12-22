@@ -18,6 +18,7 @@
   let bossIntroTimeLeft = 0;
   let bossIntroDur = 4.5;
   let soundOn = true;
+  let gqEndAt = 0; // 학급 퀴즈가 끝나는 시각. 0이면 세지 않는다
   let bgmOn = true; // 교사 전자칠판 기본값: BGM ON + 전체 효과음 ON
   Audio.setRoleProfile('teacher');
   let lastBoardUpdateTs = 0;
@@ -53,6 +54,8 @@
     btnModeStar: document.getElementById('t-mode-star'),
     btnModeKill: document.getElementById('t-mode-kill'),
     bossLineup: document.getElementById('t-boss-lineup'),
+    btnShuffle: document.getElementById('t-btn-shuffle'),
+    btnTeamPick: document.getElementById('t-btn-teampick'),
     btnAddBots: document.getElementById('t-btn-add-bots'),
     btnClearBots: document.getElementById('t-btn-clear-bots'),
 
@@ -272,6 +275,29 @@
     if (!lobby) renderer.resize();
   }
 
+  // 들어온 학생 이름표. 팀전에서는 두 팀으로 나누어 보여 주고, 이름을 누르면 다른 팀으로 옮긴다
+  let rosterHtml = '';
+  function renderRoster(roster, isTeam) {
+    const n = roster.length;
+    const face = (p) => `<img src="assets/sprites/char_${esc(p.charId || 'spark')}.png" alt="" style="--c:${esc(p.color || '#4aa8f5')}" /><span>${esc(p.name)}</span>`;
+    const kick = '<button data-act="kick" title="내보내기" aria-label="내보내기">✕</button>';
+    const teamChip = (p, to) => `<div class="th-chip" data-id="${esc(p.id)}"><button class="mv" data-act="move" data-to="${to}" title="${esc(p.name)} · ${to === 'red' ? '빨강' : '파랑'} 팀으로 옮기기">${face(p)}</button>${p.seatLock ? `<button class="lk" data-act="unlock" title="고정 풀기" aria-label="고정 풀기">${icon('lock')}</button>` : ''}${kick}</div>`;
+    const teamBox = (side, to, label) => {
+      const list = roster.filter((p) => p.seat === side);
+      return `<section class="th-team ${side}"><h3 class="sl-ink">${label} 팀 <b>${list.length}</b>명</h3><div class="th-team-list">${list.map((p) => teamChip(p, to)).join('')}</div></section>`;
+    };
+    const html = n === 0
+      ? '<div class="th-empty">아직 아무도 없어요.<br />학생이 들어오면 여기에 보여요. 혼자 시험할 때는 연습 봇을 넣어 보세요.</div>'
+      : (isTeam
+        ? teamBox('blue', 'red', '파랑') + teamBox('red', 'blue', '빨강')
+        : roster.map((p) => `<div class="th-chip" data-id="${esc(p.id)}" title="${esc(p.name)}">${face(p)}${kick}</div>`).join(''));
+    el.rosterGrid.dataset.size = n <= 12 ? 'l' : (n <= 20 ? 'm' : 's'); // 적을수록 이름표를 크게
+    el.rosterGrid.classList.toggle('teams', isTeam && n > 0);
+    if (html === rosterHtml) return; // 바뀐 것이 없으면 그대로 둔다 (누르는 도중에 단추가 사라지지 않게)
+    rosterHtml = html;
+    el.rosterGrid.innerHTML = html;
+  }
+
   function applyLobby(lobby) {
     if (lobby.settings) currentSettings = { ...currentSettings, ...lobby.settings };
     if (lobby.subjects) serverSubjects = lobby.subjects;
@@ -289,16 +315,15 @@
     el.btnStart.querySelector('b').textContent = isTeam ? '팀전 시작!' : (isBR ? '쇼다운 시작!' : '레이드 시작!');
     el.modeLabel.textContent = { battle_royale: '16인 별빛 쇼다운', team_star: '별 모으기 팀전', team_kill: '처치 대결 팀전' }[currentSettings.gameMode] || '학급 협동 레이드';
 
-    const estHp = Math.round(52000 * (0.35 + Math.max(1, n) * 0.19));
     const teamRule = currentSettings.gameMode === 'team_star'
       ? '가운데에서 나오는 별을 모아 끝까지 지키는 팀이 이겨요'
-      : '상대 팀을 정해진 횟수만큼 먼저 쓰러뜨리는 팀이 이겨요';
+      : '상대를 쓰러뜨려 점수를 모아요. 막판 30초에는 점수가 두 배, 앞선 팀의 왕관을 잡으면 현상금! 끝날 때 앞선 팀이 이겨요';
     el.scaleHint.textContent = isTeam
-      ? `${teamRule}. 쓰러져도 다시 나와요. 팀은 자동으로 나뉘고, 10명보다 적거나 홀수면 봇이 채워요.`
+      ? `${teamRule}. 이름을 누르면 다른 팀으로 옮기고 고정해요. 두 팀 인원이 다르면 봇이 채워요.`
       : isBR
       ? '마지막까지 남는 한 명이 이겨요. 16명보다 적으면 빈자리는 봇이 채워요.'
       : (n > 0
-        ? `${n}명에 맞춘 1단계 보스 체력은 약 ${estHp.toLocaleString()}, 협동 퀴즈는 ${Math.max(1, Math.ceil(n * (currentSettings.coopPassRate / 100)))}명이 맞히면 통과해요.`
+        ? `${n}명에 맞춘 1단계 보스 체력은 ${(lobby.firstBossHp || 0).toLocaleString()}, 협동 퀴즈는 ${Math.max(1, Math.ceil(n * (currentSettings.coopPassRate / 100)))}명이 맞히면 통과해요.`
         : '인원수에 맞춰 보스 체력과 패턴이 저절로 맞춰져요.');
 
     if (lobby.bestRecord && lobby.bestRecord.clearedStages > 0) {
@@ -318,23 +343,13 @@
       ['book', currentSettings.quizEnabled ? `퀴즈 켬 (${esc(currentSettings.quizSubject)})` : '퀴즈 끔']
     ].map(([ic, t]) => `<span>${icon(ic)}${t}</span>`).join('');
 
-    el.rosterGrid.innerHTML = '';
-    el.rosterGrid.dataset.size = n <= 12 ? 'l' : (n <= 20 ? 'm' : 's'); // 적을수록 이름표를 크게
-    if (roster.length === 0) {
-      el.rosterGrid.innerHTML = '<div class="th-empty">아직 아무도 없어요.<br />학생이 들어오면 여기에 보여요. 혼자 시험할 때는 연습 봇을 넣어 보세요.</div>';
-    } else {
-      roster.forEach((p) => {
-        const chip = document.createElement('div');
-        chip.className = 'th-chip';
-        chip.innerHTML = `<img src="assets/sprites/char_${esc(p.charId || 'spark')}.png" alt="" /><span>${esc(p.name)}</span><button title="내보내기" aria-label="내보내기">✕</button>`;
-        chip.querySelector('img').style.setProperty('--c', p.color || '#4aa8f5');
-        chip.title = p.name;
-        chip.querySelector('button').addEventListener('click', () => {
-          sendHost('kick_player', { targetId: p.id });
-        });
-        el.rosterGrid.appendChild(chip);
-      });
-    }
+    const teamPick = currentSettings.teamPick !== false;
+    el.btnShuffle.classList.toggle('hidden', !isTeam);
+    el.btnTeamPick.classList.toggle('hidden', !isTeam);
+    el.btnTeamPick.classList.toggle('off', !teamPick);
+    el.btnTeamPick.setAttribute('aria-pressed', String(teamPick));
+    el.btnTeamPick.querySelector('span').textContent = `학생이 고르기 ${teamPick ? '켬' : '끔'}`;
+    renderRoster(roster, isTeam);
 
     const inMatch = lobby.state === 'boss_intro' || lobby.state === 'playing' || lobby.state === 'paused' || lobby.state === 'global_quiz' || lobby.state === 'stage_clear';
     if (inMatch) goScene('match');
@@ -513,6 +528,7 @@
     if (msg.type === 'global_quiz_start') {
       Audio.playShieldUp();
       Audio.duckBgm('quiz');
+      gqEndAt = performance.now() + msg.timeLimit * 1000;
       el.tgqSubject.textContent = msg.subject;
       el.tgqTag.innerHTML = msg.kind === 'ultimate'
         ? `<span class="qbi qbi-sm qbi-shield" aria-hidden="true"></span> [${esc(msg.ultimateName)}] 전원 동시 협동 저지! (목표 ${msg.target}명)`
@@ -532,16 +548,13 @@
     }
     if (msg.type === 'global_quiz_progress') {
       el.tgqProgText.textContent = `우리 반 정답: ${msg.correct} / 목표 ${msg.target}명 (응답 ${msg.answered}/${msg.total})`;
-      el.tgqTimerText.textContent = `${Math.ceil(msg.timeLeft)}초`;
+      gqEndAt = performance.now() + msg.timeLeft * 1000;
       el.tgqProgFill.style.width = `${Math.min(100, (msg.correct / Math.max(1, msg.target)) * 100)}%`;
-      const isUrg = msg.timeLeft <= 3.0;
-      const gqCard = el.gqModal.querySelector('.coop-quiz-card');
-      const gqWrap = el.gqModal.querySelector('.coop-progress-wrap');
-      if (gqCard) gqCard.classList.toggle('urgent-3s', isUrg);
-      if (gqWrap) gqWrap.classList.toggle('urgent-3s', isUrg);
+      tickGqTimer();
       return;
     }
     if (msg.type === 'global_quiz_reveal') {
+      gqEndAt = 0;
       const items = el.tgqChoices.querySelectorAll('.quiz-choice-btn');
       if (items[msg.correctIndex]) items[msg.correctIndex].classList.add('correct');
       const gqCard = el.gqModal.querySelector('.coop-quiz-card');
@@ -625,8 +638,8 @@
         resIcon = draw ? 'people' : 'trophy';
         win = !draw;
         el.resSub.textContent = ''; // 점수는 바로 위 줄에 나온다
-        el.resTitle.textContent = draw ? '두 팀 무승부!' : `${r.winner === 'blue' ? '파랑 팀' : '빨강 팀'} 승리!`;
-        el.resPill.textContent = `${r.gameMode === 'team_star' ? '모은 별' : '처치'} · 파랑 ${r.scores.blue} : ${r.scores.red} 빨강`;
+        el.resTitle.textContent = draw ? '두 팀 무승부!' : `${r.winner === 'blue' ? '파랑 팀' : '빨강 팀'} ${r.comeback ? '역전승' : '승리'}!`;
+        el.resPill.textContent = `${r.gameMode === 'team_star' ? '모은 별' : '점수'} · 파랑 ${r.scores.blue} : ${r.scores.red} 빨강`;
       } else {
         el.resPill.textContent = isBR
           ? `참여 ${r.playerCount}명 · 우승자 파워 스타 ${r.championStars || 0}개`
@@ -643,7 +656,7 @@
     }
   }
 
-  const BADGE_ICONS = { '🏆': 'trophy', '⭐': 'star', '💥': 'ko', '🎯': 'shot', '📚': 'book', '🤝': 'hand', '🌸': 'support', '💚': 'support', '🔥': 'power' };
+  const BADGE_ICONS = { '🏆': 'trophy', '👑': 'trophy', '⭐': 'star', '💥': 'ko', '🎯': 'shot', '📚': 'book', '🤝': 'hand', '🌸': 'support', '💚': 'support', '🔥': 'power' };
 
   // 무대에 세울 세 명: 쇼다운은 우승자 먼저, 팀전은 이긴 팀에서, 나머지는 칭찬 배지를 받은 학생
   function resultHeroes(r) {
@@ -668,6 +681,7 @@
       if (ev.k === 'crate') { Audio.playCrateBreak(); continue; }
       if (ev.k !== 'sfx') continue;
       if (ev.n.startsWith('shoot_')) Audio.playShoot(ev.n.slice(6));
+      else if (ev.n === 'robot_break') Audio.playRobotEnd(true);
       else if (ev.n === 'player_hurt') Audio.playPlayerHurt();
       else if (ev.n.startsWith('bs_')) {
         const parts = ev.n.split('_');
@@ -691,6 +705,7 @@
       else if (ev.n === 'start_count') Audio.playCountdown(false);
       else if (ev.n === 'match_start') Audio.playMatchStart();
       else if (ev.n === 'power_star') Audio.playPowerStar(2);
+      else if (ev.n.startsWith('fever_')) Audio.playFever(ev.n.slice(6));
       else if (ev.n.startsWith('buff_') && Audio.playBuffPickup) Audio.playBuffPickup(ev.n.slice(5));
       else if (ev.n === 'kill_chime') Audio.playKillChime(2);
       else if (ev.n === 'gas_warn' && Audio.playGasWarn) Audio.playGasWarn();
@@ -760,8 +775,8 @@
       setTHud('twT', el.spTeamTimer, `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`);
       setTHud('twG', el.spTeamGoal, tw.ct
         ? `${tw.ct === 2 ? '빨강 팀' : '파랑 팀'} 승리까지 ${tw.cs}초!`
-        : (tw.k === 'star' ? `별 ${tw.g}개 모으기` : `먼저 ${tw.g}번 처치`));
-      const goalCls = tw.ct ? 'countdown-pill' : 'team-goal';
+        : (tw.k === 'star' ? `별 ${tw.g}개 모으기` : (tw.fp ? `막판! 한 번에 ${tw.fp}점` : `${tw.g}점이면 막판`)));
+      const goalCls = tw.ct || tw.fp ? 'countdown-pill' : 'team-goal';
       if (teacherHudCache.twC !== goalCls) { teacherHudCache.twC = goalCls; el.spTeamGoal.className = goalCls; }
       const hot = tw.ct || snap.tl <= 30;
       Audio.setBgmRate(hot ? 1.08 : 1.0);
@@ -850,6 +865,20 @@
   el.btnPauseLobby.addEventListener('click', () => { Audio.playClick(); sendHost('return_lobby'); });
   el.btnResLobby.addEventListener('click', () => { Audio.playClick(); sendHost('return_lobby'); });
   el.btnForceNext.addEventListener('click', () => { Audio.playClick(); sendHost('force_next_stage'); });
+  el.rosterGrid.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-act]');
+    if (!btn) return;
+    const targetId = btn.closest('.th-chip').dataset.id;
+    Audio.playClick();
+    if (btn.dataset.act === 'kick') sendHost('kick_player', { targetId });
+    else if (btn.dataset.act === 'move') sendHost('set_team', { targetId, team: btn.dataset.to });
+    else sendHost('unlock_team', { targetId });
+  });
+  el.btnShuffle.addEventListener('click', () => { Audio.playClick(); sendHost('shuffle_teams'); });
+  el.btnTeamPick.addEventListener('click', () => {
+    Audio.playClick();
+    sendHost('update_settings', { settings: { teamPick: currentSettings.teamPick === false } });
+  });
   el.btnAddBots.addEventListener('click', () => { Audio.playClick(); sendHost('add_bots', { count: 5 }); });
   el.btnClearBots.addEventListener('click', () => { Audio.playClick(); sendHost('clear_bots'); });
 
@@ -1014,6 +1043,15 @@
 
   let lastTs = performance.now();
   let lastIntroDomTs = 0;
+  // 학급 퀴즈의 남은 시간. 서버는 누가 답할 때만 알려 주므로 그 사이는 화면이 스스로 센다
+  let lastGqDomTs = 0;
+  function tickGqTimer() {
+    if (!gqEndAt) return;
+    if (el.gqModal.classList.contains('hidden')) { gqEndAt = 0; return; }
+    const left = Math.max(0, (gqEndAt - performance.now()) / 1000);
+    el.tgqTimerText.textContent = `${Math.ceil(left)}초`;
+    el.gqModal.querySelectorAll('.coop-quiz-card, .coop-progress-wrap').forEach((n) => n.classList.toggle('urgent-3s', left <= 3));
+  }
   function frame(ts) {
     const dt = Math.min(0.05, (ts - lastTs) / 1000);
     lastTs = ts;
@@ -1027,6 +1065,7 @@
         if (txt) txt.textContent = `${Math.max(1, Math.ceil(bossIntroTimeLeft))}초 후 전투 시작!`;
       }
     }
+    if (ts - lastGqDomTs >= 100) { lastGqDomTs = ts; tickGqTimer(); }
     if (!el.spectateView.classList.contains('hidden')) {
       renderer.render(latestSnap, dt);
     }

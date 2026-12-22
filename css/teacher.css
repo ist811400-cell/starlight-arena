@@ -309,3 +309,42 @@
 #t-vote-modal .vote-count-badge { margin-top: auto; }
 .th-res .res-badges .badge-detail { white-space: normal; word-break: keep-all; line-height: 1.3; }
 .th-res .res-sub:empty { display: none; }
+
+/* ===== 대기실: 팀 나누기 ===== */
+.th-btn.off { filter: grayscale(0.75) brightness(0.85); }
+.th-grid.teams, .th-grid.teams[data-size] { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); align-content: stretch; gap: calc(12 * var(--u)); overflow: hidden; }
+.th-team { min-width: 0; min-height: 0; display: flex; flex-direction: column; border: calc(3 * var(--u)) solid var(--ink); border-radius: calc(12 * var(--u)); overflow: hidden; background: #18306e; }
+.th-team.red { background: #6b1a3a; }
+.th-team h3 { margin: 0; padding: calc(3 * var(--u)) calc(12 * var(--u)) calc(4 * var(--u)); font-size: calc(20 * var(--u)); text-align: center; background: linear-gradient(180deg, #4aa8f5, #1f58b8); border-bottom: calc(3 * var(--u)) solid var(--ink); }
+.th-team.red h3 { background: linear-gradient(180deg, #ff7f8d, #b8263f); }
+.th-team h3 b { color: var(--gold1); font-size: 1.2em; }
+.th-team-list { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--gold2) transparent; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: calc(6 * var(--u)); padding: calc(7 * var(--u)); }
+.teacher-shell .th-chip button.mv { flex: 1; min-width: 0; width: auto; height: 100%; display: flex; align-items: center; gap: calc(6 * var(--u)); padding: 0; font: inherit; color: inherit; opacity: 1; text-align: left; cursor: pointer; }
+.teacher-shell .th-chip button.mv:hover { background: rgba(255, 255, 255, 0.14); color: #fff; }
+.teacher-shell .th-chip button.lk { display: grid; place-items: center; opacity: 1; padding: 0; cursor: pointer; }
+.th-chip button.lk .sl-ico { font-size: calc(19 * var(--u)); }
+.teacher-shell .th-chip button.lk:hover { background: rgba(255, 255, 255, 0.2); }
+.th-grid.teams[data-size='l'] .th-chip { height: calc(48 * var(--u)); }
+.th-grid.teams[data-size='l'] .th-chip img { width: calc(38 * var(--u)); height: calc(38 * var(--u)); }
+.th-grid.teams[data-size='l'] .th-chip span { font-size: calc(19 * var(--u)); }
+.th-grid.teams[data-size='s'] .th-team-list { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(4 * var(--u)); padding: calc(5 * var(--u)); }
+.th-grid.teams[data-size='s'] .th-chip { height: calc(34 * var(--u)); padding: 0 calc(2 * var(--u)) 0 calc(8 * var(--u)); border-radius: calc(9 * var(--u)); gap: calc(2 * var(--u)); }
+.th-grid.teams[data-size='s'] .th-chip img { display: none; }
+.th-grid.teams[data-size='s'] .th-chip span { font-size: calc(16 * var(--u)); }
+.teacher-shell .th-grid.teams[data-size='s'] .th-chip button:not(.mv) { width: calc(20 * var(--u)); }
+@media (max-aspect-ratio: 3/2) {
+  .th-grid.teams[data-size='s'] .th-chip { padding-left: calc(5 * var(--u)); gap: 0; }
+  .th-grid.teams[data-size='s'] .th-chip span { font-size: calc(15 * var(--u)); }
+  .teacher-shell .th-grid.teams[data-size='s'] .th-chip button:not(.mv) { width: calc(16 * var(--u)); }
+  .th-grid.teams[data-size='s'] .th-chip button.lk .sl-ico { font-size: calc(15 * var(--u)); }
+}
+@media (max-aspect-ratio: 1/1) {
+  .th-grid.teams, .th-grid.teams[data-size] { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto; overflow: visible; }
+  .th-grid.teams .th-team-list, .th-grid.teams[data-size='s'] .th-team-list { grid-template-columns: minmax(0, 1fr); overflow: visible; }
+}
+.th-btn.hidden { display: none !important; }
+.th-roster-head h2 { white-space: nowrap; }
+@media (max-aspect-ratio: 1/1) {
+  .th-roster-head { flex-wrap: wrap; }
+  .th-roster-btns { flex-wrap: wrap; }
+}

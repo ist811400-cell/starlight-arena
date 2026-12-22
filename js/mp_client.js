@@ -34,6 +34,7 @@
   let pqTimer = 0;
   let activeGQ = null;
   let gqAnswered = false;
+  let gqEndAt = 0; // 학급 퀴즈가 끝나는 시각. 0이면 세지 않는다
   let myVote = null;
   let bossIntroTimeLeft = 0;
   let bossIntroDur = 4.5;
@@ -50,6 +51,11 @@
     hero: document.getElementById('stu-hero'),
     rosterCount: document.getElementById('stu-roster-count'),
     rosterPills: document.getElementById('stu-roster-pills'),
+    teams: document.getElementById('stu-teams'),
+    teamNum: { blue: document.getElementById('stu-blue-num'), red: document.getElementById('stu-red-num') },
+    teamList: { blue: document.getElementById('stu-blue-list'), red: document.getElementById('stu-red-list') },
+    teamBtn: document.getElementById('stu-team-btn'),
+    teamNote: document.getElementById('stu-team-note'),
     charGrid: document.getElementById('stu-char-grid'),
     charDetail: document.getElementById('stu-char-detail'),
     btnBgmLobby: document.getElementById('btn-bgm-student'),
@@ -208,6 +214,9 @@
     el.hero.classList.add(kind);
   }
 
+  const SEAT_NAME = { blue: '파랑', red: '빨강' };
+  let mySeat = ''; // 팀전 대기실에서 내가 앉은 팀 (팀전이 아니면 빈칸)
+
   function updateJoinUi() {
     const renaming = joined && (el.nameInput.value.trim() || '학생') !== sentName;
     el.btnJoin.classList.toggle('wait', !connected);
@@ -217,7 +226,7 @@
     el.connBadge.classList.toggle('off', !connected);
     el.connText.textContent = !connected
       ? '교실에 연결하는 중...'
-      : (joined ? '선생님이 시작하면 바로 출발해요!' : '이름을 쓰고 입장해요');
+      : (joined ? (mySeat ? `나는 ${SEAT_NAME[mySeat]} 팀! 선생님이 시작하면 출발해요` : '선생님이 시작하면 바로 출발해요!') : '이름을 쓰고 입장해요');
   }
 
   function renderChars() {
@@ -532,6 +541,7 @@
       renderer.onSnapshot(msg, performance.now());
       renderer.ingestEvents(msg.ev, !!msg.angDeg);
       handleSfx(msg.ev);
+      robotSfx(msg.rb);
       if (joined && el.lobby.classList.contains('active') && (msg.st === 'boss_intro' || msg.st === 'playing' || msg.st === 'global_quiz')) {
         enterGameUI();
       }
@@ -604,6 +614,7 @@
       activePQ = null;
       activeGQ = msg;
       gqAnswered = false;
+      gqEndAt = performance.now() + msg.timeLimit * 1000;
       el.gqSubject.textContent = msg.subject;
       el.gqTitleTag.innerHTML = msg.kind === 'ultimate'
         ? `<span class="qbi qbi-sm qbi-shield" aria-hidden="true"></span> [${esc(msg.ultimateName)}] 전원 동시 저지! (${msg.passRate}% 이상)`
@@ -642,17 +653,14 @@
 
     if (msg.type === 'global_quiz_progress') {
       el.gqProgressText.textContent = `우리 반 정답: ${msg.correct} / 목표 ${msg.target}명 (응답 ${msg.answered}/${msg.total})`;
-      el.gqTimerText.textContent = `${Math.ceil(msg.timeLeft)}초`;
+      gqEndAt = performance.now() + msg.timeLeft * 1000;
       el.gqProgressFill.style.width = `${Math.min(100, (msg.correct / Math.max(1, msg.target)) * 100)}%`;
-      const isUrg = msg.timeLeft <= 3.0;
-      const gqCard = el.gqModal.querySelector('.coop-quiz-card');
-      const gqWrap = el.gqModal.querySelector('.coop-progress-wrap');
-      if (gqCard) gqCard.classList.toggle('urgent-3s', isUrg);
-      if (gqWrap) gqWrap.classList.toggle('urgent-3s', isUrg);
+      tickGqTimer();
       return;
     }
 
     if (msg.type === 'global_quiz_reveal') {
+      gqEndAt = 0;
       const btns = el.gqChoices.querySelectorAll('.quiz-choice-btn');
       btns.forEach((b, i) => { if (i === msg.correctIndex) b.classList.add('correct'); });
       const gqCard = el.gqModal.querySelector('.coop-quiz-card');
@@ -750,12 +758,12 @@
         const my = (r.members && r.members[myId]) || 'blue';
         const other = my === 'blue' ? 'red' : 'blue';
         const teamName = my === 'blue' ? '파랑 팀' : '빨강 팀';
-        const unit = r.gameMode === 'team_star' ? '별' : '처치';
+        const unit = r.gameMode === 'team_star' ? '별' : '점수';
         win = r.winner === my;
         resIcon = r.winner === 'draw' ? 'people' : (win ? 'trophy' : 'star');
         el.resTitle.textContent = r.winner === 'draw'
           ? '무승부! 정말 팽팽했어요!'
-          : (r.winner === my ? `우리 ${teamName} 승리!` : '끝까지 잘 싸웠어요!');
+          : (r.winner === my ? `우리 ${teamName} ${r.comeback ? '역전승' : '승리'}!` : '끝까지 잘 싸웠어요!');
         el.resPill.textContent = `${unit} · 우리 팀 ${r.scores[my]} : ${r.scores[other]} 상대 팀`;
       }
       const st = r.stats && r.stats[myId];
@@ -786,10 +794,43 @@
     el.rosterPills.classList.toggle('many', list.length > 8);
     el.rosterPills.classList.toggle('crowd', list.length > 22);
     const mineFirst = [...list].sort((a, b) => (b.id === myId) - (a.id === myId));
-    el.rosterPills.innerHTML = mineFirst.map((r) => {
+    const row = (r) => {
       const c = getCharacterById(r.charId);
       return `<div class="sl-f${r.id === myId ? ' me' : ''}"><img src="assets/sprites/char_${c.id}.png" alt="${c.name}" style="--c:${c.color}" /><span>${esc(r.name)}</span></div>`;
-    }).join('') || '<div class="sl-f-empty">아직 아무도 없어요.<br />첫 번째로 입장해요!</div>';
+    };
+    el.rosterPills.classList.toggle('hidden', !!teamLabel);
+    el.teams.classList.toggle('hidden', !teamLabel);
+    el.rosterPills.innerHTML = teamLabel ? '' : mineFirst.map(row).join('') || '<div class="sl-f-empty">아직 아무도 없어요.<br />첫 번째로 입장해요!</div>';
+    mySeat = '';
+    if (teamLabel) {
+      const me = list.find((r) => r.id === myId);
+      mySeat = me ? me.seat : '';
+      for (const side of ['blue', 'red']) {
+        const team = mineFirst.filter((r) => r.seat === side);
+        el.teamNum[side].textContent = String(team.length);
+        el.teamList[side].innerHTML = team.map(row).join('');
+        el.teamList[side].classList.toggle('crowd', list.length > 16);
+      }
+      renderTeamPick(me, list, lobby.settings.teamPick !== false);
+    }
+    updateJoinUi();
+  }
+
+  // 팀 바꾸기 단추와 안내. 바꿀 수 없을 때는 까닭을 알려 준다
+  function renderTeamPick(me, list, allowed) {
+    const other = me && me.seat === 'blue' ? 'red' : 'blue';
+    const students = (side) => list.filter((r) => !r.isBot && r.seat === side).length;
+    const full = !!me && students(other) > students(me.seat);
+    const canPick = !!me && allowed && !me.seatLock;
+    el.teamBtn.classList.toggle('hidden', !canPick);
+    el.teamBtn.disabled = full;
+    el.teamBtn.dataset.to = other;
+    el.teamBtn.querySelector('span').textContent = `${SEAT_NAME[other]} 팀으로`;
+    const locked = !!me && me.seatLock;
+    el.teamNote.classList.toggle('locked', locked);
+    el.teamNote.innerHTML = locked ? '<svg class="sl-ico" aria-hidden="true"><use href="#i-lock"/></svg>선생님이 정한 팀이에요'
+      : (!allowed ? '팀은 선생님이 정해요'
+        : (!me ? '입장하면 팀을 고를 수 있어요' : (full ? `${SEAT_NAME[other]} 팀은 지금 꽉 찼어요` : '')));
   }
 
   let stuHitCombo = 0;
@@ -798,6 +839,14 @@
   let stuBossJoltTimer = null;
 
   // 교실 에코 방지: 학생 기기에서는 「내 캐릭터 공격·피격, 퀴즈 정답/오답, UI 클릭」만 재생! (동료 일반 공격·전체 아레나 소리는 교사 전자칠판 전담)
+  // 내 로봇이 새로 쏘았으면 작은 소리를 낸다
+  let robotSeen = null;
+  function robotSfx(list) {
+    const mine = (list || []).find((r) => r.ow === myId);
+    if (soundOn && mine && robotSeen && robotSeen.id === mine.id && mine.n > robotSeen.n) Audio.playRobotShot();
+    robotSeen = mine || null;
+  }
+
   function handleSfx(events) {
     if (!soundOn || !Array.isArray(events)) return;
     for (const ev of events) {
@@ -818,6 +867,8 @@
         if (isMine) Audio.playSuperCast(ev.n.slice(6));
       } else if (ev.n.startsWith('sup_imp_')) {
         if (isMine) Audio.playSuperImpact(ev.n.slice(8));
+      } else if (ev.n === 'robot_break' || ev.n === 'robot_leave') {
+        if (isMine) Audio.playRobotEnd(ev.n === 'robot_break');
       } else if (ev.n === 'player_hurt') {
         if (ev.to === myId) Audio.playPlayerHurt();
       } else if (ev.n === 'knockout') {
@@ -828,6 +879,8 @@
         Audio.playMatchStart();
       } else if (ev.n === 'power_star') {
         if (ev.to === myId) Audio.playPowerStar(2);
+      } else if (ev.n.startsWith('fever_')) {
+        Audio.playFever(ev.n.slice(6));
       } else if (ev.n.startsWith('buff_')) {
         if (ev.to === myId && Audio.playBuffPickup) Audio.playBuffPickup(ev.n.slice(5));
       } else if (ev.n === 'pickup_heal_berry') {
@@ -929,9 +982,9 @@
       const myTm = me ? me.tm : 0;
       const goal = tw.ct
         ? `${tw.ct === myTm ? '지켜요!' : '막아요!'} ${tw.cs}초`
-        : (tw.k === 'star' ? `별 ${tw.g}개 모으기` : `먼저 ${tw.g}번 처치`);
+        : (tw.k === 'star' ? `별 ${tw.g}개 모으기` : (tw.fp ? `막판! 한 번에 ${tw.fp}점` : `${tw.g}점이면 막판`));
       setStuText('twG', el.teamGoal, goal);
-      const goalCls = tw.ct ? 'countdown-pill' : 'team-goal';
+      const goalCls = tw.ct || tw.fp ? 'countdown-pill' : 'team-goal';
       if (stuHudCache.twC !== goalCls) { stuHudCache.twC = goalCls; el.teamGoal.className = goalCls; }
       if (stuHudCache.twMy !== myTm) {
         stuHudCache.twMy = myTm;
@@ -1004,6 +1057,10 @@
         const s = me.sh / 10;
         pills.push(`<span class="buff-pill buff-shield${s <= 2 ? ' low' : ''}">${icon('shield')}방패 ${s.toFixed(1)}초</span>`);
       }
+      if ((me.bz || 0) > 0) {
+        const s = me.bz / 10;
+        pills.unshift(`<span class="buff-pill buff-blitz">${icon('shot')}별빛 난사 ${s.toFixed(1)}초</span>`);
+      }
       if ((me.frb || 0) > 0) {
         const s = me.frb / 10;
         pills.push(`<span class="buff-pill buff-fury${s <= 2 ? ' low' : ''}">${icon('power')}힘셈 ${s.toFixed(1)}초</span>`);
@@ -1054,6 +1111,11 @@
   }
 
   // ===== 버튼 & 입력 =====
+  el.teamBtn.addEventListener('click', () => {
+    Audio.unlock(); Audio.playClick();
+    send({ type: 'pick_team', team: el.teamBtn.dataset.to });
+  });
+
   el.btnJoin.addEventListener('click', () => {
     Audio.unlock(); Audio.playClick();
     if (!connected) return;
@@ -1239,6 +1301,14 @@
 
   let lastTs = performance.now();
   let lastTimerDomTs = 0;
+  // 학급 퀴즈의 남은 시간. 서버는 누가 답할 때만 알려 주므로 그 사이는 화면이 스스로 센다
+  function tickGqTimer() {
+    if (!gqEndAt) return;
+    if (el.gqModal.classList.contains('hidden')) { gqEndAt = 0; return; }
+    const left = Math.max(0, (gqEndAt - performance.now()) / 1000);
+    el.gqTimerText.textContent = `${Math.ceil(left)}초`;
+    el.gqModal.querySelectorAll('.coop-quiz-card, .coop-progress-wrap').forEach((n) => n.classList.toggle('urgent-3s', left <= 3));
+  }
   function frame(ts) {
     const dt = Math.min(0.05, (ts - lastTs) / 1000);
     lastTs = ts;
@@ -1263,8 +1333,9 @@
         if (txt) txt.textContent = `${Math.max(1, Math.ceil(bossIntroTimeLeft))}초 후 전투 시작!`;
       }
     }
-    if (canDom && (activePQ || bossIntroTimeLeft > 0)) lastTimerDomTs = ts;
-    renderer.render(latestSnap, dt, { angle: input.aimAngle, dist: input.aimDist });
+    if (canDom) tickGqTimer();
+    if (canDom && (activePQ || gqEndAt || bossIntroTimeLeft > 0)) lastTimerDomTs = ts;
+    renderer.render(latestSnap, dt, { angle: input.aimAngle, dist: input.aimDist, auto: autoAim || input.usingTouch });
     requestAnimationFrame(frame);
   }
 

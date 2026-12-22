@@ -189,6 +189,7 @@ window.Starlight.Renderer = class GameRenderer {
     }
     this.drawDecals(ctx, engine);
     this.drawZones(ctx, engine);
+    this.drawSlams(ctx, engine);
     this.drawTelegraphs(ctx, engine);
     this.drawBeamTelegraphs(ctx, engine);
     this.drawBossChargeTelegraph(ctx, engine);
@@ -214,7 +215,8 @@ window.Starlight.Renderer = class GameRenderer {
     for (const a of engine.actors) {
       if (a.dead) continue;
       if (!engine.isVisibleToTeam(a, viewerTeam)) continue;
-      drawables.push({ y: a.y, fn: () => this.drawActor(ctx, a, engine) });
+      const body = () => this.drawActor(ctx, a, engine);
+      drawables.push({ y: a.y, fn: a.spawnT !== undefined ? () => window.Starlight.FX.drawSpawnIn(ctx, a.spawnT, a.team, a.x, a.y, body) : body });
     }
     const showDefeatingBoss = engine.boss && engine.bossDefeatTimer > 0 && !engine.bossDefeatClimaxDone;
     if (engine.boss && (!engine.boss.dead || showDefeatingBoss)) {
@@ -222,6 +224,11 @@ window.Starlight.Renderer = class GameRenderer {
     }
     for (const m of engine.minions) {
       if (!m.dead) drawables.push({ y: m.y, fn: () => this.drawMinion(ctx, m) });
+    }
+    for (const rb of engine.robots) {
+      const mine = rb.owner.isPlayer;
+      const ring = mine ? '#22d3ee' : rb.team === viewerTeam ? '#38bdf8' : '#ff5a5f';
+      drawables.push({ y: rb.y, fn: () => window.Starlight.FX.drawRobot(ctx, { x: rb.x, y: rb.y, left: rb.left, fire: rb.fire, flash: rb.flash, age: rb.age, hp: rb.hp / rb.maxHp, life: rb.timer / rb.maxTimer, ring, mine }, engine.time) });
     }
     drawables.sort((a, b) => a.y - b.y);
     for (const d of drawables) d.fn();
@@ -259,6 +266,7 @@ window.Starlight.Renderer = class GameRenderer {
     }
 
     // 내 피격 플래시 & 저체력(28% 이하) 위험 테두리 경고!
+    if (engine.player && !engine.player.dead && engine.player.blitzTimer > 0) window.Starlight.FX.drawBlitzFrame(ctx, this.width, this.height, engine.player.blitzTimer, engine.time);
     this.drawDamageVignette(ctx, engine);
 
     // 궁극기 골든 에너지 플래시 & 보스 K.O. 클라이맥스 화이트아웃 플래시!
@@ -372,8 +380,16 @@ window.Starlight.Renderer = class GameRenderer {
     ctx.stroke();
   }
 
+  // 보스가 내려찍은 자리: 장판보다 위, 경고 표시와 캐릭터보다 아래
+  drawSlams(ctx, engine) {
+    for (const dc of engine.decals || []) {
+      if (dc.slam) window.Starlight.FX.drawGroundSlam(ctx, dc.x, dc.y, dc.slam, dc.maxLife - dc.life);
+    }
+  }
+
   drawDecals(ctx, engine) {
     for (const dc of engine.decals || []) {
+      if (dc.slam) continue; // 장판 위에 따로 그린다 (drawSlams)
       const alpha = Math.min(1, dc.life / 1.5);
       ctx.save();
       ctx.globalAlpha = alpha;
@@ -799,6 +815,13 @@ window.Starlight.Renderer = class GameRenderer {
       ctx.lineTo(tip, 0);
       ctx.lineTo(tip - 12, w * 0.35);
       ctx.stroke();
+      if (ch.id === 'volt' && superGlow && input && !engine.settings.autoAimMode && !input.usingTouch) {
+        // 궁극기가 준비되면 로봇이 설 자리를 함께 보여 준다
+        const d = Math.max(56, Math.min(ch.superRange, Math.hypot(input.aimWorldX - p.x, input.aimWorldY - p.y)));
+        ctx.setLineDash([6, 5]);
+        ctx.beginPath(); ctx.arc(d, 0, 24, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.setLineDash([]);
+      }
     }
     ctx.restore();
   }
@@ -919,6 +942,7 @@ window.Starlight.Renderer = class GameRenderer {
 
     // 스폰 무적 보호막(점멸) / 퀴즈 황금 버프 실드 / 질주·광폭 아이템 오라
     const hasTeamGold = a.quizBuffTimer > 0 || (a.team === 'blue' && engine.teamBuffTimer > 0);
+    if (a.blitzTimer > 0) FX.drawBlitzAura(ctx, a.radius, engine.time, a.blitzTimer, a.isPlayer);
     if (a.furyBuffTimer > 0) {
       const fp = 0.5 + 0.5 * Math.sin(engine.time * 14);
       ctx.save();
@@ -1334,7 +1358,21 @@ window.Starlight.Renderer = class GameRenderer {
 
   // 전장 보급품 (보스전: ❤️ 회복 열매 / ⚡ 궁극기 별, 배틀로얄: ⭐ 파워 스타!)
   drawPickups(ctx, engine) {
+    const PFX = window.Starlight.FX;
+    const { FEVER } = window.Starlight.CONFIG.COMBAT;
+    if (engine.fever && engine.fever.wait !== null && engine.fever.wait <= FEVER.warn) {
+      const { spot } = engine.fever;
+      PFX.drawFeverLanding(ctx, spot.x, spot.y, engine.fever.wait, engine.time);
+    }
     for (const pk of engine.pickups || []) {
+      if (pk.kind === 'fever_star') { PFX.drawFeverItem(ctx, pk.x, pk.y, engine.time); continue; }
+      if (pk.kind === 'star_blitz') {
+        ctx.save();
+        if (pk.life < 4 && Math.sin(engine.time * 12) > 0) ctx.globalAlpha = 0.5;
+        PFX.drawBlitzItem(ctx, pk.x, pk.y, engine.time);
+        ctx.restore();
+        continue;
+      }
       const bob = Math.sin(pk.bob) * 5;
       const isPowerStar = pk.kind === 'power_star';
       const isHeal = pk.kind === 'heal_berry';
@@ -1663,7 +1701,11 @@ window.Starlight.Renderer = class GameRenderer {
         targets.push({ x: a.x, y: a.y, color: '#38bdf8', icon: '🆘', label: '구출!' });
       }
     }
-    if (engine.mode === window.Starlight.CONFIG.MODES.STAR_GRAB && engine.map) {
+    const fever = engine.fever;
+    if (fever && ((fever.wait !== null && fever.wait <= window.Starlight.CONFIG.COMBAT.FEVER.warn) || engine.pickups.some((pk) => pk.kind === 'fever_star'))) {
+      const { spot } = fever;
+      targets.push({ x: spot.x, y: spot.y, color: '#fde047', icon: '🌟', label: '피버 별' });
+    } else if (engine.mode === window.Starlight.CONFIG.MODES.STAR_GRAB && engine.map) {
       targets.push({ x: engine.map.minePos.x, y: engine.map.minePos.y, color: '#f0abfc', icon: '⭐', label: '보석샘' });
     }
     if (engine.mode === window.Starlight.CONFIG.MODES.BATTLE_ROYALE && engine.player && !engine.player.dead) {
@@ -1681,6 +1723,7 @@ window.Starlight.Renderer = class GameRenderer {
       let bestPk = null;
       let bestD = 560;
       for (const pk of engine.pickups || []) {
+        if (pk.kind === 'fever_star') continue;
         const d = Math.hypot(pk.x - me.x, pk.y - me.y);
         if (d < bestD) { bestD = d; bestPk = pk; }
       }
@@ -1690,6 +1733,7 @@ window.Starlight.Renderer = class GameRenderer {
           speed_boots: { c: '#38bdf8', i: '⚡' },
           golden_shield: { c: '#fde047', i: '🛡️' },
           power_fury: { c: '#fb7185', i: '🔥' },
+          star_blitz: { c: '#fde047', i: '💫' },
           heal_berry: { c: '#4ade80', i: '❤️' }
         }[bestPk.kind] || { c: '#facc15', i: '⭐' };
         targets.push({ x: bestPk.x, y: bestPk.y, color: pkMeta.c, icon: pkMeta.i, label: '보급' });
@@ -1804,7 +1848,15 @@ window.Starlight.Renderer = class GameRenderer {
     }
     // 배틀로얄 파워 스타 & 단발/지속 보급 아이템 위치 표시
     const pkColMap = { power_star: '#facc15', speed_boots: '#38bdf8', golden_shield: '#fde047', power_fury: '#fb7185', heal_berry: '#4ade80', super_star: '#facc15' };
+    if (engine.fever && engine.fever.wait !== null && engine.fever.wait <= window.Starlight.CONFIG.COMBAT.FEVER.warn) {
+      window.Starlight.FX.drawMinimapLanding(ctx, mx + engine.fever.spot.x * sx, my + engine.fever.spot.y * sy, engine.time);
+    }
     for (const pk of engine.pickups || []) {
+      if (pk.kind === 'fever_star' || pk.kind === 'star_blitz') {
+        this.drawStarShape(ctx, mx + pk.x * sx, my + pk.y * sy, 5, pk.kind === 'fever_star' ? 9 : 6, pk.kind === 'fever_star' ? 4.5 : 3);
+        ctx.fillStyle = '#fef08a'; ctx.fill(); ctx.strokeStyle = '#7c2d12'; ctx.lineWidth = 1.5; ctx.stroke();
+        continue;
+      }
       ctx.fillStyle = pkColMap[pk.kind] || '#facc15';
       ctx.beginPath(); ctx.arc(mx + pk.x * sx, my + pk.y * sy, pk.kind === 'power_star' ? 2.4 : 2.8, 0, Math.PI * 2); ctx.fill();
     }
