@@ -9,4 +9,4 @@ services:
     healthCheckPath: /health
     envVars:
       - key: TEACHER_PIN
-        value: "1111"
+        sync: false

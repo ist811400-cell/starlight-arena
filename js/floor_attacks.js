@@ -23,12 +23,12 @@
   // off: 퀴즈를 끄고 할 때 보스 피해에 곱하는 값(없으면 1)
   // charge: 돌진 예고만 따로 정할 때(없으면 warn과 같다), orbs: 보스 탄환이 끊기는 가장 긴 시간(초). 작을수록 자주 쏜다
   const LADDER = [
-    { power: 1.3, rest: 0.7, more: 0, overlap: 5, save: 4, warn: 0.92, orbs: 4, quiz: 1.12, hp: 1.55 },
-    { power: 1.12, rest: 0.6, more: 0, overlap: 5, warn: 0.78, charge: 0.85, orbs: 3.8, quiz: 1.07, off: 0.9, hp: 1.7 },
-    { power: 1.2, rest: 0.6, more: 0, overlap: 3, warn: 0.78, charge: 0.92, orbs: 3.7, quiz: 0.96, off: 0.82, hp: 1.55 },
-    { power: 1.02, rest: 0.66, more: 2, overlap: 5, warn: 1.04, orbs: 3.6, quiz: 1.29, hp: 1.48 },
-    { power: 0.93, rest: 0.79, more: -1, overlap: 5, warn: 1.04, orbs: 3.5, quiz: 1.55, hp: 1.6 },
-    { power: 0.82, rest: 0.79, more: 1, overlap: 5, warn: 0.97, orbs: 3.4, quiz: 1.27, hp: 1.75 }
+    { power: 1.3, rest: 0.7, more: 0, overlap: 5, save: 4, warn: 0.92, orbs: 4, quiz: 1.21, hp: 1.55 },
+    { power: 1.12, rest: 0.6, more: 0, overlap: 5, warn: 0.78, charge: 0.85, orbs: 3.8, quiz: 1.28, off: 0.9, hp: 2.07 },
+    { power: 1.2, rest: 0.6, more: 0, overlap: 3, warn: 0.78, charge: 0.92, orbs: 3.7, quiz: 1.2, off: 0.82, hp: 1.98 },
+    { power: 1.02, rest: 0.66, more: 2, overlap: 5, warn: 1.04, orbs: 3.6, quiz: 1.78, hp: 1.88 },
+    { power: 0.93, rest: 0.79, more: -1, overlap: 5, warn: 1.04, orbs: 3.5, quiz: 2.17, hp: 2.03 },
+    { power: 0.82, rest: 0.79, more: 1, overlap: 5, warn: 0.97, orbs: 3.4, quiz: 1.69, hp: 2.31 }
   ];
   const ladderOf = (stage) => LADDER[Math.min(LADDER.length, Math.max(1, stage || 1)) - 1];
 
@@ -84,20 +84,20 @@
     return Math.abs(dy * Math.cos(a) - dx * Math.sin(a) - beam[1]);
   };
 
-  // 거신이 얼마나 거세지는지: 12명까지 0, 20명 1, 24명부터 1.5
-  const crowdOf = (n) => { const c = KINDS.giant.crowd; return Math.max(0, Math.min(1.5, (n - c.from) / (c.full - c.from))); };
+  // 거신이 얼마나 거세지는지: 12명까지 0, 20명 1, 24명+ 최대 1.25 (30인 기준 즉사급 스파이크 완화)
+  const crowdOf = (n) => { const c = KINDS.giant.crowd; return Math.max(0, Math.min(1.25, (n - c.from) / (c.full - c.from))); };
   // 거신의 공격 사이 시간이 흐르는 빠르기 (다른 보스는 늘 1)
   const rushOf = (style, n) => (style === 'giant' ? 1 / (1 - KINDS.giant.crowd.rush * Math.min(1, crowdOf(n))) : 1);
 
   // 줄을 아무렇게나 긋되, 걸을 수 있는 어느 자리에서도 가까운 빈칸까지 걸어갈 수 있을 때만 남긴다
   function layBeams(field, count) {
     const k = KINDS.giant.beams;
-    const G = 30;
+    const G = 42;
     const cols = Math.floor((field.w - field.tile * 2) / G);
     const rows = Math.floor((field.h - field.tile * 2) / G);
     const cx = field.w / 2;
     const cy = field.h / 2;
-    if (!field.free) {
+    if (!field.free || field.free.length !== cols * rows) {
       field.free = [];
       for (let i = 0; i < cols * rows; i++) field.free.push(field.walkable(field.tile + (i % cols + 0.5) * G, field.tile + (Math.floor(i / cols) + 0.5) * G));
     }

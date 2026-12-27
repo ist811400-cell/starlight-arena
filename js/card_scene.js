@@ -63,6 +63,7 @@ window.Starlight.CardScene = (() => {
       <div class="cs-rays" aria-hidden="true"></div>
       <h2 class="res-title sl-ink"><svg class="sl-ico" aria-hidden="true"><use href="#c-card"/></svg><span id="cs-title"></span></h2>
       <p class="cs-sub sl-ink" role="status"></p>
+      <div class="cs-synergy" aria-label="카드 시너지 세트"></div>
       <div class="cs-cards"></div>
       <div class="cs-foot">
         <button class="cs-btn cs-later sl-ink"></button>
@@ -86,6 +87,7 @@ window.Starlight.CardScene = (() => {
         n.classList.toggle('on', n === b);
         n.setAttribute('aria-pressed', String(n === b));
       });
+      renderSynergy(chosen);
       $('.cs-ok').classList.remove('wait');
     });
   }
@@ -93,13 +95,35 @@ window.Starlight.CardScene = (() => {
   // 카드 한 장. lv: 이 카드를 받으면(또는 가진 것이면 지금) 몇 단계인지
   function cardHtml(id, lv, tag) {
     const c = Cards.BY_ID[id];
+    const t = Cards.TAGS && c.tag ? Cards.TAGS[c.tag] : null;
     const gems = c.type === 'legend' ? '' : `<span class="pc-gems" aria-label="${lv}단계">${c.v.map((_, i) => `<i class="${i < lv ? 'on' : ''}${tag === 'button' && i === lv - 1 ? ' new' : ''}"></i>`).join('')}</span>`;
     return `<${tag} class="pc ${c.type}" data-id="${id}"${tag === 'button' ? ' aria-pressed="false"' : ''}>
-      <span class="pc-face"><span class="pc-type">${Cards.TYPE_NAME[c.type]}</span>
+      <span class="pc-face"><span class="pc-head-tags"><span class="pc-type">${Cards.TYPE_NAME[c.type]}</span>${t ? `<span class="pc-tag tag-${t.id}">${t.icon} ${t.name}</span>` : ''}</span>
       <span class="pc-art">${icon(id)}</span>
       <b class="pc-name sl-ink">${c.name}</b>${gems}
       <span class="pc-text">${Cards.describe(id, lv)}</span>
       ${c.where ? `<span class="pc-where">${Cards.WHERE_NAME[c.where]}</span>` : ''}</span></${tag}>`;
+  }
+
+  function renderSynergy(previewCardId) {
+    const box = $('.cs-synergy');
+    if (!box || !Cards.TAGS || !Cards.activeSynergies) return;
+    const simLv = { ...st.lv };
+    let previewTag = '';
+    if (previewCardId && Cards.BY_ID[previewCardId]) {
+      simLv[previewCardId] = (simLv[previewCardId] || 0) + 1;
+      previewTag = Cards.BY_ID[previewCardId].tag || '';
+    }
+    const syn = Cards.activeSynergies(simLv);
+    box.innerHTML = Object.values(Cards.TAGS).map((t) => {
+      const n = syn.counts[t.id] || 0;
+      const act = syn.active[t.id];
+      const tiers = Cards.SYNERGIES[t.id];
+      const target = n >= 2 ? 4 : 2;
+      const cls = `syn-pill tag-${t.id}${act ? (act.need >= 4 ? ' tier4' : ' tier2') : ''}${previewTag === t.id ? ' preview' : ''}`;
+      const tip = act ? act.label : `${tiers[0].need}장: ${tiers[0].label}`;
+      return `<span class="${cls}" title="${t.name} 시너지 (${tip})"><b>${t.icon} ${t.name} ${n}/${target}</b><em>${tip}</em></span>`;
+    }).join('');
   }
 
   const legendNow = () => Cards.isLegendPick(st.no);
@@ -114,8 +138,9 @@ window.Starlight.CardScene = (() => {
     const list = pick ? st.offer : Cards.LIST.filter((c) => st.lv[c.id]).map((c) => c.id);
     $('#cs-title').textContent = pick ? (legendNow() ? '전설 카드가 나왔어요!' : '강화 카드를 골라요!') : '내 강화 카드';
     $('.cs-sub').textContent = pick
-      ? (st.left > 1 ? `한 장을 골라요. 고를 카드가 ${st.left}번 남았어요` : '한 장을 골라요. 선생님이 게임을 끌 때까지 계속 쌓여요')
+      ? (st.left > 1 ? `한 장을 골라요. 고를 카드가 ${st.left}번 남았어요` : '한 장을 골라요. 같은 속성 2장·4장이 모이면 세트 효과가 켜져요!')
       : (st.bonus >= Cards.SHARD.maxBonus ? '별 조각 보너스 카드를 모두 받았어요!' : `별 조각 ${st.shards}/${Cards.SHARD.need} · 다 모으면 보너스 카드 1장`);
+    renderSynergy(null);
     $('.cs-cards').innerHTML = list.map((id) => cardHtml(id, (st.lv[id] || 0) + (pick ? 1 : 0), pick ? 'button' : 'div')).join('');
     $('.cs-cards').dataset.n = list.length > 12 ? 'many' : (list.length > 3 ? 'some' : 'few');
     $('.cs-ok').classList.toggle('hidden', !pick);
@@ -184,7 +209,13 @@ window.Starlight.CardScene = (() => {
     const g = st.gain;
     if (!g) return '';
     const S = Cards.SHARD;
-    const why = g.why.map((w) => (w.k === 'win' ? '승리' : (w.k === 'best' ? '내 최고 기록!' : w.k === 'guess' ? '우승 맞힘!' : `${KIND[w.kind]} ${w.n}등`)));
+    const why = g.why.map((w) => (
+      w.k === 'win' ? '승리'
+      : w.k === 'best' ? '내 최고 기록!'
+      : w.k === 'guess' ? '우승 맞힘!'
+      : w.k === 'streak' ? '퀴즈 3연속!'
+      : `${KIND[w.kind]} ${w.n}등`
+    ));
     const plus = g.full ? 0 : why.length;
     const slots = g.full ? '' : `<span class="rs-slots" aria-label="별 조각 ${st.shards}개">${Array.from({ length: S.need }, (_, i) => `<i class="${g.card || i < st.shards ? 'on' : ''}${g.card || (i < st.shards && i >= st.shards - plus) ? ' new' : ''}"></i>`).join('')}</span>`;
     const head = g.card ? '보너스 카드 1장!' : (g.full ? '보너스 카드를 모두 받았어요' : `별 조각 ${st.shards}/${S.need}`);

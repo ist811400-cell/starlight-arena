@@ -62,7 +62,7 @@ window.Starlight.QRCode = (() => {
     const bytes = new TextEncoder().encode(text);
     let ver = 1;
     while (ver <= 5 && bytes.length + 2 > VERSIONS[ver].dataBytes) ver++;
-    if (ver > 5) ver = 5;
+    if (ver > 5) return null; // 106바이트 초과 URL은 깨진 QR을 만들지 않고 호출부에 알린다
     const spec = VERSIONS[ver];
     const maxPayload = spec.dataBytes - 2;
     const clipped = bytes.subarray(0, maxPayload);
@@ -192,8 +192,9 @@ window.Starlight.QRCode = (() => {
 
   function renderToCanvas(canvas, text, pxSize = 180) {
     const matrix = encodeMatrix(text);
+    if (!matrix) return false;
     const n = matrix.length;
-    const quiet = 3;
+    const quiet = 4; // ISO/IEC 18004 표준 여백 4모듈 (전자칠판 빛 반사 환경 인식률 개선)
     const total = n + quiet * 2;
     const cell = Math.floor(pxSize / total);
     const realSize = cell * total;
@@ -210,6 +211,7 @@ window.Starlight.QRCode = (() => {
         }
       }
     }
+    return true;
   }
 
   return { encodeMatrix, renderToCanvas };

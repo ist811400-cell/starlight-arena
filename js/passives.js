@@ -18,6 +18,8 @@
     catch: 1.3, catchSec: 5, // 월척: 다음 휘두르기의 피해 배율, 기다려 주는 시간(초)
     chill: 2, // 꽁꽁 눈덩이: 느려지는 시간(초)
     cozy: 130, // 포근한 이글루: 1초에 차는 체력
+    fullMoon: 1.22, fullMoonMin: 0.8, // 만월 조준: 탄이 가득할 때 첫 발의 피해 배율, 가까워도 쳐주는 거리 비율
+    moonStepDist: 380, moonStepSpd: 1.2, moonStepSec: 2, moonStepAmmo: 0.45, // 달빛 발걸음: 이만큼 멀리서 맞히면 빨라지는 배율과 시간(초), 바로 차는 탄
     sneak: 1.25, sneakHide: 0.6, sneakSec: 2 // 살금살금: 피해 배율, 숨어 있어야 하는 시간, 덤불에서 나온 뒤 기다려 주는 시간(초)
   };
 
@@ -54,6 +56,10 @@
     snow: [
       { id: 'chill', icon: 'clock', name: '꽁꽁 눈덩이', text: '눈덩이에 맞은 상대가 더 오래 느려져요' },
       { id: 'cozy', icon: 'heart', name: '포근한 이글루', text: '이글루 안에 있으면 체력이 조금씩 차요' }
+    ],
+    luna: [
+      { id: 'fullmoon', icon: 'shot', name: '만월 조준', text: '탄이 가득할 때 첫 발이 세고, 가까워도 강해요' },
+      { id: 'moonstep', icon: 'speed', name: '달빛 발걸음', text: '멀리서 맞히면 빨라지고 탄이 조금 차요' }
     ]
   };
 

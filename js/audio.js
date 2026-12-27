@@ -253,6 +253,8 @@ window.Starlight.Audio = (() => {
 
   function preloadSamples(keys = null) {
     if (!canFetchSamples()) return;
+    // 내장스피커 교실 최적화: 학생이 효과음을 꺼둔 상태면 SFX 팩도 받지 않는다 (켤 때 즉시 로드)
+    if (roleProfile === 'student' && !enabled) return;
     const neededPacks = new Set();
     if (Array.isArray(keys)) {
       for (let i = 0; i < keys.length; i++) {
@@ -292,10 +294,11 @@ window.Starlight.Audio = (() => {
     // 마스터 출력단: [sfxBusGain | bgmBusGain] -> DynamicsCompressorNode -> masterGain -> destination
     if (ctx && !masterGain) {
       masterGain = ctx.createGain();
+      const initGain = roleProfile === 'student' ? 0.48 : 0.95;
       if (masterGain.gain && typeof masterGain.gain.setValueAtTime === 'function') {
-        masterGain.gain.setValueAtTime(0.95, ctx.currentTime);
+        masterGain.gain.setValueAtTime(initGain, ctx.currentTime);
       } else if (masterGain.gain) {
-        masterGain.gain.value = 0.95;
+        masterGain.gain.value = initGain;
       }
       masterGain.connect(ctx.destination);
 
@@ -1158,9 +1161,12 @@ window.Starlight.Audio = (() => {
     syncBgmPlayback(false);
   }
 
-  // 페이지 로드 시점에 역할별 필요 샘플 바이트 선행 프리패치 (첫 클릭 전 네트워크 대기 제거!)
+  let roleSetExplicitly = false;
+  // 학생·교사 화면은 setRoleProfile()을 통해 필요한 팩만 내려받는다 (80ms 레이스로 sfx_extra.bin이 잘못 받아지는 현상 제거)
   if (typeof window !== 'undefined' && typeof setTimeout === 'function' && canFetchSamples()) {
-    setTimeout(() => preloadSamples(), 80);
+    setTimeout(() => {
+      if (!roleSetExplicitly) preloadSamples();
+    }, 900);
   }
 
   return {
@@ -1170,15 +1176,27 @@ window.Starlight.Audio = (() => {
     BGM_FILE_MAP,
 
     setRoleProfile(profile) {
+      roleSetExplicitly = true;
       roleProfile = profile === 'student' ? 'student' : (profile === 'teacher' ? 'teacher' : 'solo');
+      if (masterGain && masterGain.gain) {
+        const targetGain = roleProfile === 'student' ? 0.48 : 0.95;
+        if (ctx && typeof masterGain.gain.setValueAtTime === 'function') {
+          masterGain.gain.setValueAtTime(targetGain, ctx.currentTime);
+        } else {
+          masterGain.gain.value = targetGain;
+        }
+      }
       if (roleProfile === 'student') {
+        // 무이어폰 내장스피커 교실 기본값: BGM OFF + 효과음 OFF (이어폰 착용 학생만 켬)
         this.setBgmEnabled(false);
-        this.setEnabled(true);
+        this.setEnabled(false);
       } else if (roleProfile === 'teacher') {
         this.setBgmEnabled(true);
         this.setEnabled(true);
+        preloadSamples();
+      } else {
+        preloadSamples();
       }
-      preloadSamples();
     },
     getRoleProfile() { return roleProfile; },
 
@@ -1189,7 +1207,11 @@ window.Starlight.Audio = (() => {
       if (key && audioBuffer) sampleBuffers.set(key, audioBuffer);
     },
 
-    setEnabled(flag) { enabled = !!flag; if (!enabled) stopFanfare(0.1); },
+    setEnabled(flag) {
+      enabled = !!flag;
+      if (!enabled) stopFanfare(0.1);
+      else preloadSamples();
+    },
     isEnabled() { return enabled; },
 
     setBgmEnabled(flag) {
@@ -1337,7 +1359,8 @@ window.Starlight.Audio = (() => {
           popo:   { k: 'shoot_popo',   vol: 0.52, rate: 0.96 },
           volt:   { k: 'shoot_popo',   vol: 0.40, rate: 1.24 },
           nabi:   { k: 'shoot_dash',   vol: 0.46, rate: 0.82 },
-          snow:   { k: 'shoot_popo',   vol: 0.38, rate: 0.86 }
+          snow:   { k: 'shoot_popo',   vol: 0.38, rate: 0.86 },
+          luna:   { k: 'shoot_spark',  vol: 0.46, rate: 1.26 }
         };
         const cfg = keyMap[charId] || { k: 'shoot_spark', vol: 0.44, rate: 1.04 };
         playSample(cfg.k, {
@@ -1371,6 +1394,9 @@ window.Starlight.Audio = (() => {
         else if (charId === 'snow') { // 눈집게가 '탁' 벌어지며 눈덩이가 휙
           bell(420, 300, 0.05, 0.1, 0, null, 2600);
           filteredNoise(0.13, 0.12, 'bandpass', 1300, 2900, 1.1, 0.01);
+        } else if (charId === 'luna') { // 별빛이 '핑' 하고 멀리 날아간다
+          punchBody(260, 95, 0.07, 0.14);
+          bell(1320, 1760, 0.16, 0.08, 0, null, 5600);
         } else if (charId === 'volt') {
           // 톱니바퀴가 튀어 나가는 '통, 팅'
           punchBody(185, 66, 0.08, 0.15);
@@ -1420,6 +1446,7 @@ window.Starlight.Audio = (() => {
         // 묵직한 타격 바디감: 모든 명중에 깊은 저음 펀치("퍽!") 레이어 보강 (마스터 컴프레서 경유)
         if (weapon === 'nabi') punchBody(520, 180, 0.05, 0.16); // 빨판이 '뽁'
         if (weapon === 'snow') { filteredNoise(0.12, 0.26, 'bandpass', 3600, 1300, 0.8); punchBody(300, 90, 0.06, 0.16); } // 눈덩이가 '퍽, 사각'
+        if (weapon === 'luna') bell(1568, 1180, 0.1, 0.07, 0, null, 5600); // 맑은 '팅'
         if (weapon === 'volt') bell(1480, 1100, 0.09, 0.07, 0, null, 5200); // 쇠가 부딪히는 '챙'
         const thumpFreq = weapon === 'splash' ? 115 : (weapon === 'dash' ? 145 : 130);
         punchBody(thumpFreq, 38, 0.095, weapon === 'splash' ? 0.25 : (weapon === 'dash' ? 0.30 : 0.20));
@@ -1616,6 +1643,13 @@ window.Starlight.Audio = (() => {
         punchBody(150, 300, 0.26, 0.2);
         return;
       }
+      if (charId === 'luna') {
+        // 달빛이 모이며 소리가 점점 올라간다
+        punchBody(120, 420, 0.42, 0.2);
+        filteredNoise(0.42, 0.12, 'bandpass', 600, 3200, 2);
+        [784, 988, 1175, 1568].forEach((n, i) => bell(n, n * 1.03, 0.14, 0.075, i * 0.095, null, 5600));
+        return;
+      }
       if (charId === 'snow') {
         // 찬바람이 휘이잉 돌고 종소리가 반짝
         filteredNoise(0.5, 0.2, 'bandpass', 700, 2600, 2.2);
@@ -1741,6 +1775,14 @@ window.Starlight.Audio = (() => {
         punchBody(150, 48, 0.16, 0.3, 0.02);
         filteredNoise(0.26, 0.13, 'bandpass', 2600, 900, 1.5, 0.05);
         for (let i = 0; i < 5; i++) bell(1500 - i * 60, 1400 - i * 60, 0.03, 0.07, 0.06 + i * 0.045, null, 5200);
+        return;
+      }
+      if (charId === 'luna') {
+        // 유성이 '쿵' 나가고 별가루가 흩어진다
+        playSample('hit_heavy', { vol: 0.56, rate: 0.86, jitter: false });
+        punchBody(210, 34, 0.34, 0.42);
+        filteredNoise(0.5, 0.2, 'bandpass', 3400, 500, 1.1);
+        [2093, 1760, 1568, 1319].forEach((n, i) => bell(n, n * 0.97, 0.2, 0.055, 0.06 + i * 0.06, null, 5600));
         return;
       }
       if (charId === 'snow') {

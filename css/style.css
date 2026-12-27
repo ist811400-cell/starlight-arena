@@ -378,8 +378,8 @@ input {
 
 .character-grid {
   display: grid;
-  grid-template-columns: repeat(8, 1fr);
-  gap: 8px;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 6px;
   margin-bottom: 14px;
 }
 
@@ -398,7 +398,7 @@ input {
   background: rgba(30, 41, 59, 0.78);
   border: 2.5px solid rgba(148, 163, 184, 0.28);
   border-radius: 16px;
-  padding: 11px 6px;
+  padding: 11px 2px;
   color: #fff;
   cursor: pointer;
   transition: transform 0.12s, border-color 0.15s;

@@ -1,5 +1,5 @@
 // 별빛 아레나 — 궁극기 규칙(대시 연속 돌진, 스파크 휘두르는 레이저, 포포 왕풍선, 볼트 너트 폭발,
-// 스플래시 물기둥, 블룸 마지막 꽃, 나비 빨판 던지기, 눈꽃 이글루). 나비의 기본 공격(휘두르기)과 눈꽃의 눈덩이도 여기에 있다.
+// 스플래시 물기둥, 블룸 마지막 꽃, 나비 빨판 던지기, 눈꽃 이글루, 루나 유성 관통탄). 나비의 휘두르기, 눈꽃의 눈덩이, 루나의 저격탄도 여기에 있다.
 // 혼자 하기(js/engine.js)와 서버(server/raid_sim.js)가 이 파일 하나를 같이 쓴다.
 (function (root) {
   const TAU = Math.PI * 2;
@@ -103,6 +103,39 @@
     time: 6, timeRaid: 8, // 서 있는 시간(초)
     rise: 0.22 // 다 솟는 데 걸리는 시간(초). 이때도 막아 준다
   };
+
+  // 루나의 저격탄과 유성 관통탄. 저격탄은 멀리 날아갈수록 세진다
+  const LUNA = {
+    minDmg: 620, addDmg: 860, curve: 0.9, // 바로 앞의 피해, 끝까지 날아갔을 때 더해지는 피해, 세지는 모양
+    speed: 980, radius: 9.5,
+    gain: 18, farDist: 420, farGain: 8, // 차는 궁극기, 이만큼 멀리서 맞히면 더 차는 양
+    windup: 0.42, windupMove: 0.5, // 유성을 쏘기 전 겨누는 시간(초)과 그동안의 걸음 배율
+    superSpeed: 1150, superRadius: 24, superDmg: 1650,
+    revealBand: 120, revealSec: 2.5, // 유성이 지나간 길에서 이만큼 안의 상대가 이 시간(초) 동안 보인다
+    backstep: 130, backstepSec: 0.28, backstepH: 42 // 쏜 뒤 물러나는 거리, 시간(초), 높이
+  };
+  // least: 가까워도 이만큼은 날아온 것으로 친다 (만월 조준)
+  function lunaDamage(dist, range, least = 0) {
+    return Math.round(LUNA.minDmg + LUNA.addDmg * Math.pow(Math.max(least, Math.min(1, dist / Math.max(1, range))), LUNA.curve));
+  }
+  // 유성이 지나갈 길 옆에 있는지
+  function lunaSees(x, y, angle, range, t) {
+    const along = (t.x - x) * Math.cos(angle) + (t.y - y) * Math.sin(angle);
+    const off = Math.abs((t.y - y) * Math.cos(angle) - (t.x - x) * Math.sin(angle));
+    return along > -20 && along < range + 40 && off <= LUNA.revealBand;
+  }
+  // 뒤로 물러나는 한 걸음. 다 내려오면 true
+  function backstepMove(p, b, dt) {
+    b.el += dt;
+    const t = Math.min(1, b.el / LUNA.backstepSec);
+    const k = 1 - (1 - t) * (1 - t);
+    p.x = b.sx + (b.tx - b.sx) * k;
+    p.y = b.sy + (b.ty - b.sy) * k;
+    p.z = t < 1 ? Math.sin(t * Math.PI) * LUNA.backstepH : 0;
+    return t >= 1;
+  }
+  // 자동 조준과 봇: 다친 상대와 멀리 있는 상대를 먼저 겨눈다 (작을수록 먼저)
+  const lunaPick = (d, t) => d - (t.hp / t.maxHp <= 0.35 ? 220 : 0) - (d >= 350 ? 140 : 0);
 
   // t를 지켜 주는 이글루. from: 공격이 온 자리(보스는 null), ours(이글루): 우리 편 이글루인지
   function shelter(list, t, from, ours) {
@@ -320,7 +353,7 @@
     return best || (target ? reach(target, range) : ahead(range * 0.6));
   }
 
-  const api = { PLACED, spot, DASH, BEAM, KING, NUT, SPLASH, GARDEN, ROD, ROD_TEAM, HOOK, SNOW, shelter, wallHit, wantsIgloo, reach, rodHits, hookStep, hookSpot, leapStep, leapAim, nextDash, turnTo, rayLen, beamHits };
+  const api = { PLACED, spot, DASH, BEAM, KING, NUT, SPLASH, GARDEN, ROD, ROD_TEAM, HOOK, SNOW, LUNA, lunaDamage, lunaSees, backstepMove, lunaPick, shelter, wallHit, wantsIgloo, reach, rodHits, hookStep, hookSpot, leapStep, leapAim, nextDash, turnTo, rayLen, beamHits };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else {
     root.Starlight = root.Starlight || {};

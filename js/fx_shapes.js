@@ -90,7 +90,7 @@ window.Starlight.FX = (() => {
 
   const PAINT_VARIANT = { '#a78bfa': 0, '#f43f5e': 1, '#f59e0b': 2, '#10b981': 3, '#3b82f6': 4, '#a855f7': 5, '#9333ea': 0 }; // 뒤의 둘은 포포 궁극기 물감
   const ZONE_BADGE = {
-    slime: ['🫧 점액 위험', 'rgba(76, 5, 25, 0.9)', '#fb7185'], storm: ['⚡ 감전 위험', 'rgba(69, 10, 10, 0.9)', '#fde047'],
+    slime: ['💧 점액 위험', 'rgba(76, 5, 25, 0.9)', '#fb7185'], storm: ['⚡ 감전 위험', 'rgba(69, 10, 10, 0.9)', '#fde047'],
     lava: ['🔥 용암 위험', 'rgba(69, 10, 10, 0.9)', '#fb923c'], frost: ['❄️ 빙판 위험', 'rgba(12, 74, 110, 0.92)', '#fb7185'],
     dragon: ['🐉 암흑 위험', 'rgba(59, 7, 100, 0.92)', '#facc15']
   };
@@ -110,7 +110,7 @@ window.Starlight.FX = (() => {
 
   const zoneArtOf = (z) => (z.kind === 'heal_garden' ? 'garden' : z.kind === 'paint' ? 'paint' : hazardStyle(z));
   const hazardStyle = (z) => (ZONE_BADGE[z.style] ? z.style
-    : ({ '🔥': 'lava', '❄️': 'frost', '🫧': 'slime', '💧': 'slime', '🐉': 'dragon' })[z.icon] || 'storm');
+    : ({ '🔥': 'lava', '❄️': 'frost', '💧': 'slime', '🐉': 'dragon' })[z.icon] || 'storm');
 
   // 장판 그림. 모양은 js/zone_art.js에 있다
   function drawZonePicture(ctx, z, time, alpha) {
@@ -278,7 +278,7 @@ window.Starlight.FX = (() => {
     ctx.save();
     ctx.globalAlpha = clampedA;
     if (isDanger) {
-      const style = z.style || (z.icon === '🔥' ? 'lava' : (z.icon === '❄️' ? 'frost' : (z.icon === '🫧' || z.icon === '💧' ? 'slime' : (z.icon === '🐉' ? 'dragon' : 'storm'))));
+      const style = z.style || (z.icon === '🔥' ? 'lava' : (z.icon === '❄️' ? 'frost' : (z.icon === '💧' ? 'slime' : (z.icon === '🐉' ? 'dragon' : 'storm'))));
 
       if (style === 'lava') {
         // 🔥 화산 용암 지대: 검은 화산암 크러스트 + 붉은 마그마 균열 + 활활 타오르는 불꽃 + 불티!
@@ -415,7 +415,7 @@ window.Starlight.FX = (() => {
         }
         drawBadge(ctx, x, y, '❄️ 빙판 위험', 'rgba(12, 74, 110, 0.92)', '#fb7185', '#fef08a');
       } else if (style === 'slime') {
-        // 🫧 슬라임 점액 늪: 꿈틀거리는 아메바 외곽 + 보글보글 터지는 거품!
+        // 💧 슬라임 점액 늪: 꿈틀거리는 아메바 외곽 + 보글보글 터지는 거품!
         organicBlobPath(ctx, x, y, r, 6, 0.09, seed + time * 1.6, time * 2.2);
         const grad = ctx.createRadialGradient(x - r * 0.15, y - r * 0.15, r * 0.1, x, y, r);
         grad.addColorStop(0, 'rgba(244, 63, 94, 0.58)');
@@ -450,7 +450,7 @@ window.Starlight.FX = (() => {
           }
           ctx.restore();
         }
-        drawBadge(ctx, x, y, '🫧 점액 위험', 'rgba(76, 5, 25, 0.9)', '#fb7185', '#fef08a');
+        drawBadge(ctx, x, y, '💧 점액 위험', 'rgba(76, 5, 25, 0.9)', '#fb7185', '#fef08a');
       } else if (style === 'dragon') {
         // 🐉 별빛 암흑 소용돌이: 회전하는 우주 성운 나선 팔 + 블랙홀 코어!
         const grad = ctx.createRadialGradient(x, y, 6, x, y, r);
@@ -603,7 +603,7 @@ window.Starlight.FX = (() => {
     bloom: { w: 224, h: 114, px: 112, py: 73, cols: 9, frames: 34, fps: 24 }   // 블룸 궁극기 (반지름 104 기준)
   };
   const HIT_VARIANT = {
-    splash: 0, spark: 1, bloom: 2, dash: 3, popo: 4, volt: 5, nabi: 0, snow: 0,
+    splash: 0, spark: 1, bloom: 2, dash: 3, popo: 4, volt: 5, nabi: 0, snow: 0, luna: 4, '#e0e7ff': 4, '#818cf8': 4,
     '#bae6fd': 0, '#fef08a': 1, '#fbcfe8': 2, '#a7f3d0': 3, '#ddd6fe': 4, '#fed7aa': 5, '#4ade80': 3, '#cbd5e1': 0, '#e2e8f0': 0, '#e3efff': 0
   };
   const PICK_VARIANT = { '#4ade80': 0, '#facc15': 1, '#fde047': 1, '#38bdf8': 2, '#fb7185': 3 };
@@ -1101,6 +1101,109 @@ window.Starlight.FX = (() => {
     ctx.restore();
   }
 
+  // 초승달 모양 (오른쪽이 볼록하다)
+  function moonPath(ctx, r) {
+    ctx.beginPath();
+    ctx.arc(0, 0, r, -Math.PI * 0.62, Math.PI * 0.62);
+    ctx.quadraticCurveTo(r * 0.62, 0, Math.cos(Math.PI * 0.62) * r, -Math.sin(Math.PI * 0.62) * r);
+    ctx.closePath();
+  }
+
+  // 🌙 루나의 탄환 그림 두 장. 바닥에서 또렷하도록 테두리를 둘러 한 번만 만들어 둔다 (우리 편 남색, 상대 편 빨강)
+  const LUNA_ART = {
+    shot: { src: 'assets/sprites/fx/luna_shot.webp', cx: 242, cy: 40, o: 5 }, // cx, cy: 맞는 자리(그림 안의 점)
+    meteor: { src: 'assets/sprites/fx/luna_meteor.webp', cx: 340, cy: 81, o: 6 }
+  };
+  function lunaArt(kind, foe) {
+    const a = LUNA_ART[kind];
+    if (!a.img) { a.img = new Image(); a.img.src = a.src; a.cv = {}; }
+    const key = foe ? 'foe' : 'ours';
+    if (a.cv[key]) return a.cv[key];
+    if (!a.img.complete || !a.img.naturalWidth) return null;
+    const w = a.img.naturalWidth, h = a.img.naturalHeight, o = a.o;
+    const mask = document.createElement('canvas');
+    mask.width = w; mask.height = h;
+    const m = mask.getContext('2d');
+    m.drawImage(a.img, 0, 0);
+    m.globalCompositeOperation = 'source-in';
+    m.fillStyle = foe ? '#e11d48' : '#2a2670';
+    m.fillRect(0, 0, w, h);
+    const cv = document.createElement('canvas');
+    cv.width = w + o * 2; cv.height = h + o * 2;
+    const c = cv.getContext('2d');
+    c.globalAlpha = 0.5;
+    for (let i = 0; i < 16; i++) c.drawImage(mask, o + Math.cos(i * Math.PI / 8) * o * 0.8, o + Math.sin(i * Math.PI / 8) * o * 0.8);
+    c.globalAlpha = 1;
+    c.drawImage(a.img, o, o);
+    a.cv[key] = { cv, x: -(a.cx + o), y: -(a.cy + o), w: cv.width, h: cv.height };
+    return a.cv[key];
+  }
+
+  // 루나의 저격탄: 초승달 로켓 화살. 멀리 날아갈수록 크고 환해진다
+  function drawMoonShot(ctx, p, r, prog, alpha, time) {
+    const art = lunaArt('shot', p.isEnemy);
+    if (!art) return;
+    const k = (0.44 + 0.22 * prog) * (r / 9.5);
+    const base = p.simplified ? 0.5 : alpha;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.angle);
+    if (!p.simplified) {
+      ctx.globalAlpha = base * (0.12 + 0.4 * prog);
+      ctx.fillStyle = p.isEnemy ? '#fecdd3' : '#bae6fd';
+      ctx.beginPath(); ctx.ellipse(4, 0, 34 * k + 14, 24 * k + 4, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = base;
+    ctx.scale(k * (1 + Math.sin(time * 40) * 0.025), k);
+    ctx.drawImage(art.cv, art.x, art.y);
+    ctx.restore();
+  }
+
+  // 🌙 루나의 유성: 벽도 뚫고 가는 커다란 별과 불꽃 같은 꼬리
+  function drawMeteor(ctx, p, r, alpha, time) {
+    const art = lunaArt('meteor', p.isEnemy);
+    if (!art) return;
+    const k = 0.62 * (r / 24);
+    const base = p.simplified ? 0.62 : alpha;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.angle);
+    // 뒤에 남는 빛줄기
+    const tail = (w, l, c, a) => { ctx.globalAlpha = base * a; ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(-20, -w); ctx.lineTo(-l, Math.sin(time * 30) * 4); ctx.lineTo(-20, w); ctx.closePath(); ctx.fill(); };
+    tail(r * 1.1, 330, p.isEnemy ? '#be123c' : '#4338ca', 0.45);
+    tail(r * 0.6, 290, p.isEnemy ? '#fda4af' : '#a5f3fc', 0.6);
+    ctx.globalAlpha = base;
+    ctx.fillStyle = '#fff7c2';
+    for (let i = 0; i < 6; i++) {
+      const t = (time * 2.4 + i / 6) % 1;
+      starPath(ctx, -60 - t * 240, Math.sin(i * 2.6) * r * (0.7 + t * 0.6), 4, 9 * (1 - t) + 1, 3 * (1 - t) + 0.4); ctx.fill();
+    }
+    ctx.scale(k * (1 + Math.sin(time * 36) * 0.02), k * (1 + Math.sin(time * 29) * 0.03));
+    ctx.drawImage(art.cv, art.x, art.y);
+    ctx.restore();
+  }
+
+  // 유성이 날아갈 길: 끝으로 갈수록 가늘어지는 달빛과 끝의 초승달
+  function drawLunaLane(ctx, o, time) {
+    const len = o.len;
+    ctx.save();
+    ctx.translate(o.x, o.y);
+    ctx.rotate(o.angle);
+    ctx.globalAlpha *= o.alpha ?? 1;
+    const beam = (w, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(22, -w); ctx.lineTo(len, -w * 0.45); ctx.lineTo(len, w * 0.45); ctx.lineTo(22, w); ctx.closePath(); ctx.fill(); };
+    beam(17, 'rgba(24, 20, 70, 0.42)');
+    beam(12, o.foe ? 'rgba(251, 113, 133, 0.55)' : 'rgba(147, 197, 253, 0.6)');
+    beam(3.5, '#ecfeff');
+    ctx.fillStyle = '#fff7c2';
+    for (let d = 40 + ((time * 420) % 90); d < len - 30; d += 90) { starPath(ctx, d, 0, 4, 10, 4); ctx.fill(); }
+    ctx.translate(len, 0);
+    ctx.lineJoin = 'round';
+    moonPath(ctx, 17 + Math.sin(time * 18) * 1.5);
+    ctx.strokeStyle = o.foe ? '#9f1239' : '#312e81'; ctx.lineWidth = 6; ctx.stroke();
+    ctx.fillStyle = '#fef08a'; ctx.fill();
+    ctx.restore();
+  }
+
   // ===== 눈꽃의 이글루 =====
   // 벽돌 무늬와 금은 한 번만 그려 두고 다시 쓴다. crack: 금 간 정도 0~2
   const iglooArts = new Map();
@@ -1223,6 +1326,8 @@ window.Starlight.FX = (() => {
     }
 
     if (shape === 'snowball') { drawSnowball(ctx, p, r, baseAlpha, time); return; }
+    if (shape === 'crescent_snipe') { drawMoonShot(ctx, p, r, prog, baseAlpha, time); return; }
+    if (shape === 'meteor_pierce') { drawMeteor(ctx, p, r, baseAlpha, time); return; }
 
     // 30명 난전 최적화: 다른 동료의 일반 탄막은 투명도 0.35 + 초경량 2-콜 단순 도형으로 렌더!
     if (p.simplified && !p.isEnemy && shape !== 'laser') {
@@ -1799,6 +1904,22 @@ window.Starlight.FX = (() => {
         ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 2.6; ctx.stroke();
         suckerPath(ctx, hx, hy, head, 1.2);
       }
+    } else if (fx.kind === 'moon_burst') {
+      // 🌙 루나 궁극기: 유성을 쏘는 순간 별이 사방으로 튄다
+      const R = (fx.radius || 80) * (0.35 + 0.8 * easeOut);
+      ctx.globalAlpha = alpha;
+      ctx.lineJoin = 'round';
+      starPath(ctx, 0, 0, 8, R * (1 - prog * 0.5), R * 0.3 * (1 - prog));
+      ctx.fillStyle = '#7dd3fc'; ctx.fill();
+      starPath(ctx, 0, 0, 8, R * 0.6 * (1 - prog), R * 0.22 * (1 - prog));
+      ctx.fillStyle = '#ffffff'; ctx.fill();
+      for (let i = 0; i < 9; i++) {
+        const a = (Math.PI * 2 * i) / 9 + 0.3;
+        const d = R * (0.9 + (i % 3) * 0.22);
+        starPath(ctx, Math.cos(a) * d, Math.sin(a) * d, 5, (11 + (i % 3) * 3) * (1 - prog * 0.7), 5 * (1 - prog * 0.7));
+        ctx.strokeStyle = '#312e81'; ctx.lineWidth = 3; ctx.stroke();
+        ctx.fillStyle = i % 2 ? '#fde047' : '#e0e7ff'; ctx.fill();
+      }
     } else if (fx.kind === 'igloo_rise') {
       // ⛄ 눈꽃 궁극기: 눈보라가 빙 돌며 이글루가 솟는다
       const R = (fx.radius || 95) * (0.7 + 0.65 * easeOut);
@@ -2298,6 +2419,34 @@ window.Starlight.FX = (() => {
     ctx.restore();
   }
 
+  // 시작 카운트다운 아래의 지도 이름과 한 줄 설명. age: 나온 뒤 흐른 시간(초)
+  function drawMapTitle(ctx, width, height, name, tip, age, alpha = 1) {
+    if (!name) return;
+    const pop = 1 - Math.pow(1 - Math.min(1, age / 0.35), 3);
+    const base = Math.max(22, Math.min(height * 0.085, width * 0.055, 64));
+    const cy = height * 0.7, bh = base * (tip ? 2.75 : 1.7);
+    ctx.save();
+    ctx.globalAlpha = alpha * pop;
+    const fade = ctx.createLinearGradient(0, 0, width, 0);
+    const edge = ctx.createLinearGradient(0, 0, width, 0);
+    for (const [at, a] of [[0, 0], [0.24, 1], [0.76, 1], [1, 0]]) { fade.addColorStop(at, `rgba(26, 20, 58, ${a * 0.86})`); edge.addColorStop(at, `rgba(250, 204, 92, ${a})`); }
+    ctx.fillStyle = fade; ctx.fillRect(0, cy - bh / 2, width, bh);
+    ctx.fillStyle = edge; ctx.fillRect(0, cy - bh / 2, width, 4); ctx.fillRect(0, cy + bh / 2 - 4, width, 4);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.translate(width / 2 - (1 - pop) * width * 0.06, cy - (tip ? base * 0.42 : 0));
+    ctx.font = `900 ${Math.round(base)}px ${GF}`;
+    ctx.strokeStyle = '#1b1430'; ctx.lineWidth = base * 0.16;
+    ctx.strokeText(name, 0, 0);
+    ctx.fillStyle = '#ffe9a8'; ctx.fillText(name, 0, 0);
+    if (tip) {
+      ctx.font = `700 ${Math.round(Math.max(17, base * 0.46))}px "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif`;
+      ctx.fillStyle = '#ffffff'; ctx.fillText(tip, 0, base * 1.02);
+    }
+    ctx.restore();
+  }
+
   // ===== 내 필살기 한 번의 합계 =====
   // 같은 필살기(id)의 합계가 늘어날 때마다 부른다. best는 이번 경기에서 지금까지의 최고 기록
   // guard: 막아 준 양을 heal로 받는 눈꽃인지
@@ -2443,7 +2592,7 @@ window.Starlight.FX = (() => {
     if (art) {
       const h = (boss ? 318 : 292) * u;
       artW = h * art.width / art.height;
-      const drift = Math.min(1, age / c.maxTimer) * 16 * u;
+      const drift = Math.min(1, age / c.maxTimer) * 16 * u - Math.max(0, artW - 350 * u) * 0.75; // 옆으로 넓은 그림은 뒤쪽을 화면 밖으로 조금 민다
       ctx.save();
       ctx.beginPath(); // 아래쪽은 띠의 아래 선에서 잘린다
       ctx.rect(-W, -h * 2, W * 2.5, h * 2);
@@ -2872,6 +3021,8 @@ window.Starlight.FX = (() => {
   }
 
   return {
+    drawLunaLane,
+    loadLunaArt: () => { lunaArt('shot'); lunaArt('meteor'); },
     ANIM_STATE,
     rodTilt,
     drawHookLane,
@@ -2919,6 +3070,7 @@ window.Starlight.FX = (() => {
     drawRegenGlow,
     drawPassive,
     drawStartCountdown,
+    drawMapTitle,
     drawPoisonCloudBoundary,
     computeLungeOffset,
     computeProceduralPose,

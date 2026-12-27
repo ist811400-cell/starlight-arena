@@ -6,7 +6,7 @@
 .card-scene {
   --u: min(100vw / 1100, var(--vh) / 650);
   position: fixed; inset: 0; z-index: 60; overflow: hidden; color: #fff;
-  display: grid; grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr); justify-items: center; gap: calc(8 * var(--u));
+  display: grid; grid-template: auto auto auto minmax(0, 1fr) auto / minmax(0, 1fr); justify-items: center; gap: calc(7 * var(--u));
   padding: calc(18 * var(--u)) calc(28 * var(--u));
   background: radial-gradient(ellipse 60% 60% at 50% 50%, rgba(140, 120, 255, 0.4), transparent 75%), linear-gradient(180deg, rgba(24, 18, 66, 0.86), rgba(44, 31, 102, 0.8)), url('../assets/ui/student_lobby_bg.png') center bottom / cover no-repeat;
 }
@@ -51,7 +51,22 @@
   background: radial-gradient(circle at 50% 27%, rgba(255, 255, 255, 0.38), transparent 34%), linear-gradient(180deg, var(--c1), var(--c2) 78%); box-shadow: inset 0 0 0 calc(3 * var(--u)) var(--gold2);
 }
 .pc-face > * { position: relative; }
-.pc-type { margin-top: calc(6 * var(--u)); font-size: calc(15 * var(--u)); padding: calc(1 * var(--u)) calc(13 * var(--u)) calc(2 * var(--u)); color: #fff; background: rgba(28, 18, 60, 0.62); clip-path: polygon(7% 0, 93% 0, 100% 50%, 93% 100%, 7% 100%, 0 50%); }
+.pc-head-tags { display: inline-flex; align-items: center; gap: calc(5 * var(--u)); margin-top: calc(4 * var(--u)); }
+.pc-type { font-size: calc(14 * var(--u)); padding: calc(1 * var(--u)) calc(11 * var(--u)) calc(2 * var(--u)); color: #fff; background: rgba(28, 18, 60, 0.62); clip-path: polygon(7% 0, 93% 0, 100% 50%, 93% 100%, 7% 100%, 0 50%); }
+.pc-tag { font-family: var(--font-read); font-weight: 800; font-size: calc(12.5 * var(--u)); padding: calc(1.5 * var(--u)) calc(8 * var(--u)); border-radius: calc(9 * var(--u)); border: calc(2 * var(--u)) solid var(--ink); color: #fff; background: #4a3f8c; }
+.pc-tag.tag-power { background: #d84315; }
+.pc-tag.tag-guard { background: #1976d2; }
+.pc-tag.tag-wind { background: #00897b; }
+.pc-tag.tag-wisdom { background: #7b1fa2; }
+
+/* 시너지 세트 바 */
+.cs-synergy { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(7 * var(--u)); max-width: calc(960 * var(--u)); }
+.syn-pill { display: inline-flex; align-items: center; gap: calc(6 * var(--u)); padding: calc(4 * var(--u)) calc(10 * var(--u)); border-radius: calc(10 * var(--u)); border: calc(2 * var(--u)) solid rgba(255, 255, 255, 0.25); background: rgba(20, 14, 52, 0.72); font-family: var(--font-read); font-size: calc(13 * var(--u)); color: #d8d4f4; transition: transform 0.14s, border-color 0.14s, background 0.14s; }
+.syn-pill b { font-weight: 900; color: #fff; }
+.syn-pill em { font-style: normal; opacity: 0.84; font-size: calc(12 * var(--u)); }
+.syn-pill.tier2 { border-color: #ffd54f; background: linear-gradient(180deg, rgba(105, 67, 198, 0.9), rgba(55, 32, 120, 0.92)); box-shadow: 0 0 calc(10 * var(--u)) rgba(255, 213, 79, 0.35); }
+.syn-pill.tier4 { border-color: #ffe08a; background: linear-gradient(180deg, #e68a14, #9e4308); color: #fff9df; box-shadow: 0 0 calc(16 * var(--u)) rgba(255, 213, 79, 0.65); }
+.syn-pill.preview { transform: scale(1.06); border-color: #7dd3fc; }
 .pc-art { display: grid; place-items: center; height: calc(118 * var(--u)); }
 .pc-art .sl-ico { font-size: calc(100 * var(--u)); filter: drop-shadow(0 calc(5 * var(--u)) 0 rgba(20, 12, 45, 0.45)); }
 .pc-name { font-size: calc(28 * var(--u)); line-height: 1.15; white-space: nowrap; }
@@ -94,6 +109,8 @@
 .card-scene.view .pc-face { display: grid; grid-template: auto auto / calc(66 * var(--u)) minmax(0, 1fr) auto; align-content: center; row-gap: calc(2 * var(--u)); column-gap: calc(9 * var(--u)); align-items: center; justify-items: start; text-align: left; padding: calc(10 * var(--u)) calc(14 * var(--u)); border-radius: calc(12 * var(--u)); box-shadow: 0 calc(4 * var(--u)) 0 var(--ink); }
 .card-scene.view .pc-face::before { inset: calc(5 * var(--u)); border-radius: calc(7 * var(--u)); border-width: calc(2 * var(--u)); box-shadow: inset 0 0 0 calc(2 * var(--u)) var(--gold2); }
 .card-scene.view .pc-type, .card-scene.view .pc-where { display: none; }
+.card-scene.view .pc-head-tags { grid-column: 3; grid-row: 1; margin: 0; }
+.card-scene.view .pc-tag { font-size: calc(11 * var(--u)); padding: calc(1 * var(--u)) calc(6 * var(--u)); }
 .card-scene.view .pc-art { grid-row: span 2; height: auto; justify-self: center; }
 .card-scene.view .pc-art .sl-ico { font-size: calc(56 * var(--u)); }
 .card-scene.view .pc-name { font-size: calc(20 * var(--u)); --o: calc(1.6 * var(--u)); }
@@ -111,7 +128,7 @@
 /* 결과 화면 아래: 지금까지 모은 카드와 고르기 단추 */
 .res-foot { grid-area: note; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: calc(8 * var(--u)) calc(16 * var(--u)); min-height: calc(50 * var(--u)); }
 .res-foot .res-note { grid-area: auto; }
-.cs-strip { display: flex; gap: calc(5 * var(--u)); padding: 0 !important; background: none; border: 0; cursor: pointer; }
+.cs-strip { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(5 * var(--u)); padding: 0 !important; background: none; border: 0; cursor: pointer; max-width: 90vw; }
 .cs-strip:empty { display: none; }
 .cs-mini { position: relative; width: calc(42 * var(--u)); height: calc(42 * var(--u)); display: grid; place-items: center; border: calc(2.5 * var(--u)) solid var(--ink); border-radius: calc(9 * var(--u)); background: linear-gradient(180deg, #4aa8f5, #1c4fa8); box-shadow: inset 0 0 0 calc(1.5 * var(--u)) var(--gold2); }
 .cs-mini.skill { background: linear-gradient(180deg, #a274f7, #4d2aa5); }
@@ -129,8 +146,10 @@
   .card-scene:not(.view) .pc-face { display: grid; grid-template: auto auto minmax(0, 1fr) / calc(150 * var(--u)) minmax(0, 1fr); column-gap: calc(12 * var(--u)); justify-items: center; align-items: center; border-radius: calc(20 * var(--u)); padding: calc(18 * var(--u)) calc(20 * var(--u)); }
   .card-scene:not(.view) .pc-face::before { border-radius: calc(13 * var(--u)); }
   .card-scene:not(.view) .pc-art { grid-area: 1 / 1 / 4 / 2; }
-  .card-scene:not(.view) .pc-type, .card-scene:not(.view) .pc-name, .card-scene:not(.view) .pc-gems, .card-scene:not(.view) .pc-text { grid-column: 2; margin-block: 0; }
+  .card-scene:not(.view) .pc-head-tags, .card-scene:not(.view) .pc-name, .card-scene:not(.view) .pc-gems, .card-scene:not(.view) .pc-text { grid-column: 2; margin-block: 0; }
   .card-scene:not(.view) .pc-type { display: none; } /* 자리가 좁아 카드 색으로만 구분한다 */
+  .cs-synergy { gap: calc(5 * var(--u)); }
+  .syn-pill em { display: none; }
   .card-scene:not(.view) .pc-gems { margin-block: calc(3 * var(--u)); }
   .card-scene:not(.view) .pc-text { min-height: calc(58 * var(--u)); align-self: end; }
   .cs-foot { grid-template-columns: 1fr 1fr; }

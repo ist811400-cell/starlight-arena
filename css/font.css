@@ -20,7 +20,7 @@
 .up-desc, .pause-sub,
 .res-sub, .res-badges .badge-detail { font-family: var(--font-read); }
 /* 작은 글씨: 주아는 획이 뭉쳐 보여서 기본 글꼴 */
-.bt-tool .lb, .rank-side, .g-name, .mine-tag, .sl-skill small, .res-mine small, .res-badges .badge-title { font-family: var(--font-read); }
+.rank-side, .g-name, .mine-tag, .sl-skill small, .res-mine small, .res-badges .badge-title { font-family: var(--font-read); }
 .q-no { font-family: var(--font-game); }
 /* 주아는 숫자마다 폭이 달라, 시계가 바뀔 때 옆 글자가 밀리지 않게 폭을 정해 둔다 */
 .bt-time { min-width: calc(76 * var(--u)); }

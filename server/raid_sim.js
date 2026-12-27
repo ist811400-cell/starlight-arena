@@ -26,7 +26,7 @@ const ROYALE_COUNTDOWN_SEC = 3; // 쇼다운 시작 전 카운트다운(초). �
 const ROYALE_TRUCE_SEC = 8; // 쇼다운 시작 후 서로 공격할 수 없는 시간(초). 혼자 하기는 js/config.js의 같은 이름 값을 함께 바꾼다
 // 팀전(별 모으기 / 처치 대결) 규칙
 const TEAM_MIN_PLAYERS = 10; // 이보다 적으면 봇으로 채운다 (5 대 5)
-const TEAM_MATCH_TIME = { team_star: 180, team_kill: 180 }; // 제한 시간(초)
+const TEAM_MATCH_TIME = { team_star: 180, team_kill: 180, team_zone: 180 }; // 제한 시간(초)
 const TEAM_RESPAWN_SEC = 4.5; // 쓰러진 뒤 다시 나오는 시간(초)
 const TEAM_SPAWN_SHIELD_SEC = 2.5; // 다시 나온 직후의 보호막(초)
 const TEAM_STAR_GOAL = 10; // 우리 팀이 가진 별이 이만큼이면 (한 팀이 9명 이상이면 조금씩 늘어 최대 15개)
@@ -40,17 +40,29 @@ const CROWN_MIN_STREAK = 2; // 쓰러지지 않고 이만큼 잡아야 왕관을
 const CROWN_BOUNTY = 3; // 왕관 현상금의 시작 값
 const CROWN_BOUNTY_GAP = 3; // 두 팀의 점수 차가 이만큼 벌어질 때마다 현상금이 1점씩 커진다
 const CROWN_BOUNTY_MAX = 9;
+// 거점 점령전: 거점 안에 우리 팀만 있으면 점령도가 오르고, 먼저 100%가 되면 이긴다
+const ZONE = {
+  speed: 2.2, speedPair: 1.35, // 1초에 오르는 점령도(%). 거점이 두 개인 지도는 speedPair
+  crowd: [0, 1, 1.25, 1.4], // 거점 안의 우리 팀 수에 따른 배율 (3명부터 같다)
+  big: 18, // 이 인원부터 거점이 커진다
+  finalSec: 30, finalMult: 1.5, finalRespawn: 3.5, // 막판(초), 막판의 점령 배율, 막판에 다시 나오는 시간(초)
+  overSec: 15, overGap: 15, overLeave: 1, // 연장전의 최대 시간(초), 연장전이 열리는 점수 차(%), 이만큼(초) 거점을 비우면 끝난다
+  feverAt: 50, feverShift: 220,
+  winSec: 3.4, // 이긴 장면을 보여 주는 시간(초)
+  score: 220 // 거점을 지킨 1초를 활약 점수 몇 점으로 칠지
+};
+const ZONE_INSIDE = new Set(['splash', 'nabi', 'snow', 'dash']); // 거점 안쪽에서 싸우는 봇
 const TEAM_NAMES = { blue: '파랑 팀', red: '빨강 팀' };
 const TEAM_COLORS = { blue: '#38bdf8', red: '#fb7185' };
 // 보스전에서만 필살기에 곱하는 배율 (혼자 하기는 js/config.js의 같은 이름 값을 함께 바꾼다)
 const RAID_SUPER_BOOST = 1.6;
-const RAID_POWER = { popo: 1.5, nabi: 1.2, snow: 1.8 }; // 보스전에서만 곱하는 캐릭터별 공격력 (js/config.js와 같은 값)
+const RAID_POWER = { popo: 1.5, nabi: 1.2, snow: 1.35, luna: 1.3 }; // 보스전에서만 곱하는 캐릭터별 공격력 (눈꽃 과도한 화력 조정)
 // 보스전 블룸 꽃밭: 자주 못 쓰는 대신 하나하나가 오래가고 많이 회복시킨다 (초, 회복 배율)
 // 회복 배율은 함께하기만 1.5다(여럿이 깔면 피가 너무 금방 차서 줄였다). 혼자 하기는 js/config.js의 같은 이름 값(3)을 쓴다
 const RAID_GARDEN_SEC = 8;
 const RAID_GARDEN_HEAL = 0.75;
-// 보스를 깬 뒤 투표로 받는 보너스(함께하기). power: 공격력, vitality: 최대 체력, sup: 궁극기 피해, garden: 궁극기 보너스를 고를 때 블룸 꽃밭 회복. 모두 끝까지 쌓인다
-const UPGRADE = { power: 0.35, vitality: 0.14, sup: 0.5, garden: 0.25 };
+// 보스를 깬 뒤 투표로 받는 보너스(함께하기). power: 공격력, vitality: 최대 체력(+자동회복), sup: 궁극기 피해(+충전속도), garden: 블룸 꽃밭 회복. 모두 끝까지 쌓인다
+const UPGRADE = { power: 0.35, vitality: 0.18, sup: 0.5, garden: 0.25, vitRegen: 0.25, supCharge: 0.15 };
 // 볼트의 궁극기로 세우는 로봇 '너트'. 혼자 하기는 js/config.js의 ROBOT 값을 함께 바꾼다
 const ROBOT = {
   hp: 2600, radius: 20,
@@ -62,17 +74,30 @@ const BLITZ = {
   sec: 5,
   chance: 0.10, // 보급품이 나올 때 별빛 난사일 확률
   quizChance: 0.10, // 퀴즈를 맞혔을 때 덤으로 나올 확률
-  gap: { splash: 0.16, spark: 0.19, bloom: 0.19, dash: 0.16, popo: 0.22, volt: 0.26, nabi: 0.24, snow: 0.25 } // 캐릭터별 쏘는 간격(초)
+  gap: { splash: 0.16, spark: 0.19, bloom: 0.19, dash: 0.16, popo: 0.22, volt: 0.26, nabi: 0.24, snow: 0.25, luna: 0.30 } // 캐릭터별 쏘는 간격(초)
 };
 // 피버 별: 경기마다 한 번 가운데로 떨어진다. 팀전은 잡은 팀 모두, 쇼다운은 잡은 한 명이 별빛 난사를 한다 (초)
 // 앞선 팀이 잡으면 sec, 뒤진 팀이 잡으면 secBehind 동안 이어진다. 자리도 가운데에서 뒤진 팀 쪽으로 shift만큼 옮겨져 역전 기회가 된다. 혼자 하기는 js/config.js의 같은 이름 값을 함께 바꾼다
 const FEVER = { at: 45, warn: 5, sec: 5, secBehind: 7, shift: 250, atRoyale: 20, secRoyale: 3, life: 25 };
 // 함께하기 보스전 구조 시간(초). 인원이 crowd명 이상이면 같은 단계에서 갇힐 때마다 more씩 max까지 늘어난다
 const RESCUE = { sec: 2, more: 1, max: 5, crowd: 12 };
-const MAX_PROJECTILES = 140;
-const MAX_ALLY_PROJECTILES = 115;
+const MAX_HUMAN_PLAYERS = 36;
+const KICK_COOLDOWN_MS = 12000;
+const MAX_PROJECTILES = 230;
+const MAX_ALLY_PROJECTILES = 190;
 const MAX_ZONES = 26;
 const MAX_EVENTS_PER_SNAP = 36;
+// 초등 교실 기본 비속어·부적절 닉네임 필터
+const BAD_NAME_RE = /시발|씨발|ㅅㅂ|ㅆㅂ|병신|ㅂㅅ|지랄|ㅈㄹ|개새|새끼|존나|ㅈㄴ|미친놈|미친년|엿먹|닥쳐|꺼져|죽어|섹스|야동|fuck|shit|bitch|asshole/i;
+// 별빛 여권 칭호 화이트리스트 (서버에서 허용 목록 외 문자열 차단)
+const VALID_TITLES = new Set([
+  '새싹 별빛', '퀴즈 새싹', '퀴즈 마스터', '국어 달인', '사회 박사', '영어 고수',
+  '수학 천재', '구조 천사', '치유의 손길', '용 사냥꾼', '쇼다운 왕', '별빛 전설'
+]);
+const RESCUE_SHIELD = 0.5; // 구조된 친구와 구해 준 친구의 보호막(초)
+const QUIZ_MISS_GUARD = 1.0; // 퀴즈를 틀리거나 시간이 끝난 뒤 무적(초)
+const MUTATOR_IDS = ['none', 'super_fest', 'quiz_rush', 'loot_rain', 'random_terrain'];
+const PVP_TERRAIN_STAGES = [2, 4, 5]; // 바람길, 얼음판, 별빛 문
 
 // 32x24 대형 학급 보스 레이드 맵 (16~30명 여유롭게 활동 가능)
 const LARGE_RAID_LAYOUT = [
@@ -142,8 +167,63 @@ const SHOWDOWN_LAYOUT = [
   '################################################'
 ];
 
-// 38x24 팀전 맵. 왼쪽 위 1/4만 그린 뒤 상하좌우로 뒤집어 붙이므로 두 팀의 지형이 똑같다
-// (1 = 파랑 팀 시작 자리, 오른쪽은 자동으로 2 = 빨강 팀 시작 자리)
+const mirrorQuad = (quarter, flipSpawn = false) => {
+  const top = quarter.map((row) => {
+    const rev = [...row].reverse().join('');
+    return row + (flipSpawn ? rev.replace(/1/g, '2') : rev);
+  });
+  return [...top, ...[...top].reverse()];
+};
+
+// 48x36 쇼다운 맵 로테이션 (3종: 보물창고 숲 / 사방 수풀 미로 / 십자 요새)
+const SHOWDOWN_QUARTER_1 = [
+  '########################',
+  '#.......................',
+  '#..1....CC....BBBB......',
+  '#.............BBBB......',
+  '#...##...B.........##..C',
+  '#...#....B..1......#....',
+  '#........BBBB...........',
+  '#..C.....BBBB....C......',
+  '#....BB........###......',
+  '#.1..BB...C....#........',
+  '#.......................',
+  '#...###...BBBB....C.....',
+  '#...#.....BBBB..........',
+  '#.......C........BBB..C.',
+  '#..1.............BBB....',
+  '#.......##...C..........',
+  '#..BB...#.........C.....',
+  '#..BB......1............'
+];
+const SHOWDOWN_QUARTER_2 = [
+  '########################',
+  '#.......................',
+  '#..1..###...CC..........',
+  '#.....#..........BBBB...',
+  '#..C..#..1.......BBBB...',
+  '#................C......',
+  '#....BBBB....##.........',
+  '#....BBBB....##....C....',
+  '#..C....................',
+  '#.......###.....BBBB....',
+  '#.1.....#..C....BBBB....',
+  '#.......#...............',
+  '#...BB.......C.....###..',
+  '#...BB..1..........#....',
+  '#...............C.......',
+  '#..###...C..........BB..',
+  '#..#..........1.....BB..',
+  '#.......CC..............'
+];
+const SHOWDOWN_LAYOUTS = [
+  // look: 바닥 분위기(js/arena_look.js), land: 지도의 장치(js/terrain.js의 LANDS), tip: 시작 전에 이름 아래 나오는 한 줄
+  { name: '보물창고 숲', tip: '가운데 보물 상자를 노려 보세요!', layout: SHOWDOWN_LAYOUT },
+  { name: '사방 수풀 미로', look: 'map_night', land: 'maze', tip: '별빛 문에 들어가면 같은 색 문으로 순간이동해요!', layout: mirrorQuad(SHOWDOWN_QUARTER_1, false) },
+  { name: '십자 요새 아레나', look: 'map_ice', land: 'fortress', tip: '파란 얼음판 위에서는 미끄러워요!', layout: mirrorQuad(SHOWDOWN_QUARTER_2, false) }
+];
+
+// 38x24 팀전 맵 로테이션 (3종: 기본 별빛 숲 / 쌍둥이 다리 격전지 / 비밀 수풀 정원)
 const TEAM_QUARTER = [
   '###################',
   '#..................',
@@ -158,10 +238,41 @@ const TEAM_QUARTER = [
   '#...BB..........B..',
   '#1..BB...#.........'
 ];
-const TEAM_LAYOUT = (() => {
-  const top = TEAM_QUARTER.map((row) => row + [...row].reverse().join('').replace(/1/g, '2'));
-  return [...top, ...[...top].reverse()];
-})();
+const TEAM_QUARTER_1 = [
+  '###################',
+  '#..................',
+  '#..1....####.......',
+  '#.......#....C..BB.',
+  '#..BB...........BB.',
+  '#1.BB..C....###....',
+  '#...........#......',
+  '#....###....#..C...',
+  '#.1..#.............',
+  '#.......BB....##...',
+  '#..C....BB.........',
+  '#1..........C......'
+];
+const TEAM_QUARTER_2 = [
+  '###################',
+  '#..................',
+  '#..1..BBB......BB..',
+  '#.....BBB..C...BB..',
+  '#..#...............',
+  '#1.#...BB...#..BBB.',
+  '#......BB...#..BBB.',
+  '#..C............C..',
+  '#.1....##...BB.....',
+  '#......##...BB..C..',
+  '#...BBB............',
+  '#1..BBB............'
+];
+const TEAM_LAYOUT = mirrorQuad(TEAM_QUARTER, true);
+const TEAM_LAYOUTS = [
+  // zones: 거점 [가로 칸, 세로 칸, 반지름, 사람이 많을 때 반지름]
+  { name: '별빛 숲 아레나', tip: '수풀에 숨어 빈틈을 노려 보세요!', zones: [[19, 12, 195, 220]], layout: TEAM_LAYOUT },
+  { name: '쌍둥이 다리 격전지', look: 'map_cloud', land: 'bridge', tip: '두 줄기 바람길 위에서는 빨라져요!', zones: [[19, 6.5, 155, 175], [19, 17.5, 155, 175]], layout: mirrorQuad(TEAM_QUARTER_1, true) },
+  { name: '비밀 수풀 정원', look: 'map_temple', land: 'garden', tip: '별빛 문이 정원 양쪽을 이어 줘요!', zones: [[19, 12, 185, 210]], layout: mirrorQuad(TEAM_QUARTER_2, true) }
+];
 
 const CHARACTERS = {
   splash: { id: 'splash', name: '스플래시', emoji: '💧', color: '#0ea5e9', accent: '#bae6fd', dark: '#0369a1', maxHp: 4800, speed: 242, radius: 21, reloadTime: 1.32, attackRange: 290, aimSpread: 0.44, superRange: 335, superRadius: 138 },
@@ -171,20 +282,26 @@ const CHARACTERS = {
   popo:   { id: 'popo',   name: '포포',     emoji: '🎨', color: '#8b5cf6', accent: '#ddd6fe', dark: '#5b21b6', maxHp: 3150, speed: 232, radius: 19, reloadTime: 1.40, attackRange: 395, aimRadius: 78, superRange: 410 },
   volt:   { id: 'volt',   name: '볼트',     emoji: '🔧', color: '#ef4444', accent: '#fed7aa', dark: '#991b1b', maxHp: 3350, speed: 234, radius: 19, reloadTime: 1.26, attackRange: 375, superRange: 300 },
   nabi:   { id: 'nabi',   name: '나비',     emoji: '🎣', color: '#64748b', accent: '#e2e8f0', dark: '#334155', maxHp: 4200, speed: 240, radius: 19, reloadTime: 1.20, attackRange: 165, aimSpread: 1.9, superRange: 460 },
-  snow:   { id: 'snow',   name: '눈꽃',     emoji: '⛄', color: '#7196dc', accent: '#e3efff', dark: '#33507f', maxHp: 4000, speed: 234, radius: 19, reloadTime: 1.24, attackRange: 345, superRange: 95, superRadius: 95 }
+  snow:   { id: 'snow',   name: '눈꽃',     emoji: '⛄', color: '#7196dc', accent: '#e3efff', dark: '#33507f', maxHp: 4000, speed: 234, radius: 19, reloadTime: 1.24, attackRange: 345, superRange: 95, superRadius: 95 },
+  luna:   { id: 'luna',   name: '루나',     emoji: '🌙', color: '#6366f1', accent: '#e0e7ff', dark: '#312e81', maxHp: 2850, speed: 236, radius: 19, reloadTime: 1.48, attackRange: 560, superRange: 720 }
 };
 
 // 쇼다운에서만 곱하는 캐릭터별 공격력 배율 (패시브까지 넣고 우승률을 고르게 맞춘 값. 혼자 하기는 패시브가 없어 js/config.js의 ROYALE_POWER를 따로 쓴다)
-const ROYALE_POWER = { splash: 0.82, spark: 1.09, bloom: 1.65, dash: 0.86, popo: 1.45, volt: 1.48, nabi: 1.05, snow: 1.55 };
+const ROYALE_POWER = { splash: 0.82, spark: 1.09, bloom: 1.65, dash: 0.86, popo: 1.45, volt: 1.48, nabi: 1.05, snow: 1.55, luna: 0.78 };
 const GUESS_SEC = 12; // 쇼다운에서 탈락한 뒤 우승할 친구를 고를 수 있는 시간(초)
 // 쇼다운에서 상자에 줄 때만 더 곱하는 피해. 포포는 한 상자에 공격이 5번 들어 혼자 느렸다(이제 3번)
-const ROYALE_CRATE = { popo: 1.5 };
+// 루나는 가까이에서 약해 상자를 깨기 답답하다
+const ROYALE_CRATE = { popo: 1.5, luna: 1.45 };
 
 // 팀전에서만 곱하는 캐릭터별 공격력 배율. 별 모으기와 처치 대결은 유리한 캐릭터가 달라 따로 둔다
 const TEAM_POWER = {
-  team_star: { splash: 0.8, spark: 1.05, bloom: 1.45, dash: 1.36, popo: 0.77, volt: 1.68, nabi: 0.95, snow: 1.6 },
-  team_kill: { splash: 1.07, spark: 0.98, bloom: 1.1, dash: 1.7, popo: 0.46, volt: 1.32, nabi: 1.1, snow: 1.5 }
+  team_star: { splash: 0.8, spark: 1.05, bloom: 1.45, dash: 1.36, popo: 0.77, volt: 1.68, nabi: 0.95, snow: 1.6, luna: 0.98 },
+  team_kill: { splash: 1.07, spark: 0.98, bloom: 1.1, dash: 1.7, popo: 0.72, volt: 1.32, nabi: 1.1, snow: 1.5, luna: 0.68 },
+  team_zone: { splash: 0.64, spark: 1, bloom: 1.45, dash: 1.25, popo: 0.78, volt: 1.27, nabi: 0.98, snow: 1.48, luna: 1.15 }
 };
+
+// 궁극기로 쏜 탄인지 (맞았을 때 크게 보여 준다)
+const isSuperShot = (shape) => shape === 'laser' || shape === 'meteor_pierce';
 
 const TEMPOS = {
   calm:   { id: 'calm',   label: '여유롭게 (초등 추천)', moveMult: 0.84, bulletMult: 0.86, reloadMult: 1.28, bossAttackMult: 1.54, telegraphTime: 1.75, chargeWindup: 1.32, beamWindup: 1.75 },
@@ -203,7 +320,7 @@ const QUIZ_CHANCE = { share: 0.5, close: 0.25, stun: 4, hit: 0.15, fall: 1.3 };
 // 보스전 봇도 학생처럼 개인 퀴즈를 푼다. first·gap: 푸는 간격(초), solve: 푸는 데 걸리는 시간, stuck: 갇힌 뒤 열 때까지, right: 정답률
 // 개인 퀴즈를 다시 풀 수 있을 때까지 기다리는 시간(초). first는 보스전 단계나 쇼다운을 시작할 때
 const QUIZ_GUARD = 1.4; // 답을 낸 뒤 정답 창이 화면을 가리는 동안(1.1초)과 창이 닫힌 직후까지 다치지 않는다(초)
-const QUIZ_WAIT = { raid: 45, royale: 45, team: 16, first: 20 };
+const QUIZ_WAIT = { raid: 45, royale: 45, team: 30, first: 20 };
 const BOT_QUIZ = { first: [20, 45], gap: [45, 60], solve: [4, 9], stuck: [1.5, 3.5], join: 0.5, right: 0.75 };
 const between = ([a, b]) => a + Math.random() * (b - a);
 
@@ -315,14 +432,22 @@ class ClassroomRaidSim {
       coopPassRate: 65, // 학급 협동 퀴즈 통과 기준 (%)
       startStage: 1, // 협동 레이드를 시작할 보스 단계 (1~6)
       teamPick: true, // 팀전 대기실에서 학생이 팀을 직접 바꿀 수 있는지
-      introMode: 'manual' // manual (교사 직접 넘김) | auto10 (10초 자동) | auto6 (6초 자동)
+      introMode: 'manual', // manual (교사 직접 넘김) | auto10 (10초 자동) | auto6 (6초 자동)
+      mutator: 'none', // none | super_fest | quiz_rush | loot_rain | random_terrain
+      mapVariant: 'auto' // auto | 0 | 1 | 2
     };
 
     this.bestRecord = { clearedStages: 0, reachedStage: 0 };
+    this.mapRotIdx = 0;
+    this.activeMapName = '보스 레이드 성소';
+    this.pvpTerrainStage = 0;
+    this.classFever = { cur: 0, need: 4 };
+    this.matchQuizStats = new Map();
     this.players = new Map(); // id -> playerObj
     this.seatMemo = new Map(); // 나간 학생의 팀 (이름 -> 팀). 새로 고침해도 같은 팀으로 돌아온다
     this.cardRound = 0; // 지금까지 끝난 경기 수 = 한 사람이 고를 수 있는 강화 카드 수
     this.deckMemo = new Map(); // 이름 -> 모은 강화 카드. 새로 고침해도 그대로 돌려받는다
+    this.leftNames = new Set(); // 스스로 나간 학생의 이름 (내보낸 학생은 빼 둔다)
     this.awayMemo = new Map(); // 보스전·팀전 도중 나간 학생의 상태 (이름표 열쇠나 이름 -> { p, stage, vits, dead }). 다시 들어오면 그대로 이어서 한다
     this.vitPicks = 0; // 이번 경기에서 최대 체력 보너스를 고른 횟수
     this.nextId = 1;
@@ -391,6 +516,12 @@ class ClassroomRaidSim {
     this.bossIntroManual = true;
     this.bossIntroInfo = null;
     this.result = null;
+    this.roomLocked = false;
+    this._kickUntil = new Map();
+    this._cratesSync = 3;
+    this._bossSpecSync = 3;
+    this._floorFreeCache = null;
+    this.globalQuizCd = 0;
   }
 
   isBattleRoyale() {
@@ -399,7 +530,7 @@ class ClassroomRaidSim {
 
   // 두 팀으로 나누어 싸우는 모드인지 (별 모으기 / 처치 대결)
   isTeamMode() {
-    return !!this.settings && (this.settings.gameMode === 'team_star' || this.settings.gameMode === 'team_kill');
+    return !!this.settings && TEAM_MATCH_TIME[this.settings.gameMode] > 0;
   }
 
   // 학생끼리 겨루는 모드인지 (쇼다운 + 팀전)
@@ -414,8 +545,27 @@ class ClassroomRaidSim {
     return !this.isTeamMode() || owner.team !== other.team;
   }
 
+  _pickMapVariant(list) {
+    const v = this.settings && this.settings.mapVariant;
+    if (v === '0' || v === '1' || v === '2' || v === 0 || v === 1 || v === 2) {
+      return list[Math.max(0, Math.min(list.length - 1, Number(v)))];
+    }
+    return list[this.mapRotIdx % list.length];
+  }
+
   _parseMap() {
-    const layout = this.isBattleRoyale() ? SHOWDOWN_LAYOUT : (this.isTeamMode() ? TEAM_LAYOUT : LARGE_RAID_LAYOUT);
+    let layout = LARGE_RAID_LAYOUT;
+    this.activeMapName = '보스 레이드 성소';
+    this.activeMap = null;
+    if (this.isBattleRoyale()) {
+      const picked = this.activeMap = this._pickMapVariant(SHOWDOWN_LAYOUTS);
+      layout = picked.layout;
+      this.activeMapName = picked.name;
+    } else if (this.isTeamMode()) {
+      const picked = this.activeMap = this._pickMapVariant(TEAM_LAYOUTS);
+      layout = picked.layout;
+      this.activeMapName = picked.name;
+    }
     const rows = layout.length;
     const cols = layout[0].length;
     this.mapCols = cols;
@@ -456,6 +606,10 @@ class ClassroomRaidSim {
     const rows = this.mapRows || MAP_ROWS;
     return {
       mode: this.settings.gameMode || 'boss_raid',
+      mapName: this.activeMapName || '',
+      look: this.activeMap ? this.activeMap.look : undefined,
+      land: this.activeMap ? this.activeMap.land : undefined,
+      tip: this.activeMap ? this.activeMap.tip : undefined,
       tileSize: TILE_SIZE,
       cols,
       rows,
@@ -482,6 +636,7 @@ class ClassroomRaidSim {
         shards: p.deck.shards,
         today: p.deck.today, // 지난 판에서 가장 활약한 학생
         cardsLeft: this._cardsLeft(p), // 아직 고르지 않은 카드 수
+        title: p.title || '',
         trapped: p.trapped,
         studyBubble: p.studyBubble
       });
@@ -493,6 +648,9 @@ class ClassroomRaidSim {
     return {
       type: 'lobby_state',
       state: this.state,
+      roomLocked: this.roomLocked,
+      maxPlayers: MAX_HUMAN_PLAYERS,
+      isDefaultQuiz: typeof this.quizStore.isDefaultBank === 'function' ? this.quizStore.isDefaultBank() : false,
       settings: this.settings,
       bestRecord: this.bestRecord,
       cardRound: this.cardRound,
@@ -507,18 +665,112 @@ class ClassroomRaidSim {
     this.cb.broadcast(this.getLobbyPayload());
   }
 
+  _sanitizeName(raw, excludeId = null, isBot = false) {
+    let s = String(raw || '')
+      .replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF\u3164\u115F\u1160\uFFA0]/g, '')
+      .replace(/[<>"'`]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 12);
+    if (!isBot && s && BAD_NAME_RE.test(s)) s = '별빛학생';
+    if (!s) s = `학생${this.players.size + 1}`;
+    if (isBot) return s;
+    const taken = new Set();
+    for (const [id, p] of this.players.entries()) {
+      if (id !== excludeId && !p.away) taken.add(p.name);
+    }
+    if (!taken.has(s)) return s;
+    for (let n = 2; n < 99; n++) {
+      const suf = String(n);
+      const cand = s.slice(0, Math.max(1, 12 - suf.length)) + suf;
+      if (!taken.has(cand)) return cand;
+    }
+    return s;
+  }
+
+  toggleRoomLock() {
+    this.roomLocked = !this.roomLocked;
+    this.broadcastLobby();
+  }
+
+  recordKick(key) {
+    if (!key) return;
+    const now = Date.now();
+    for (const [k, until] of this._kickUntil.entries()) {
+      if (until <= now) this._kickUntil.delete(k);
+    }
+    this._kickUntil.set(key, now + KICK_COOLDOWN_MS);
+  }
+
+  _hasReturningSession(key, name) {
+    const clean = String(name || '').trim().slice(0, 12);
+    const same = (p) => (key && p.key === key) || (clean && p.name === clean);
+    for (const p of this.players.values()) if (p.away && same(p)) return true;
+    for (const m of this.awayMemo.values()) if (m.p && same(m.p)) return true;
+    return this.leftNames.has(clean); // 대기실에서 나갔던 학생도 입장 잠금과 상관없이 돌아올 수 있다
+  }
+
+  canJoin(key, name) {
+    if (this._hasReturningSession(key, name)) return { ok: true };
+    const now = Date.now();
+    if (key && (this._kickUntil.get(key) || 0) > now) {
+      const sec = Math.ceil((this._kickUntil.get(key) - now) / 1000);
+      return { ok: false, message: `이름을 바르게 고쳐서 ${sec}초 뒤에 다시 입장해 주세요.` };
+    }
+    if (this.roomLocked) {
+      return { ok: false, message: '🔒 선생님이 방 입장을 잠가 두었어요. 선생님께 말씀드려 주세요.' };
+    }
+    let humans = 0;
+    for (const p of this.players.values()) if (!p.isBot) humans++;
+    if (humans >= MAX_HUMAN_PLAYERS) {
+      return { ok: false, message: `정원(${MAX_HUMAN_PLAYERS}명)이 가득 찼어요.` };
+    }
+    return { ok: true };
+  }
+
+  _rekeyPlayerRefs(oldId, newId) {
+    this.crowns = this.crowns.map((id) => (id === oldId ? newId : id));
+    for (const pr of this.projectiles) if (pr.ownerId === oldId) pr.ownerId = newId;
+    for (const c of this.castDirty) if (c.to === oldId) c.to = newId;
+    for (const a of this.players.values()) if (a.guess === oldId) a.guess = newId;
+  }
+
+  _sanitizeTitle(raw) {
+    const s = String(raw || '').trim();
+    return VALID_TITLES.has(s) ? s : '';
+  }
+
+  // 같은 key의 학생이 재접속했을 때 removePlayer 없이 원자적으로 소켓 ID만 교체한다
+  swapPlayerSocket(oldId, newId, name, charId, pick, title) {
+    const p = this.players.get(oldId);
+    if (!p) return null;
+    this.players.delete(oldId);
+    p.id = newId;
+    p.away = false;
+    if (title !== undefined) p.title = this._sanitizeTitle(title);
+    this.players.set(newId, p);
+    this._rekeyPlayerRefs(oldId, newId);
+    if (this.state === 'lobby') {
+      this.updatePlayerSelection(newId, name, charId, pick, title);
+    } else {
+      this.broadcastLobby();
+    }
+    return p;
+  }
+
   // 학생 입장 (경기 중 지각 입장도 자연스럽게 허용!)
-  addPlayer(clientId, name, charId, isBot = false, pick = 0, key = '') {
+  addPlayer(clientId, name, charId, isBot = false, pick = 0, key = '', title = '') {
     const char = CHARACTERS[charId] || CHARACTERS.spark;
     const idx = this.players.size;
     const sp = this.baseMap.spawns[idx % this.baseMap.spawns.length];
-    const cleanName = String(name || '학생').trim().slice(0, 12) || `학생${idx + 1}`;
+    const cleanName = this._sanitizeName(name, clientId, isBot);
 
     const player = {
       id: clientId,
       key, // 이 학생 화면의 열쇠. 새로 고침하거나 와이파이가 끊겼다 돌아온 같은 학생을 알아본다
       away: false, // 쇼다운에서 연결이 끊긴 동안 (몸은 경기장에 그대로 서 있다)
       name: cleanName,
+      title: isBot ? '' : this._sanitizeTitle(title),
       char,
       pick: isBot ? Math.floor(Math.random() * 2) : Passives.clean(pick), // 고른 패시브
       isBot,
@@ -545,6 +797,12 @@ class ClassroomRaidSim {
       studyBubbleTimer: 0,
       activePersonalQuiz: null,
       quizCooldown: 4.0,
+      quizStreak: 0,
+      lastBlastCd: 0,
+      critFltCd: 0,
+      streakShards: 0,
+      wrongLog: [],
+      subjectCorrect: {},
       shieldTimer: 2.5,
       buffTimer: 0,
       speedBuffTimer: 0,
@@ -570,7 +828,7 @@ class ClassroomRaidSim {
       revealTimer: 0,
       stormTick: 0,
       z: 0,
-      input: { mx: 0, my: 0, aimAngle: 0, aimDist: 280, fire: false, superReq: false, autoAim: false, autoFire: false },
+      input: { mx: 0, my: 0, aimAngle: 0, aimDist: 280, fire: false, superReq: false },
       ai: { fireWait: 0.6 + Math.random() * 0.5, strafeDir: Math.random() < 0.5 ? -1 : 1, strafeTimer: 1.5, dodgeDelay: 0.45 + Math.random() * 0.5, alertness: Math.random() },
       stats: { damageDealt: 0, healingDone: 0, rescues: 0, quizzesSolved: 0, distanceMoved: 0, kills: 0, starsCollected: 0 }
     };
@@ -579,6 +837,14 @@ class ClassroomRaidSim {
     player.deck = this._takeDeck(player);
     player.hp = player.maxHp = this._baseHp(player);
     this.players.set(clientId, player);
+    if (!isBot && this._inMatch()) {
+      player.quizCooldown = QUIZ_WAIT.first;
+      if (this.isBattleRoyale() && this.royaleTruce > 0) player.shieldTimer = Math.max(player.shieldTimer, this.royaleTruce);
+      if (!this.isPvp() && this.vitPicks > 0) {
+        for (let i = 0; i < this.vitPicks; i++) player.maxHp = Math.round(player.maxHp * (1 + UPGRADE.vitality));
+        player.hp = player.maxHp;
+      }
+    }
     if (this.isTeamMode() && !isBot && (this.state === 'playing' || this.state === 'paused')) this._joinTeamMidMatch(player);
     if (this.isBattleRoyale() && !isBot && (this.state === 'playing' || this.state === 'paused')) {
       if (this.startCountdown > 0 || this.royaleTruce > 0) { // 서로 공격할 수 없는 동안에는 함께 시작한다
@@ -594,31 +860,45 @@ class ClassroomRaidSim {
     return ['boss_intro', 'playing', 'paused', 'global_quiz', 'stage_clear'].includes(this.state);
   }
 
-  // 경기 도중 나갔던 학생이 돌아오면 나갈 때의 상태로 이어 준다. 이어 준 사람을 돌려주고, 없으면 null
+  // 창을 닫았다 온 학생은 열쇠가 새것이다. 이미 낸 답과 투표를 새 열쇠로 옮겨 두 번 내지 못하게 한다
+  _moveKey(p, key) {
+    if (!key || p.key === key) return;
+    for (const m of [this.globalQuiz && this.globalQuiz.answers, this.stageVote && this.stageVote.votes]) {
+      if (!m || !p.key || !m.has(p.key)) continue;
+      m.set(key, m.get(p.key));
+      m.delete(p.key);
+    }
+    p.key = key;
+  }
+
+  // 경기 도중 나갔던 학생이 돌아오면 나갈 때의 상태로 이어 준다. 같은 화면(key)을 먼저 찾고, 창을 닫았다 왔으면 이름으로 찾는다
   resumePlayer(clientId, key, name) {
     const clean = String(name || '').trim().slice(0, 12);
-    const mine = (p) => (key && p.key === key) || p.name === clean;
+    const matches = (p) => (key && p.key === key) || (clean && p.name === clean);
     let p = null;
     if (this.isBattleRoyale()) {
       const gone = [...this.players.values()].filter((a) => a.away);
-      p = gone.find((a) => key && a.key === key) || gone.find(mine);
+      p = gone.find((a) => key && a.key === key) || gone.find(matches);
       if (!p) return null;
-      this.players.delete(p.id);
-      for (const a of this.players.values()) if (a.guess === p.id) a.guess = clientId;
+      const oldId = p.id;
+      this.players.delete(oldId);
       p.away = false;
-      p.key = key;
+      this._moveKey(p, key);
       p.id = clientId;
       this.players.set(clientId, p);
+      this._rekeyPlayerRefs(oldId, clientId);
     } else {
       if (!this._inMatch()) return null;
       const list = [...this.awayMemo.values()];
-      const memo = list.find((m) => key && m.p.key === key) || list.find((m) => mine(m.p));
+      const memo = list.find((m) => key && m.p.key === key) || list.find((m) => matches(m.p));
       if (!memo) return null;
       p = memo.p;
-      this.awayMemo.delete(p.id);
-      p.key = key;
+      const oldId = p.id;
+      this.awayMemo.delete(oldId);
+      this._moveKey(p, key);
       p.id = clientId;
       this.players.set(clientId, p);
+      this._rekeyPlayerRefs(oldId, clientId);
       for (let i = memo.vits; i < this.vitPicks; i++) p.maxHp = Math.round(p.maxHp * (1 + UPGRADE.vitality)); // 없는 사이에 반이 받은 체력 보너스
       if (this.isTeamMode()) {
         this._joinTeamMidMatch(p);
@@ -646,12 +926,13 @@ class ClassroomRaidSim {
   sendScene(clientId) {
     const p = this.players.get(clientId);
     if (!p) return;
+    const pKey = p.key || clientId;
     const tell = (msg) => this.cb.sendToPlayer(clientId, msg);
     if (this.isBattleRoyale() && p.eliminated && this._inMatch()) {
       tell({ type: 'royale_eliminated', placement: p.placement, total: this.royaleTotal, killerName: '', alive: this.royaleAlive, back: true });
     }
     if (this.state === 'paused') tell({ type: 'pause_state', paused: true });
-    if (this.state === 'global_quiz' && this.globalQuiz && !this.globalQuiz.resolved && !this.globalQuiz.answers.has(clientId)) {
+    if (this.state === 'global_quiz' && this.globalQuiz && !this.globalQuiz.resolved && !this.globalQuiz.answers.has(pKey)) {
       tell({ ...this.globalQuiz.start, timeLimit: Math.max(1, this.globalQuiz.timeLeft) });
     }
     if (this.state === 'stage_clear' && this.stageVote) tell({ ...this.stageVote.start, timeLeft: Math.max(1, Math.ceil(this.stageVote.timeLeft)) });
@@ -659,17 +940,18 @@ class ClassroomRaidSim {
 
   // 경기 도중 연결이 끊긴 학생의 하던 동작을 멈춘다
   _freeze(p) {
-    p.input = { ...p.input, mx: 0, my: 0, fire: false, superReq: false, autoFire: false };
+    p.input = { ...p.input, mx: 0, my: 0, fire: false, superReq: false };
     p.inCt = 0;
     p.studyBubble = false;
     p.activePersonalQuiz = null;
   }
 
-  updatePlayerSelection(clientId, name, charId, pick) {
+  updatePlayerSelection(clientId, name, charId, pick, title) {
     const p = this.players.get(clientId);
     if (!p) return;
     const oldName = p.name;
-    if (name) p.name = String(name).trim().slice(0, 12) || p.name;
+    if (name) p.name = this._sanitizeName(name, clientId, p.isBot);
+    if (title !== undefined && !p.isBot) p.title = this._sanitizeTitle(title);
     if (p.name !== oldName) this._renameDeck(p, oldName);
     if (charId && CHARACTERS[charId] && this.state === 'lobby') {
       p.char = CHARACTERS[charId];
@@ -699,19 +981,36 @@ class ClassroomRaidSim {
       this.awayMemo.set(gone.id, { p: gone, stage: this.bossStage, vits: this.vitPicks, dead });
     }
     this.players.delete(clientId);
+    if (!gone.isBot) this.leftNames[kicked ? 'delete' : 'add'](gone.name);
     this.robots = this.robots.filter((rb) => rb.owner !== gone);
     this.igloos = this.igloos.filter((ig) => ig.owner !== gone);
-    if (!gone.isBot) {
+    if (!gone.isBot && !kicked) {
       if (this.seatMemo.size >= 100) this.seatMemo.delete(this.seatMemo.keys().next().value);
       this.seatMemo.set(gone.name, { seat: gone.seat, lock: gone.seatLock });
     }
     if (this.isTeamMode() && gone.team && (this.state === 'playing' || this.state === 'paused')) this._fillTeamGap(gone);
     this.broadcastLobby();
-    if ((this.state === 'playing' || this.state === 'boss_intro') && this.players.size === 0) {
-      this.state = 'lobby';
-      this.bossIntroTimer = 0;
-      this.bossIntroInfo = null;
-      this.broadcastLobby();
+
+    // 모든 경기 중 상태에서 인원이 0명이 되면 안전하게 대기실로 복귀 (멈춤 방지)
+    if (this._inMatch() && this.players.size === 0) {
+      this.returnToLobby();
+      return;
+    }
+    // 보스 레이드에서 마지막 생존자가 이탈해 남은 인원이 전원 갇힘 상태가 되면 즉시 전멸/마지막 찬스 판정
+    if (this.state === 'playing' && !this.isPvp() && this.players.size > 0 && this._getAlivePlayers().length === 0 && this.boss && !this.boss.dead && !this.chance) {
+      this._raidDown();
+    }
+    // 협동 퀴즈 중 이탈로 남은 인원이 모두 응답했거나 목표 인원이 초과되면 보정·조기 완료
+    if (this.state === 'global_quiz' && this.globalQuiz && !this.globalQuiz.resolved) {
+      const gq = this.globalQuiz;
+      const aliveCount = Math.max(1, this.players.size);
+      gq.target = Math.max(1, Math.min(gq.target, Math.ceil(aliveCount * ((gq.start && gq.start.passRate ? gq.start.passRate : 65) / 100))));
+      this._broadcastGlobalQuizProgress();
+      if (gq.answers.size >= aliveCount) this._resolveGlobalQuiz();
+    }
+    // 스테이지 투표 중 이탈로 남은 인원이 모두 투표했으면 즉시 확정
+    if (this.state === 'stage_clear' && this.stageVote && this.stageVote.votes.size >= this.players.size) {
+      this.finalizeUpgradeVote();
     }
   }
 
@@ -740,13 +1039,13 @@ class ClassroomRaidSim {
     p.seat = gap < 0 ? 'blue' : (gap > 0 ? 'red' : (Math.random() < 0.5 ? 'blue' : 'red'));
   }
 
-  // 학생이 직접 팀을 바꾼다. 상대 팀 학생이 이미 더 많으면 바꿀 수 없다
+  // 학생이 직접 팀을 바꾼다. 두 팀 학생 수 차이가 2명 이상 벌어지지 않게 막는다
   pickSeat(clientId, seat) {
     const p = this.players.get(clientId);
     if (!p || p.isBot || this.state !== 'lobby' || !this.isTeamMode()) return;
     if (seat !== 'blue' && seat !== 'red') return;
     if (p.seat === seat || p.seatLock || !this.settings.teamPick) return;
-    if (this._seatCount(seat) > this._seatCount(p.seat)) return;
+    if (this._seatCount(seat) >= this._seatCount(p.seat)) return;
     p.seat = seat;
     this.broadcastLobby();
   }
@@ -781,7 +1080,7 @@ class ClassroomRaidSim {
   }
 
   // ===== 강화 카드 (목록과 값은 js/power_cards.js) =====
-  // 이름으로 모은 카드를 찾는다. 같은 이름이 동시에 있으면 따로 둔다
+  // 이름으로 모은 카드를 찾는다. 창을 닫았다 다시 들어와도 그대로다. 같은 이름이 동시에 있으면 따로 둔다
   _takeDeck(p) {
     if (p.isBot) {
       const deck = newDeck();
@@ -823,10 +1122,11 @@ class ClassroomRaidSim {
   }
 
   _botPick(deck) {
-    const offer = Cards.draw(deck.lv, deck.picks + 1);
+    const offer = Cards.draw(deck.lv, deck.picks + 1, [], Math.random, this.settings.gameMode);
     const id = offer[Math.floor(Math.random() * offer.length)];
     if (id) deck.lv[id] = (deck.lv[id] || 0) + 1;
     deck.picks += 1;
+    deck._syn = null;
   }
 
   // 경기가 완전히 끝나면 이긴 쪽과 진 쪽 모두 한 장씩 고른다
@@ -893,12 +1193,14 @@ class ClassroomRaidSim {
       if (this._wonMatch(p)) why.push({ k: 'win' });
       if (ranked.has(p)) why.push({ k: 'rank', kind: ranked.get(p).kind, n: ranked.get(p).place });
       // 1분 동안의 활약 점수를 같은 모드의 내 최고 기록과 견준다. 첫 판은 기록만 남긴다
-      const score = Math.round((p.stats.damageDealt + p.stats.healingDone + third(p) * S.finisher) / minutes);
+      const score = Math.round((p.stats.damageDealt + p.stats.healingDone + third(p) * S.finisher + (p.stats.zoneTime || 0) * ZONE.score) / minutes);
       const old = d.best[mode] || 0;
       const goal = Math.ceil((old || score) * S.beat);
       if (old > 0 && score >= goal) why.push({ k: 'best' });
       if (!old || score >= goal) d.best[mode] = score;
       if (p.guess && this.isBattleRoyale() && this.players.get(p.guess)?.placement === 1) why.push({ k: 'guess' });
+      const stBonus = Math.min(2, p.streakShards || 0);
+      for (let i = 0; i < stBonus; i++) why.push({ k: 'streak' });
       const full = d.bonus >= S.maxBonus;
       let card = 0;
       if (!full) {
@@ -925,7 +1227,7 @@ class ClassroomRaidSim {
     if (!p || p.isBot) return;
     const d = p.deck;
     const left = this._cardsLeft(p);
-    if (left > 0 && !d.offer) d.offer = Cards.draw(d.lv, d.picks + 1);
+    if (left > 0 && !d.offer) d.offer = Cards.draw(d.lv, d.picks + 1, [], Math.random, this.settings.gameMode);
     if (left <= 0) d.offer = null;
     this.cb.sendToPlayer(p.id, { type: 'card_state', lv: d.lv, no: d.picks + 1, left, offer: d.offer, redraw: d.redraw, shards: d.shards, bonus: d.bonus, gain: d.gain });
   }
@@ -953,6 +1255,7 @@ class ClassroomRaidSim {
     p.deck.lv[id] = (p.deck.lv[id] || 0) + 1;
     p.deck.picks += 1;
     p.deck.offer = null;
+    p.deck._syn = null;
     if (this.state === 'lobby') p.hp = p.maxHp = this._baseHp(p);
     this._sendCards(p);
     this.broadcastLobby();
@@ -962,7 +1265,7 @@ class ClassroomRaidSim {
     const p = this.players.get(clientId);
     if (!this._canPickCard(p, no) || p.deck.redraw < 1) return;
     p.deck.redraw = 0;
-    p.deck.offer = Cards.draw(p.deck.lv, p.deck.picks + 1, p.deck.offer);
+    p.deck.offer = Cards.draw(p.deck.lv, p.deck.picks + 1, p.deck.offer, Math.random, this.settings.gameMode);
     this._sendCards(p);
   }
 
@@ -985,8 +1288,21 @@ class ClassroomRaidSim {
     return p && p.deck ? Cards.value(id, p.deck.lv[id] || 0) : 0;
   }
 
+  _synergy(p) {
+    if (!p || !p.deck || !Cards.activeSynergies) {
+      return { critChance: 0, critMult: 1.3, regenBonus: 0, hpBonus: 0, speedBonus: 0, attackHaste: 0, quizCdCut: 0, teamSuperOnQuiz: 0 };
+    }
+    if (!p.deck._syn) p.deck._syn = Cards.activeSynergies(p.deck.lv).stats;
+    return p.deck._syn;
+  }
+
+  _offModeLv(p) {
+    if (!p || !p.deck || !Cards.offModeLevels) return 0;
+    return Cards.offModeLevels(p.deck.lv, this.settings.gameMode);
+  }
+
   _baseHp(p) {
-    return Math.round(p.char.maxHp * (1 + this._card(p, 'tough')));
+    return Math.round(p.char.maxHp * (1 + this._card(p, 'tough') + this._synergy(p).hpBonus));
   }
 
   _maxAmmo(p) {
@@ -1004,8 +1320,12 @@ class ClassroomRaidSim {
     return n ? Math.min(Cards.RULE.bossCap, sum / n) : 0;
   }
 
-  _gainSuper(p, n) {
-    p.superCharge = Math.min(100, p.superCharge + n * (1 + this._card(p, 'charge')));
+  _gainSuper(p, n, bypassQuizRush = false) {
+    if (!p || n <= 0) return;
+    if (this.settings.mutator === 'quiz_rush' && this.settings.quizEnabled && !bypassQuizRush) return;
+    const stageBoost = !this.isPvp() ? (1 + (this.superPicks || 0) * UPGRADE.supCharge) : 1;
+    const mutBoost = this.settings.mutator === 'super_fest' ? 2.0 : 1;
+    p.superCharge = Math.min(100, p.superCharge + n * (1 + this._card(p, 'charge')) * stageBoost * mutBoost);
   }
 
   // 다시 나오거나 구조된 뒤 잠깐 공격력이 오른다
@@ -1071,6 +1391,10 @@ class ClassroomRaidSim {
     const p = shot.owner;
     const R = Passives.RULE;
     if (!p || shot.rb || shot.cast) return;
+    if (shot.grow && shot.distTraveled >= R.moonStepDist && this._has(p, 'moonstep')) {
+      this._haste(p, R.moonStepSpd, R.moonStepSec);
+      p.ammo = Math.min(this._maxAmmo(p), p.ammo + R.moonStepAmmo);
+    }
     if (shot.shape === 'snowball') this._soak(t, Supers.SNOW.keep, this._has(p, 'chill') ? R.chill : Supers.SNOW.sec);
     if (this._has(p, 'soak')) this._soak(t, R.soak, R.soakSec);
     if (this._has(p, 'nimble')) this._haste(p, R.nimble, R.nimbleSec);
@@ -1087,7 +1411,7 @@ class ClassroomRaidSim {
     return p.barrierTimer > 0 ? 1 - (1 - own) * (1 - this._card(p, 'barrier')) : own;
   }
 
-  // 학생이 다친 뒤에 켜지는 카드 (참을성, 오뚝이)
+  // 학생이 다친 뒤에 켜지는 카드 (참을성, 오뚝이, 마지막 불꽃 저체력 충격파)
   _afterHurt(p, dmg) {
     const guts = this._card(p, 'patience');
     if (guts) this._gainSuper(p, (dmg / p.maxHp) * guts);
@@ -1096,6 +1420,35 @@ class ClassroomRaidSim {
       p.tumblerCd = Cards.RULE.tumblerWait;
       p.speedBuffTimer = Math.max(p.speedBuffTimer || 0, run);
       this.pushFloater(p.x, p.y - 30, '오뚝이!', '#7dd3fc');
+    }
+    // 마지막 불꽃(전설): 체력이 25% 아래로 떨어지면 15초마다 주변을 밀치며 충격파 폭발!
+    if (this._card(p, 'lastblast') && !(p.lastBlastCd > 0) && p.hp > 0 && p.hp <= p.maxHp * Cards.RULE.lastBlastLowRatio && !this.endDelay) {
+      p.lastBlastCd = Cards.RULE.lastBlastLowCd;
+      const rad = Cards.RULE.lastBlastRadius;
+      const blastDmg = Math.round(Cards.RULE.lastBlastLowDamage * this._getDamageMult(p));
+      this.pushSfx('sup_imp_king', null, p.id);
+      this.eventsQueue.push({ k: 'lastblast', pid: p.id, x: Math.round(p.x), y: Math.round(p.y), r: rad });
+      this.pushFloater(p.x, p.y - 34, '🔥 마지막 불꽃!', '#fb923c', !p.isBot);
+      this._blast(p, p.x, p.y, rad, blastDmg, { fw: 1 });
+      // 가까운 적을 밀쳐 생존 기회 확보
+      if (this.isPvp() && !this._isRoyaleTruce()) {
+        for (const a of this.players.values()) {
+          if (!this._isFoe(p, a) || a.eliminated || a.trapped || a.studyBubble || a.leap) continue;
+          const d = Math.hypot(a.x - p.x, a.y - p.y);
+          if (d <= rad + a.radius) {
+            const ang = Math.atan2(a.y - p.y, a.x - p.x);
+            const safe = this._findSafeLanding(a.x, a.y, a.x + Math.cos(ang) * 76, a.y + Math.sin(ang) * 76, a.radius);
+            a.knockback = { sx: a.x, sy: a.y, tx: safe.x, ty: safe.y, el: 0, dur: 0.24, ah: 16 };
+          }
+        }
+      } else if (!this.isPvp()) {
+        for (const m of this.minions) {
+          if (m.dead || Math.hypot(m.x - p.x, m.y - p.y) > rad + m.radius) continue;
+          const ang = Math.atan2(m.y - p.y, m.x - p.x);
+          const safe = this._findSafeLanding(m.x, m.y, m.x + Math.cos(ang) * 84, m.y + Math.sin(ang) * 84, m.radius);
+          m.knockback = { sx: m.x, sy: m.y, tx: safe.x, ty: safe.y, el: 0, dur: 0.24, ah: 14 };
+        }
+      }
     }
   }
 
@@ -1177,6 +1530,7 @@ class ClassroomRaidSim {
   }
 
   addTestBots(count = 5) {
+    if (this.state !== 'lobby') return;
     const charIds = Object.keys(CHARACTERS);
     const maxTotal = 30;
     for (let i = 0; i < count; i++) {
@@ -1189,6 +1543,7 @@ class ClassroomRaidSim {
   }
 
   clearTestBots() {
+    if (this.state !== 'lobby') return;
     for (const [id, p] of this.players.entries()) {
       if (p.isBot) this.players.delete(id);
     }
@@ -1197,7 +1552,7 @@ class ClassroomRaidSim {
 
   updateSettings(patch) {
     let modeChanged = false;
-    if (patch.gameMode && ['boss_raid', 'battle_royale', 'team_star', 'team_kill'].includes(patch.gameMode) && this.state === 'lobby') {
+    if (patch.gameMode && ['boss_raid', 'battle_royale', 'team_star', 'team_kill', 'team_zone'].includes(patch.gameMode) && this.state === 'lobby') {
       if (this.settings.gameMode !== patch.gameMode) {
         this.settings.gameMode = patch.gameMode;
         modeChanged = true;
@@ -1208,15 +1563,34 @@ class ClassroomRaidSim {
     if (patch.startStage !== undefined && this.state === 'lobby') this.settings.startStage = Math.max(1, Math.min(6, Math.round(Number(patch.startStage)) || 1));
     if (typeof patch.teamPick === 'boolean') this.settings.teamPick = patch.teamPick;
     if (typeof patch.quizEnabled === 'boolean') this.settings.quizEnabled = patch.quizEnabled;
-    if (typeof patch.quizSubject === 'string') this.settings.quizSubject = patch.quizSubject;
+    if (typeof patch.quizSubject === 'string') {
+      const valid = this.quizStore.getSubjects();
+      this.settings.quizSubject = valid.includes(patch.quizSubject) ? patch.quizSubject : '전체';
+    }
     if (patch.coopPassRate !== undefined) {
       this.settings.coopPassRate = Math.max(30, Math.min(100, Number(patch.coopPassRate) || 65));
     }
     if (patch.introMode && ['manual', 'auto10', 'auto6'].includes(patch.introMode)) {
       this.settings.introMode = patch.introMode;
+      if (this.state === 'boss_intro') {
+        this.bossIntroManual = patch.introMode === 'manual';
+        this.bossIntroTimer = this.bossIntroManual ? 0 : (patch.introMode === 'auto6' ? 6 : 10);
+      }
+    }
+    if (patch.mutator && MUTATOR_IDS.includes(patch.mutator)) {
+      this.settings.mutator = patch.mutator;
+    }
+    if (patch.mapVariant !== undefined && this.state === 'lobby') {
+      const mv = String(patch.mapVariant);
+      if (['auto', '0', '1', '2'].includes(mv) && this.settings.mapVariant !== mv) {
+        this.settings.mapVariant = mv;
+        modeChanged = true;
+      }
     }
     if (modeChanged) {
       this.baseMap = this._parseMap();
+      this._floorFreeCache = null;
+      this._cratesSync = 3;
       this.cb.broadcast({ type: 'map_info', map: this.getStaticMapInfo() });
     }
     this.broadcastLobby();
@@ -1224,23 +1598,30 @@ class ClassroomRaidSim {
 
   setPlayerInput(clientId, data) {
     const p = this.players.get(clientId);
-    if (!p || p.isBot) return;
-    const mx = Math.max(-1, Math.min(1, Number(data.mx) || 0));
-    const my = Math.max(-1, Math.min(1, Number(data.my) || 0));
+    if (!p || p.isBot || !data) return;
+    const rawMx = Number(data.mx);
+    const rawMy = Number(data.my);
+    const mx = Number.isFinite(rawMx) ? Math.max(-1, Math.min(1, rawMx)) : 0;
+    const my = Number.isFinite(rawMy) ? Math.max(-1, Math.min(1, rawMy)) : 0;
     // 학생 화면의 시계(ct)로 방향이 바뀐 때를 기억해 둔다. 스냅샷의 ak는 "학생 시계로 언제까지 반영한 위치인지"이다.
-    const ct = Number(data.ct) || 0;
+    const rawCt = Number(data.ct);
+    const ct = Number.isFinite(rawCt) && rawCt > 0 ? rawCt : 0;
     if (ct > 0) {
       const turned = Math.abs(mx - p.input.mx) + Math.abs(my - p.input.my) > 0.2;
       if (turned || !p.inCt || Math.abs(ct - (p.inCt + p.inAge * 1000)) > 120) { p.inCt = ct; p.inAge = 0; }
     }
     p.input.mx = mx;
     p.input.my = my;
-    if (typeof data.aimDeg === 'number' && !Number.isNaN(data.aimDeg)) p.input.aimAngle = data.aimDeg * (Math.PI / 180);
-    else if (typeof data.aimAngle === 'number' && !Number.isNaN(data.aimAngle)) p.input.aimAngle = data.aimAngle;
-    if (typeof data.aimDist === 'number' && !Number.isNaN(data.aimDist)) p.input.aimDist = data.aimDist;
+    if (typeof data.aimDeg === 'number' && Number.isFinite(data.aimDeg)) {
+      const rad = (data.aimDeg % 360) * (Math.PI / 180);
+      if (Number.isFinite(rad)) p.input.aimAngle = rad;
+    } else if (typeof data.aimAngle === 'number' && Number.isFinite(data.aimAngle)) {
+      p.input.aimAngle = Math.atan2(Math.sin(data.aimAngle), Math.cos(data.aimAngle));
+    }
+    if (typeof data.aimDist === 'number' && Number.isFinite(data.aimDist)) {
+      p.input.aimDist = Math.max(0, Math.min(1000, data.aimDist));
+    }
     p.input.fire = !!data.fire;
-    p.input.autoAim = !!data.autoAim;
-    p.input.autoFire = !!data.autoFire;
     if (data.superReq) {
       p.input.superReq = true;
       p.input.superAt = !!data.superAt; // 오른쪽 클릭: 마우스가 가리키는 자리에 쓴다
@@ -1261,9 +1642,22 @@ class ClassroomRaidSim {
   }
 
   startMatch(fromStage) {
+    if (this.state !== 'lobby' && this.state !== 'ended') return;
     const from = fromStage || this.settings.startStage;
     this._cleanupTempBots();
+    if (this.isPvp() && this.settings.mapVariant === 'auto' && this._pvpMatchesStarted > 0) {
+      this.mapRotIdx = (this.mapRotIdx + 1) % 3;
+    }
+    if (this.isPvp()) this._pvpMatchesStarted = (this._pvpMatchesStarted || 0) + 1;
     this.baseMap = this._parseMap();
+    this._floorFreeCache = null;
+    this._cratesSync = 3;
+    this._bossSpecSync = 3;
+    this.eventsQueue = [];
+    this.castDirty.clear();
+    this.matchQuizStats = new Map();
+    this.pvpTerrainStage = 0;
+    this.terrain = null;
     this.cb.broadcast({ type: 'map_info', map: this.getStaticMapInfo() });
 
     if (this.isBattleRoyale()) {
@@ -1277,11 +1671,11 @@ class ClassroomRaidSim {
         bp.isTempBot = true;
       }
     } else if (this.isTeamMode()) {
-      // 대기실에서 정한 팀 그대로 시작한다. 두 팀이 똑같이 5명 이상이 되도록 적은 쪽에 봇을 더한다
-      for (;;) {
+      // 대기실에서 정한 팀 그대로 시작한다. 두 팀이 똑같이 5명 이상이 되도록 적은 쪽에 봇을 더하되 전체 36명 상한 유지
+      for (let guard = 0; guard < 36; guard++) {
         const blue = this._seatCount('blue', false);
         const red = this._seatCount('red', false);
-        if (blue === red && blue + red >= TEAM_MIN_PLAYERS) break;
+        if ((blue === red && blue + red >= TEAM_MIN_PLAYERS) || this.players.size >= MAX_HUMAN_PLAYERS) break;
         this._addTempBot();
       }
     } else if (this.players.size === 0) {
@@ -1336,10 +1730,16 @@ class ClassroomRaidSim {
       p.inBush = false;
       p.revealTimer = 0;
       p.activePersonalQuiz = null;
+      p.quizStreak = 0;
+      p.lastBlastCd = 0;
+      p.critFltCd = 0;
+      p.streakShards = 0;
+      p.wrongLog = [];
+      p.subjectCorrect = {};
       p.stats = { damageDealt: 0, healingDone: 0, rescues: 0, quizzesSolved: 0, distanceMoved: 0, kills: 0, starsCollected: 0 };
     }
 
-    this.cb.broadcast({ type: 'match_started', gameMode: this.settings.gameMode, stage: this.isBattleRoyale() || this.isTeamMode() ? 1 : from });
+    this.cb.broadcast({ type: 'match_started', gameMode: this.settings.gameMode, stage: this.isBattleRoyale() || this.isTeamMode() ? 1 : from, mapName: this.activeMapName, mutator: this.settings.mutator });
     if (this.isBattleRoyale()) {
       this._startBattleRoyale();
     } else if (this.isTeamMode()) {
@@ -1392,10 +1792,20 @@ class ClassroomRaidSim {
     this.maxBehind = { blue: 0, red: 0 };
     for (const p of this.players.values()) p.streak = 0;
     this.starTimer = 1.0;
-    this.fever = { wait: FEVER.at, team: null, left: 0 };
+    const lootRain = this.settings.mutator === 'loot_rain';
+    const feverAt = this.isZoneMode() ? ZONE.feverAt : FEVER.at;
+    this.fever = { wait: lootRain ? Math.round(feverAt * 0.55) : feverAt, team: null, left: 0, extra: lootRain ? 1 : 0 };
+    this._setupZones();
+    if (this.settings.mutator === 'random_terrain') {
+      this.pvpTerrainStage = PVP_TERRAIN_STAGES[Math.floor(Math.random() * PVP_TERRAIN_STAGES.length)];
+      this.terrain = Terrain.get(this.pvpTerrainStage, this.mapCols, this.mapRows);
+    } else {
+      this.pvpTerrainStage = 0;
+      this.terrain = Terrain.ofMap(this.activeMap && this.activeMap.land); // 지도의 장치
+    }
     this.teamGoal = this.settings.gameMode === 'team_star'
       ? Math.max(TEAM_STAR_GOAL, Math.min(15, Math.round((this.players.size / 2) * 1.2)))
-      : Math.max(10, Math.round(Math.ceil(this.players.size / 2) * TEAM_KILLS_PER_MEMBER));
+      : this.isZoneMode() ? 100 : Math.max(10, Math.round(Math.ceil(this.players.size / 2) * TEAM_KILLS_PER_MEMBER));
     this.royaleTruce = 0;
     this.startCountdown = ROYALE_COUNTDOWN_SEC;
     this.lastStartBeep = 99;
@@ -1436,6 +1846,7 @@ class ClassroomRaidSim {
     p.dash = null;
     p.beam = null;
     p.hook = null;
+    this._stopLuna(p);
     p.knockback = null;
     p.moveVx = 0;
     p.moveVy = 0;
@@ -1497,7 +1908,164 @@ class ClassroomRaidSim {
   }
 
   // 별 모으기에서는 지금 들고 있는 별, 처치 대결에서는 모은 점수
+  isZoneMode() {
+    return this.settings.gameMode === 'team_zone';
+  }
+
+  // ===== 거점 점령전 =====
+  _setupZones() {
+    this.zoneOver = 0; // 연장전 남은 시간(초). 0이면 연장전이 아니다
+    this.zoneWin = 0; // 승부가 난 팀 (1 파랑, 2 빨강, 3 무승부). 이긴 장면을 보여 주는 동안만 있다
+    this.zoneAway = 0;
+    this.captureZones = [];
+    if (!this.isZoneMode()) return;
+    const spots = (this.activeMap && this.activeMap.zones) || TEAM_LAYOUTS[0].zones;
+    const big = this.players.size >= ZONE.big;
+    this.captureZones = spots.map(([c, r, small, large], i) => ({
+      name: spots.length < 2 ? '거점' : (i ? '아래쪽 거점' : '위쪽 거점'),
+      x: Math.round(c * TILE_SIZE), y: Math.round(r * TILE_SIZE), r: big ? large : small,
+      cap: 100 / spots.length, blue: 0, red: 0, n: { blue: 0, red: 0 }, state: 0
+    }));
+    // 봇은 거점마다 반반씩 맡는다
+    const turn = { blue: 0, red: 0 };
+    for (const p of this.players.values()) if (p.isBot) p.ai.zoneIdx = turn[p.team]++ % spots.length;
+  }
+
+  _inZone(p, z) {
+    return !p.eliminated && !p.trapped && !p.studyBubble && !p.leap && Math.hypot(p.x - z.x, p.y - z.y) <= z.r;
+  }
+
+  _updateZoneRush(dt) {
+    const zones = this.captureZones;
+    if (!this.finalRush && this.timeLeft <= ZONE.finalSec) {
+      this.finalRush = true;
+      this.showBanner(`🔥 막판 ${ZONE.finalSec}초! 거점 점령 속도 ${ZONE.finalMult}배!`, '#fb923c', 2.8);
+      this.pushSfx('match_start');
+    }
+    const speed = (zones.length > 1 ? ZONE.speedPair : ZONE.speed) * (this.finalRush ? ZONE.finalMult : 1);
+    for (const z of zones) {
+      z.n.blue = 0;
+      z.n.red = 0;
+      const open = z.blue < z.cap || z.red < z.cap;
+      for (const p of this.players.values()) {
+        if (!p.team || !this._inZone(p, z)) continue;
+        z.n[p.team] += 1;
+        if (open) p.stats.zoneTime = (p.stats.zoneTime || 0) + dt;
+      }
+      const alone = z.n.blue && z.n.red ? null : (z.n.blue ? 'blue' : (z.n.red ? 'red' : null));
+      if (alone && z[alone] < z.cap) {
+        z[alone] = Math.min(z.cap, z[alone] + speed * ZONE.crowd[Math.min(3, z.n[alone])] * dt);
+        if (z.cap - z[alone] < 0.03) z[alone] = z.cap;
+        if (z[alone] >= z.cap && zones.length > 1) {
+          this.showBanner(`🚩 ${TEAM_NAMES[alone]}이 ${z.name}을 완료했어요!`, TEAM_COLORS[alone], 2.4);
+          this.pushSfx('kill_chime');
+        }
+      }
+      const done = (z.blue >= z.cap ? 1 : 0) + (z.red >= z.cap ? 2 : 0);
+      if (done === 3) z.state = 6;
+      else if (z.n.blue && z.n.red) z.state = 3;
+      else if (alone && z[alone] < z.cap) z.state = alone === 'blue' ? 1 : 2;
+      else z.state = done ? done + 3 : 0;
+    }
+
+    const s = this._getTeamScores();
+    this.maxBehind.blue = Math.max(this.maxBehind.blue, s.red - s.blue);
+    this.maxBehind.red = Math.max(this.maxBehind.red, s.blue - s.red);
+    const winner = s.blue >= 100 ? 'blue' : (s.red >= 100 ? 'red' : null);
+    if (winner) {
+      this.zoneOver = 0;
+      this._showZoneWin(winner, 'goal');
+      return;
+    }
+    if (Math.abs(s.blue - s.red) >= 3) {
+      const lead = s.blue > s.red ? 'blue' : 'red';
+      if (this.leadTeam && this.leadTeam !== lead && s[lead] >= 40) {
+        this.showBanner(`🔥 역전! ${TEAM_NAMES[lead]}이 앞서요!`, TEAM_COLORS[lead], 2.4);
+        this.pushSfx('kill_chime');
+      }
+      this.leadTeam = lead;
+    }
+  }
+
+  // 뒤진 팀이 아직 덜 채운 거점 안에 서 있는지
+  _onOpenZone(team) {
+    return this.captureZones.some((z) => z.n[team] > 0 && z[team] < z.cap);
+  }
+
+  // 시간이 다 됐을 때: 점수 차가 작고 뒤진 팀이 거점에 있으면 연장전을 한다. 경기를 더 하면 true
+  // 누가 몇 대 몇으로 이겼는지 크게 보여 준 뒤 결과 화면으로 넘어간다
+  _showZoneWin(winner, why) {
+    this.zoneWin = winner === 'blue' ? 1 : (winner === 'red' ? 2 : 3);
+    this.banner = null;
+    this.pushSfx('kill_chime');
+    this._queueEnd(ZONE.winSec, () => this._endTeamMatch(winner, why));
+  }
+
+  _zoneOvertime(dt) {
+    const s = this._getTeamScores();
+    if (!this.zoneOver) {
+      if (s.blue === s.red || Math.abs(s.blue - s.red) > ZONE.overGap) return false;
+      const behind = s.blue < s.red ? 'blue' : 'red';
+      if (!this._onOpenZone(behind)) return false;
+      this.zoneOver = ZONE.overSec;
+      this.zoneAway = 0;
+      this.zoneBehind = behind;
+      this.showBanner(`⚡ 연장전! ${TEAM_NAMES[behind]}, 거점을 떠나면 끝나요!`, '#fde047', 2.8);
+      this.pushSfx('match_start');
+      return true;
+    }
+    this.zoneOver -= dt;
+    this.zoneAway = this._onOpenZone(this.zoneBehind) ? 0 : this.zoneAway + dt;
+    const lead = this.zoneBehind === 'blue' ? 'red' : 'blue';
+    return this.zoneOver > 0 && this.zoneAway < ZONE.overLeave && s[this.zoneBehind] <= s[lead];
+  }
+
+  // 봇이 맡을 거점: 우리 팀이 다 채운 곳은 두고, 상대가 거의 다 채운 곳이 비었으면 가장 가까운 봇이 막으러 간다
+  _botZone(bot) {
+    const zones = this.captureZones;
+    const foe = bot.team === 'blue' ? 'red' : 'blue';
+    let z = zones[(bot.ai.zoneIdx || 0) % zones.length];
+    if (z[bot.team] >= z.cap) z = zones.find((o) => o[bot.team] < o.cap) || z;
+    const risk = zones.find((o) => o !== z && o[foe] >= o.cap * 0.8 && o[foe] < o.cap && !o.n[bot.team]);
+    if (risk) {
+      const mine = Math.hypot(bot.x - risk.x, bot.y - risk.y);
+      let first = true;
+      for (const o of this.players.values()) {
+        if (o !== bot && o.isBot && o.team === bot.team && !o.eliminated && Math.hypot(o.x - risk.x, o.y - risk.y) < mine) { first = false; break; }
+      }
+      if (first) return risk;
+    }
+    return z;
+  }
+
+  _zoneBotGoal(bot, foe, foeD) {
+    const z = this._botZone(bot);
+    const others = z.n[bot.team] - (this._inZone(bot, z) ? 1 : 0);
+    const inside = ZONE_INSIDE.has(bot.char.id) || others < 1; // 안에 우리 편이 없으면 누구든 들어간다
+    bot.ai.engaged = !!foe && foeD <= this._engageDist(bot, 305, 360);
+    let g;
+    if (bot.ai.engaged) g = this._orbitGoal(bot, foe.x, foe.y, this._fightDist(bot) + 45);
+    else {
+      const a = (bot.ai.zoneAng ??= Math.random() * Math.PI * 2) + this.time * 0.25 * (bot.ai.strafeDir || 1);
+      const d = z.r * (inside ? 0.45 : 0.75);
+      g = { x: z.x + Math.cos(a) * d, y: z.y + Math.sin(a) * d };
+    }
+    // 싸우면서도 거점에서 멀어지지 않는다
+    const far = z.r * (inside ? 0.6 : 1.1);
+    const dx = g.x - z.x;
+    const dy = g.y - z.y;
+    const d = Math.hypot(dx, dy);
+    return d > far ? { x: z.x + (dx / d) * far, y: z.y + (dy / d) * far } : g;
+  }
+
   _getTeamScores() {
+    if (this.isZoneMode()) {
+      const sum = (team) => {
+        const v = this.captureZones.reduce((n, z) => n + z[team], 0);
+        return v >= 99.95 ? 100 : Math.floor(v);
+      };
+      return { blue: sum('blue'), red: sum('red') };
+    }
     if (this.settings.gameMode !== 'team_star') return this.teamScore;
     const out = { blue: 0, red: 0 };
     for (const p of this.players.values()) if (p.team) out[p.team] += p.gems || 0;
@@ -1508,12 +2076,16 @@ class ClassroomRaidSim {
     const before = this.timeLeft;
     this.timeLeft = Math.max(0, this.timeLeft - dt);
     if (!this.endDelay) {
-      if (before > 30 && this.timeLeft <= 30) this.showBanner('⏰ 30초 남았어요! 마지막까지 힘내요!', '#fde047', 2.4);
-      if (this.timeLeft <= 0) {
-        this._endTeamMatch(this._teamLeader(), 'time');
+      const zoneMode = this.isZoneMode();
+      if (!zoneMode && before > 30 && this.timeLeft <= 30) this.showBanner('⏰ 30초 남았어요! 마지막까지 힘내요!', '#fde047', 2.4);
+      if (this.timeLeft <= 0 && !(zoneMode && this._zoneOvertime(dt))) {
+        const why = this.zoneOver ? 'over' : 'time';
+        if (zoneMode) this._showZoneWin(this._teamLeader(), why);
+        else this._endTeamMatch(this._teamLeader(), why);
         return;
       }
       if (this.settings.gameMode === 'team_star') this._updateStarRush(dt);
+      else if (zoneMode) this._updateZoneRush(dt);
       else this._updateKillRush();
     }
 
@@ -1649,12 +2221,13 @@ class ClassroomRaidSim {
   _teamKnockOut(target, attacker) {
     target.eliminated = true;
     target.blitzTimer = 0;
-    target.respawnTimer = TEAM_RESPAWN_SEC;
+    target.respawnTimer = this.isZoneMode() && this.finalRush ? ZONE.finalRespawn : TEAM_RESPAWN_SEC;
     target.pendingShots = [];
     target.leap = null;
     target.dash = null;
     target.beam = null;
     target.hook = null;
+    this._stopLuna(target);
     target.knockback = null;
     this._pushFall(target, attacker);
     this._dropStars(target);
@@ -1698,6 +2271,7 @@ class ClassroomRaidSim {
     }
     const fever = this._feverGoal(bot);
     if (fever) return fever;
+    if (this.isZoneMode()) return this._zoneBotGoal(bot, foe, foeD);
     if (starMode) {
       let star = null;
       let starD = 430;
@@ -1709,7 +2283,7 @@ class ClassroomRaidSim {
       if (star && (!foe || foeD > 150 || starD < 120)) return star;
       if (carrier && this.teamCount.team && this.teamCount.team !== bot.team) return carrier;
     }
-    const engageD = bot.ai.engaged ? 360 : 305;
+    const engageD = this._engageDist(bot, 305, 360);
     bot.ai.engaged = !!foe && foeD <= engageD;
     if (bot.ai.engaged) return this._orbitGoal(bot, foe.x, foe.y, this._fightDist(bot) + 45);
     return { x: cx + side * (starMode ? 110 : 40), y: cy + (bot.ai.lane || 0) * (starMode ? 0.6 : 1) };
@@ -1730,6 +2304,8 @@ class ClassroomRaidSim {
       for (const a of list) { const v = fn(a); if (v > val) { val = v; best = a; } }
       if (best && val >= min) badges.push({ icon, title, winner: best.name, charEmoji: best.char.emoji, detail: `${TEAM_NAMES[best.team]} · ${detail(val)}` });
     };
+    const zoneMode = this.isZoneMode();
+    if (zoneMode) badge('🚩', '거점 수호자', (a) => Math.round(a.stats.zoneTime || 0), (v) => `거점을 ${v}초 동안 지켜 냈어요!`, 5);
     if (starMode) badge('⭐', '별 수집왕', (a) => a.stats.starsCollected || 0, (v) => `별 ${v}개를 모았어요!`);
     badge('👑', '왕관 사냥꾼', (a) => a.stats.crowns || 0, (v) => `왕관 ${v}번 획득!`);
     badge('💥', '최고의 승부사', (a) => a.stats.kills || 0, (v) => `${v}번 처치!`);
@@ -1737,19 +2313,23 @@ class ClassroomRaidSim {
     badge('🌸', '힐링 천사', (a) => a.stats.healingDone, (v) => `팀 회복 +${Math.round(v).toLocaleString()}`, 300);
     badge('📚', '퀴즈 박사', (a) => a.stats.quizzesSolved, (v) => `퀴즈 ${v}문제 정답!`);
 
-    const how = why === 'time' ? '⏰ 시간 종료! ' : '';
-    const unit = starMode ? '별' : '점수';
+    const how = why === 'time' ? '⏰ 시간 종료! ' : (why === 'over' ? '⚡ 연장전 끝! ' : '');
+    const unit = starMode ? '별' : (zoneMode ? '점령' : '점수');
+    const pct = zoneMode ? '%' : '';
     this.result = {
       victory: true,
       gameMode: this.settings.gameMode,
       winner,
       scores,
       goal: this.teamGoal,
+      why, // goal 목표 달성, time 시간 끝, over 연장전, stop 선생님이 마침
       comeback: !starMode && winner !== 'draw' && this.maxBehind[winner] >= this.teamGoal * 0.3, // 크게 뒤지다 이긴 역전승
       members: Object.fromEntries(list.map((p) => [p.id, p.team])),
       subtitle: winner === 'draw'
         ? `${how}두 팀이 끝까지 똑같이 잘 싸웠어요!`
-        : `${how}${TEAM_NAMES[winner]} 승리! (${unit} 파랑 ${scores.blue} : ${scores.red} 빨강)`,
+        : ((starMode || zoneMode) && scores.blue === scores.red
+          ? `${how}${TEAM_NAMES[winner]} 승리! (${unit} ${scores.blue}${pct}:${scores.red}${pct} 동점 · 처치 수 파랑 ${this.teamScore.blue} : ${this.teamScore.red} 빨강)`
+          : `${how}${TEAM_NAMES[winner]} 승리! (${unit} 파랑 ${scores.blue}${pct} : ${scores.red}${pct} 빨강)`),
       playerCount: list.length,
       clearedStages: 0,
       reachedStage: 1,
@@ -1760,6 +2340,7 @@ class ClassroomRaidSim {
     };
     this.result.stats = this._contribution(true);
     this._awardCards();
+    this._finalizeMatchReports();
     this.cb.broadcast({ type: 'match_ended', result: this.result });
     this._sendAllCards();
     this.broadcastLobby();
@@ -1768,6 +2349,8 @@ class ClassroomRaidSim {
   // 학생끼리 겨루는 모드의 경기장 초기화
   _clearArena() {
     this._resetGrid();
+    this._cratesSync = 3;
+    this._bossSpecSync = 3;
     this.boss = null;
     this.minions = [];
     this.projectiles = [];
@@ -1821,6 +2404,7 @@ class ClassroomRaidSim {
       p.dash = null;
       p.beam = null;
       p.hook = null;
+      this._stopLuna(p);
       p.knockback = null;
       p.z = 0;
       p.maxHp = this._baseHp(p);
@@ -1837,8 +2421,16 @@ class ClassroomRaidSim {
     this.royaleGasWarned = false;
     this.royaleGasAnnounced = false;
     this.royaleTop3Announced = false;
-    this.fever = { wait: FEVER.atRoyale, team: null, left: 0 };
-    this.pickupTimer = 4.0;
+    const lootRain = this.settings.mutator === 'loot_rain';
+    this.fever = { wait: lootRain ? Math.round(FEVER.atRoyale * 0.6) : FEVER.atRoyale, team: null, left: 0, extra: lootRain ? 1 : 0 };
+    if (this.settings.mutator === 'random_terrain') {
+      this.pvpTerrainStage = PVP_TERRAIN_STAGES[Math.floor(Math.random() * PVP_TERRAIN_STAGES.length)];
+      this.terrain = Terrain.get(this.pvpTerrainStage, this.mapCols, this.mapRows);
+    } else {
+      this.pvpTerrainStage = 0;
+      this.terrain = Terrain.ofMap(this.activeMap && this.activeMap.land); // 지도의 장치
+    }
+    this.pickupTimer = lootRain ? 2.0 : 4.0;
     this.stormInset = 0;
     this.timeLeft = 300;
     this.bossDefeatTimer = 0;
@@ -1855,6 +2447,9 @@ class ClassroomRaidSim {
 
   spawnBossStage(stageNum) {
     this._resetGrid();
+    this._cratesSync = 3;
+    this._bossSpecSync = 3;
+    this.globalQuizCd = 0;
     const spec = getBossStageSpec(stageNum);
     this.ladder = FloorAttacks.ladderOf(stageNum); // 단계마다 고르게 어려워지게 맞춘 값
     const quizPower = this.settings.quizEnabled ? this.ladder.quiz : this.ladder.off || 1; // 퀴즈를 끄고 하면 역전할 방법이 없으니 그만큼 약하게 둔다
@@ -1862,8 +2457,13 @@ class ClassroomRaidSim {
     spec.baseDamage = Math.round(spec.baseDamage * this.ladder.power * quizPower * cardPower);
     spec.heavyDamage = Math.round(spec.heavyDamage * this.ladder.power * quizPower * cardPower);
     this.bossStage = stageNum;
-    this.terrain = Terrain.get(stageNum, this.mapCols, this.mapRows);
+    const tStage = this.settings.mutator === 'random_terrain'
+      ? ((stageNum + Math.floor(Math.random() * 5)) % 6) + 1
+      : stageNum;
+    this.pvpTerrainStage = this.settings.mutator === 'random_terrain' ? tStage : 0;
+    this.terrain = Terrain.get(tStage, this.mapCols, this.mapRows);
     this.ventTimer = undefined;
+    this.classFever = { cur: 0, need: Math.max(4, this.players.size) };
 
     this.minions = [];
     this.projectiles = [];
@@ -1908,6 +2508,7 @@ class ClassroomRaidSim {
       p.dash = null;
       p.beam = null;
       p.hook = null;
+      this._stopLuna(p);
       p.knockback = null;
       p.z = 0;
       p.hp = Math.max(p.hp, Math.round(p.maxHp * 0.65));
@@ -1990,17 +2591,31 @@ class ClassroomRaidSim {
   returnToLobby() {
     this._cleanupTempBots();
     this.state = 'lobby';
+    this.time = 0;
     this.globalQuiz = null;
     this.stageVote = null;
+    this.endDelay = null;
+    this.chance = null;
+    this.boss = null;
+    this.bossDefeatTimer = 0;
+    this.koBannerActive = false;
+    this.banner = null;
     this.bossIntroTimer = 0;
     this.bossIntroManual = true;
     this.bossIntroInfo = null;
     this.result = null;
+    this.eventsQueue = [];
+    this.castDirty.clear();
+    for (const p of this.players.values()) {
+      this._freeze(p);
+      Object.assign(p, { trapped: false, rescueProgress: 0, eliminated: false, leap: null, dash: null, beam: null, hook: null, knockback: null, pendingShots: [], z: 0, guardTimer: 0 });
+    }
     this.cb.broadcast({ type: 'return_lobby' });
     this.broadcastLobby();
   }
 
   finishMatchNow() {
+    if (!this._inMatch()) return;
     if (this.isBattleRoyale()) {
       this._endBattleRoyale(true);
       return;
@@ -2017,13 +2632,22 @@ class ClassroomRaidSim {
     );
   }
 
+  _isInStorm(p) {
+    if (this.stormInset <= 14 || !p) return false;
+    const ww = this.worldWidth || WORLD_WIDTH;
+    const wh = this.worldHeight || WORLD_HEIGHT;
+    return p.x < TILE_SIZE + this.stormInset || p.x > ww - TILE_SIZE - this.stormInset
+      || p.y < TILE_SIZE + this.stormInset || p.y > wh - TILE_SIZE - this.stormInset;
+  }
+
   // ===== A. 평소 전투 중 개인 퀴즈 (📖 공부 보호막 — 전투 계속 진행!) =====
   openPersonalQuiz(clientId, asBot = false) {
     if (this.state !== 'playing' || !this.settings.quizEnabled) return;
     const p = this.players.get(clientId);
     if (!p || (p.isBot && !asBot) || p.eliminated || p.studyBubble || p.quizCooldown > 0) return;
-    if (this.isBattleRoyale() && this.royaleAlive <= 2) return;
-    if (p.gems > 0 || this.endDelay) return; // 별을 든 채 보호막 안에 숨는 것을 막는다
+    if (p.leap || p.dash || p.beam || p.hook || p.lunaCast || p.backstep) return; // 궁극기 시전 중 멈춤 악용 방지
+    if (this.isBattleRoyale() && (this.royaleAlive <= 2 || this._isInStorm(p))) return; // 독구름 속 무적 버티기 차단
+    if (p.gems > 0 || this.crowns.includes(p.id) || this.endDelay) return; // 별·왕관을 든 채 보호막 안에 숨는 것을 막는다
 
     const q = this.quizStore.pickRandom(this.settings.quizSubject);
     const quizId = `pq_${this.nextId++}`;
@@ -2043,24 +2667,133 @@ class ClassroomRaidSim {
     });
   }
 
-  _quizWait() {
-    return this.isBattleRoyale() ? QUIZ_WAIT.royale : this.isTeamMode() ? QUIZ_WAIT.team : QUIZ_WAIT.raid;
+  // ===== 퀴즈 통계 집계 (교사 취약 문항 TOP 3 + 학생 오답 복습 + 별빛 여권) =====
+  _recordQuizAttempt(p, q, correct) {
+    if (!p || p.isBot || !q) return;
+    const key = q.question;
+    let rec = this.matchQuizStats.get(key);
+    if (!rec) {
+      rec = {
+        subject: q.subject || '우리반',
+        question: q.question,
+        correctText: q.choices ? (q.choices[q.answer] || '') : '',
+        explain: q.explain || '',
+        asked: 0,
+        wrong: 0
+      };
+      this.matchQuizStats.set(key, rec);
+    }
+    rec.asked += 1;
+    if (correct) {
+      const subj = q.subject || '기타';
+      p.subjectCorrect[subj] = (p.subjectCorrect[subj] || 0) + 1;
+    } else {
+      rec.wrong += 1;
+      if (!p.wrongLog) p.wrongLog = [];
+      if (p.wrongLog.length < 5 && !p.wrongLog.some((x) => x.question === q.question)) {
+        p.wrongLog.push({
+          subject: q.subject || '우리반',
+          question: q.question,
+          correctText: q.choices ? (q.choices[q.answer] || '') : '',
+          explain: q.explain || ''
+        });
+      }
+    }
+  }
+
+  // ===== 보스전 학급 별빛 피버 게이지 =====
+  _advanceClassFever() {
+    if (this.isPvp() || !this.settings.quizEnabled || !this.boss || this.boss.dead) return false;
+    const step = this.settings.mutator === 'loot_rain' ? 2 : 1;
+    this.classFever.need = Math.max(4, this.players.size);
+    this.classFever.cur += step;
+    if (this.classFever.cur >= this.classFever.need) {
+      this.classFever.cur = 0;
+      for (const a of this.players.values()) {
+        if (!a.trapped && !a.eliminated) this._startBlitz(a, 5.0, true);
+      }
+      this.pushSfx('fever_on');
+      this.showBanner('🌟 우리 반 별빛 피버 발동! 5초 동안 전원 무한 별빛 난사!', '#fde047', 3.0);
+      return true;
+    }
+    return false;
+  }
+
+  _finalizeMatchReports() {
+    if (!this.result) return;
+    let asked = 0;
+    let wrongTotal = 0;
+    const weak = [];
+    for (const r of this.matchQuizStats.values()) {
+      asked += r.asked;
+      wrongTotal += r.wrong;
+      if (r.wrong > 0) {
+        weak.push({
+          subject: r.subject,
+          question: r.question,
+          correctText: r.correctText,
+          explain: r.explain,
+          asked: r.asked,
+          wrong: r.wrong,
+          rate: Math.round((r.wrong / Math.max(1, r.asked)) * 100)
+        });
+      }
+    }
+    weak.sort((a, b) => (b.wrong - a.wrong) || (b.rate - a.rate));
+    this.result.weakQuizzes = weak.slice(0, 3);
+    this.result.quizSummary = { asked, correct: Math.max(0, asked - wrongTotal) };
+    this.result.mutator = this.settings.mutator;
+    this.result.mapName = this.activeMapName;
+
+    // 학생 개별 비공개 오답 복습 카드 + 별빛 여권 경기 요약 전송
+    for (const p of this.players.values()) {
+      if (p.isBot) continue;
+      const wrongItems = (p.wrongLog || []).slice(0, 4);
+      this.cb.sendToPlayer(p.id, {
+        type: 'wrong_review',
+        items: wrongItems,
+        matchStats: {
+          won: this._wonMatch(p),
+          gameMode: this.settings.gameMode,
+          charId: p.char.id,
+          clearedStages: !this.isPvp() && this.clearedStages > 0 ? this.startStage - 1 + this.clearedStages : 0,
+          quizzesCorrect: p.stats.quizzesSolved || 0,
+          quizzesWrong: wrongItems.length,
+          bySubject: p.subjectCorrect || {},
+          rescues: p.stats.rescues || 0,
+          kills: p.stats.kills || 0,
+          healing: Math.round(p.stats.healingDone || 0),
+          damage: Math.round(p.stats.damageDealt || 0)
+        }
+      });
+    }
+  }
+
+  _quizWait(p) {
+    const base = this.settings.mutator === 'quiz_rush'
+      ? 20
+      : (this.isBattleRoyale() ? QUIZ_WAIT.royale : this.isTeamMode() ? QUIZ_WAIT.team : QUIZ_WAIT.raid);
+    const cut = p ? this._synergy(p).quizCdCut : 0;
+    return Math.max(12, base - cut);
   }
 
   answerPersonalQuiz(clientId, quizId, choiceIdx) {
+    if (this.state !== 'playing') return;
     const p = this.players.get(clientId);
-    if (!p || !p.studyBubble || !p.activePersonalQuiz) return;
-    if (quizId && p.activePersonalQuiz.quizId !== quizId) return;
+    if (!p) return;
+    if (!p.studyBubble || !p.activePersonalQuiz) return;
+    if (p.activePersonalQuiz.quizId !== quizId) return;
 
     const q = p.activePersonalQuiz.quiz;
     const correct = choiceIdx === q.answer;
     p.studyBubble = false;
     p.studyBubbleTimer = 0;
     p.activePersonalQuiz = null;
-    p.quizCooldown = this._quizWait();
-    if (!p.trapped) p.guardTimer = Math.max(p.guardTimer || 0, QUIZ_GUARD); // 갇혀 있다가 스스로 풀려난 사람은 보호하지 않는다(구조 규칙과 같음)
-    // 배틀로얄 퀴즈 안전장치: 퀴즈 종료 직후 2.2초 안전 보호막 + 독구름 유예 보장!
-    if (this.isPvp()) {
+    p.quizCooldown = this._quizWait(p);
+    this._recordQuizAttempt(p, q, correct);
+    // 틀리거나 시간이 끝나도 잠깐은 다치지 않는다
+    if (!p.trapped) p.guardTimer = Math.max(p.guardTimer || 0, correct ? QUIZ_GUARD : QUIZ_MISS_GUARD);
+    if (this.isPvp() && correct) {
       p.shieldTimer = Math.max(p.shieldTimer || 0, 2.2);
       p.stormTick = Math.max(p.stormTick || 0, 2.2);
     }
@@ -2071,12 +2804,33 @@ class ClassroomRaidSim {
     const lucky = correct && Math.random() < BLITZ.quizChance; // 퀴즈를 맞히면 드물게 별빛 난사가 덤으로 나온다
     if (correct) {
       p.stats.quizzesSolved += 1;
+      p.quizStreak = (p.quizStreak || 0) + 1;
       this._shareQuiz(p);
+      // 지혜 4세트 시너지: 퀴즈 정답 시 팀원 전체 궁극기 +15% (쇼다운은 내 궁극기 +35%)
+      const synSup = this._synergy(p).teamSuperOnQuiz;
+      if (synSup > 0) {
+        if (this.isBattleRoyale()) {
+          p.superCharge = Math.min(100, p.superCharge + 35);
+        } else {
+          for (const a of this.players.values()) {
+            if (a.team === p.team && !a.eliminated) a.superCharge = Math.min(100, a.superCharge + synSup);
+          }
+        }
+      }
+      // 개인 퀴즈 3연속 정답 달성 보상: 별 조각 +1 예약 + 카드 다시 뽑기권!
+      let streakNote = '';
+      if (!p.isBot && p.quizStreak >= 3 && p.quizStreak % 3 === 0) {
+        p.streakShards = Math.min(2, (p.streakShards || 0) + 1);
+        if (p.deck) p.deck.redraw = 1;
+        this.pushFloater(p.x, p.y - 54, `🔥 ${p.quizStreak}연속 정답! 별조각 +1`, '#fde047', true);
+        streakNote = ` 🔥 ${p.quizStreak}연속 정답(별조각 +1)!`;
+      }
       if (this.isBattleRoyale()) {
         p.powerStars = (p.powerStars || 0) + 1;
         p.stats.starsCollected = (p.stats.starsCollected || 0) + 1;
         p.maxHp += 400;
         p.hp = Math.min(p.maxHp, p.hp + Math.round(p.maxHp * 0.4));
+        if (this.settings.mutator === 'quiz_rush') p.superCharge = 100;
         const bonusKinds = ['speed_boots', 'golden_shield', 'power_fury'];
         const pickBuff = bonusKinds[Math.floor(Math.random() * bonusKinds.length)];
         let buffLabel = `🛡️ 황금 방패(${buffSec}초)`;
@@ -2093,7 +2847,7 @@ class ClassroomRaidSim {
         this.eventsQueue.push({ k: 'sw', x: Math.round(p.x), y: Math.round(p.y), r: 94, c: '#facc15' });
         this.pushFloater(p.x, p.y - 34, `⭐ 퀴즈 파워 Lv.${p.powerStars} + ${buffLabel}!`, '#fef08a', true);
         const exp = q.explain ? ` (💡 ${q.explain})` : '';
-        feedback = `⭐ 정답! 파워 스타 +1 + ${buffLabel} 획득!${exp}`;
+        feedback = `⭐ 정답! 파워 스타 +1 + ${buffLabel} 획득!${streakNote}${exp}`;
       } else if (this.isTeamMode()) {
         p.superCharge = 100;
         p.hp = Math.min(p.maxHp, p.hp + Math.round(p.maxHp * 0.4));
@@ -2101,7 +2855,7 @@ class ClassroomRaidSim {
         this.pushSfx('quiz_ok', clientId);
         this.eventsQueue.push({ k: 'sw', x: Math.round(p.x), y: Math.round(p.y), r: 94, c: '#facc15' });
         this.pushFloater(p.x, p.y - 34, '📚 정답! 궁극기 100%!', '#4ade80', true);
-        feedback = `🎉 정답! 궁극기 100% + 체력 회복 + ⚡ 질주(${buffSec}초)!${q.explain ? ` (💡 ${q.explain})` : ''}`;
+        feedback = `🎉 정답! 궁극기 100% + 체력 회복 + ⚡ 질주(${buffSec}초)!${streakNote}${q.explain ? ` (💡 ${q.explain})` : ''}`;
       } else {
         p.superCharge = 100;
         p.buffTimer = 6.0 * longer;
@@ -2114,6 +2868,7 @@ class ClassroomRaidSim {
         if (p.trapped) {
           p.trapped = false;
           p.hp = Math.round(p.maxHp * 0.65);
+          p.shieldTimer = Math.max(p.shieldTimer || 0, RESCUE_SHIELD);
           this._rise(p);
           rescued++;
         }
@@ -2124,6 +2879,7 @@ class ClassroomRaidSim {
           t.trapped = false;
           t.rescueProgress = 0;
           t.hp = Math.round(t.maxHp * (hero ? 1 : 0.65));
+          t.shieldTimer = Math.max(t.shieldTimer || 0, RESCUE_SHIELD);
           this._rise(t);
           rescued++;
           this.pushFloater(t.x, t.y - 26, `🤝 ${p.name} 퀴즈 구출!`, '#38bdf8');
@@ -2138,26 +2894,27 @@ class ClassroomRaidSim {
           }
         }
 
+        const feverTriggered = this._advanceClassFever();
         this.pushSfx('quiz_ok', clientId);
         this.pushFloater(p.x, p.y - 34, rescued > 0 ? `🤝 퀴즈 구출 + 궁극기!` : `📚 정답! 궁극기 100%!`, '#4ade80');
         const exp = q.explain ? ` (💡 ${q.explain})` : '';
         feedback = hero
-          ? `🔥 역전 성공! 모두 구출 + 보스 멈춤!${exp}`
+          ? `🔥 역전 성공! 모두 구출 + 보스 멈춤!${streakNote}${exp}`
+          : feverTriggered
+          ? `🌟 우리 반 별빛 피버 발동! 전원 무한 난사!${streakNote}${exp}`
           : rescued > 0
-          ? `🎉 정답! 궁극기 100% + 친구 ${rescued}명 구출!${exp}`
-          : `🎉 정답! 궁극기 100% + 회복 + 주변 버프!${exp}`;
+          ? `🎉 정답! 궁극기 100% + 친구 ${rescued}명 구출!${streakNote}${exp}`
+          : `🎉 정답! 궁극기 100% + 회복 + 주변 버프!${streakNote}${exp}`;
       }
       if (lucky) {
         this._startBlitz(p, BLITZ.sec + 1.1); // 정답 창이 닫히는 시간(1.1초)만큼 더 준다
         feedback = `💫 대박! 별빛 난사 ${BLITZ.sec}초! ${feedback}`;
       }
     } else {
+      // 교실 심리 안전: 보스 회복·부하 소환을 없애 남탓을 막고, 개인 쿨타임 연장·짧은 슬로우만 적용
+      p.quizStreak = 0;
       p.slowTimer = Math.max(p.slowTimer, 1.5);
-      if (this.boss && !this.boss.dead) {
-        const healAmt = Math.round(this.boss.maxHp * 0.008);
-        this.boss.hp = Math.min(this.boss.maxHp, this.boss.hp + healAmt);
-        if (this.minions.length < this._getMinionCap()) this.spawnBossMinion(1);
-      }
+      p.quizCooldown += this.isBattleRoyale() ? 15 : 10;
       this.pushSfx('quiz_no', clientId);
       const exp = q.explain ? ` (💡 ${q.explain})` : '';
       feedback = `💡 아쉬워요! 정답은 "${q.choices[q.answer]}"예요.${exp}`;
@@ -2168,7 +2925,8 @@ class ClassroomRaidSim {
       correct,
       choiceIdx,
       correctIndex: q.answer,
-      feedback
+      feedback,
+      streak: p.quizStreak || 0
     });
   }
 
@@ -2265,7 +3023,7 @@ class ClassroomRaidSim {
         this.clearedStages > 0,
         this.clearedStages > 0
           ? `👏 모두 구름 거품에 갇혔지만 ${this.bossStage}단계 [${this.boss.spec.name}]까지 멋지게 도전했어요!`
-          : '🫧 모두 구름 거품에 갇혔어요! 보스의 패턴을 피하고 친구를 구출하며 다시 도전해 봐요!'
+          : '💧 모두 구름 거품에 갇혔어요! 보스의 패턴을 피하고 친구를 구출하며 다시 도전해 봐요!'
       );
     });
   }
@@ -2274,7 +3032,7 @@ class ClassroomRaidSim {
   startGlobalQuiz(kind) {
     const q = this.quizStore.pickRandom(this.settings.quizSubject);
     const total = Math.max(1, this.players.size);
-    const rate = kind === 'ultimate' ? this.settings.coopPassRate : 60;
+    const rate = kind === 'ultimate' ? this.settings.coopPassRate : Math.min(60, this.settings.coopPassRate);
     const target = Math.max(1, Math.ceil(total * (rate / 100)));
     const timeLimit = 14.0;
 
@@ -2330,13 +3088,19 @@ class ClassroomRaidSim {
   answerGlobalQuiz(clientId, choiceIdx) {
     if (this.state !== 'global_quiz' || !this.globalQuiz || this.globalQuiz.resolved) return;
     const gq = this.globalQuiz;
-    if (!this.players.has(clientId) || gq.answers.has(clientId)) return;
+    const p = this.players.get(clientId);
+    if (!p) return;
+    const voterKey = p.key || clientId;
+    if (gq.answers.has(voterKey)) return;
 
     const correct = choiceIdx === gq.quiz.answer;
-    gq.answers.set(clientId, { choiceIdx, correct });
+    gq.answers.set(voterKey, { choiceIdx, correct, pid: clientId });
+    this._recordQuizAttempt(p, gq.quiz, correct);
     if (correct) {
-      const p = this.players.get(clientId);
-      if (p) p.stats.quizzesSolved += 1;
+      p.stats.quizzesSolved += 1;
+      p.quizStreak = (p.quizStreak || 0) + 1;
+    } else {
+      p.quizStreak = 0;
     }
 
     this._broadcastGlobalQuizProgress();
@@ -2404,14 +3168,18 @@ class ClassroomRaidSim {
           this.applyDamage(this.boss, dmg, null, true, true);
         }
         this.teamBuffTimer = 6.0;
-        for (const [pid, ans] of gq.answers.entries()) {
-          const p = this.players.get(pid);
-          if (p && ans.correct) {
+        for (const [voterKey, ans] of gq.answers.entries()) {
+          if (!ans.correct) continue;
+          let p = this.players.get(ans.pid);
+          if (!p) {
+            for (const cand of this.players.values()) if ((cand.key || cand.id) === voterKey) { p = cand; break; }
+          }
+          if (p) {
             p.superCharge = 100;
             if (!p.trapped) this.applyHeal(p, Math.round(p.maxHp * 0.18));
           }
         }
-        if (this.state === 'playing') {
+        if (this.state === 'playing' && !(this.boss && this.boss.dead)) {
           this.showBanner(`💥 ${gq.correctCount}/${gq.total}명 정답! 필살기 저지 성공!`, '#10b981', 1.8);
         }
       } else {
@@ -2466,8 +3234,9 @@ class ClassroomRaidSim {
   castUpgradeVote(clientId, upgradeId) {
     if (this.state !== 'stage_clear' || !this.stageVote) return;
     if (!['power', 'vitality', 'time_super'].includes(upgradeId)) return;
-    if (!this.players.has(clientId)) return;
-    this.stageVote.votes.set(clientId, upgradeId);
+    const p = this.players.get(clientId);
+    if (!p) return;
+    this.stageVote.votes.set(p.key || clientId, upgradeId);
     this._broadcastVoteCounts();
 
     if (this.stageVote.votes.size >= this.players.size) {
@@ -2518,8 +3287,8 @@ class ClassroomRaidSim {
 
     const labels = {
       power: '⚔️ 우리 팀 공격력 +35% 선택!',
-      vitality: '❤️ 팀 전원 최대체력 +14% & 완치 선택!',
-      time_super: '🌟 궁극기 피해 +50% & 전원 궁극기 100% 선택!'
+      vitality: '❤️ 팀 전원 최대체력 +18% & 완치 & 자동회복 강화!',
+      time_super: '🌟 궁극기 피해 +50% · 충전 +15% & 전원 궁극기 100%!'
     };
     this.cb.broadcast({ type: 'stage_vote_done', winner, label: labels[winner] });
     this.stageVote = null;
@@ -2624,6 +3393,8 @@ class ClassroomRaidSim {
         this.pushSfx('match_start');
         if (this.settings.gameMode === 'team_star') {
           this.showBanner(`⭐ 가운데 별 ${this.teamGoal}개를 모아 ${TEAM_STAR_HOLD_SEC}초를 지키면 승리!`, '#facc15', 3.4);
+        } else if (this.isZoneMode()) {
+          this.showBanner(this.captureZones.length > 1 ? '🚩 위아래 거점을 차지해 먼저 100%를 채우면 승리!' : '🚩 가운데 거점을 차지해 먼저 100%를 채우면 승리!', '#facc15', 3.4);
         } else if (this.settings.gameMode === 'team_kill') {
           this.showBanner(`💥 쓰러뜨리면 1점! ${this.teamGoal}점을 모으면 막판 ${KILL_FINAL_SEC}초 시작!`, '#facc15', 3.4);
         } else {
@@ -2781,10 +3552,12 @@ class ClassroomRaidSim {
     const prevBx = b.x;
     const prevBy = b.y;
 
-    // 1. 보스 대필살기: 전원 동시 학급 협동 퀴즈 발동!
+    // 1. 보스 대필살기: 전원 동시 학급 협동 퀴즈 발동! (연속 프레임 2중 발동 방지 6초 간격)
+    if (this.globalQuizCd > 0) this.globalQuizCd = Math.max(0, this.globalQuizCd - dt);
     const ratio = b.hp / b.maxHp;
-    if (b.shieldThresholds.length > 0 && ratio <= b.shieldThresholds[0]) {
+    if (this.globalQuizCd <= 0 && b.shieldThresholds.length > 0 && ratio <= b.shieldThresholds[0]) {
       b.shieldThresholds.shift();
+      this.globalQuizCd = 6.0;
       this.floorAtk = null; // 필살기 전에 남은 박자를 지운다
       this.bossMove = null;
       if (this.settings.quizEnabled) {
@@ -2912,12 +3685,18 @@ class ClassroomRaidSim {
           trapped.trapped = false;
           trapped.rescueProgress = 0;
           trapped.hp = Math.round(trapped.maxHp * 0.65);
+          // 구출 하이파이브 버프: 구출자와 구조된 친구 모두 1.8초 가속 + 0.5초 보호막
+          trapped.shieldTimer = Math.max(trapped.shieldTimer || 0, RESCUE_SHIELD);
+          trapped.speedBuffTimer = Math.max(trapped.speedBuffTimer || 0, 1.8);
+          rescuer.shieldTimer = Math.max(rescuer.shieldTimer || 0, RESCUE_SHIELD);
+          rescuer.speedBuffTimer = Math.max(rescuer.speedBuffTimer || 0, 1.8);
           this._rise(trapped);
           rescuer.stats.rescues += 1;
-          this._gainSuper(rescuer, 30);
+          this._gainSuper(rescuer, 30, true);
           if (this._has(rescuer, 'hunter')) rescuer.ammo = this._maxAmmo(rescuer);
           this.pushSfx('rescue');
-          this.pushFloater(trapped.x, trapped.y - 28, `🤝 ${rescuer.name} 구출!`, '#38bdf8');
+          this.eventsQueue.push({ k: 'sw', x: Math.round(trapped.x), y: Math.round(trapped.y), r: 105, c: '#38bdf8' });
+          this.pushFloater(trapped.x, trapped.y - 28, `🙌 ${rescuer.name} 하이파이브 구출!`, '#38bdf8');
         }
       } else {
         trapped.rescueProgress = Math.max(0, trapped.rescueProgress - dt * 0.4);
@@ -3127,9 +3906,14 @@ class ClassroomRaidSim {
       // 보스마다 모양이 다른 바닥 공격 (js/floor_attacks.js). 하는 동안 보스는 제자리에 선다
       this.pushSfx(`boss_warn_${style}`);
       const windup = Math.max(0.95, tempo.beamWindup * (b.phase >= 2 ? phaseTempo : 1.0));
-      this.floorAtk = FloorAttacks.begin(b, windup, dmgHeavy, pat === 4 ? 'spin' : pat === 5 ? 'beams' : '', pat === 5 ? {
-        w: this.worldWidth || WORLD_WIDTH, h: this.worldHeight || WORLD_HEIGHT, tile: TILE_SIZE, crowd: FloorAttacks.crowdOf(this.players.size), near: alive, walkable: (x, y) => this._isWalkable(x, y, 16)
-      } : null);
+      const beamField = pat === 5 ? {
+        w: this.worldWidth || WORLD_WIDTH, h: this.worldHeight || WORLD_HEIGHT, tile: TILE_SIZE,
+        crowd: FloorAttacks.crowdOf(this.players.size), near: alive,
+        free: this._floorFreeCache,
+        walkable: (x, y) => this._isWalkable(x, y, 16)
+      } : null;
+      this.floorAtk = FloorAttacks.begin(b, windup, dmgHeavy, pat === 4 ? 'spin' : pat === 5 ? 'beams' : '', beamField);
+      if (beamField && beamField.free) this._floorFreeCache = beamField.free;
       this.floorAtk.duration = Math.max(0.9, this.floorAtk.duration * slow); // 아무리 빨라도 옆 칸으로 걸어갈 시간은 남긴다
       if (this.floorAtk.next) this.floorAtk.next = Math.max(0.75, this.floorAtk.next * slow);
       this.showBanner(FloorAttacks.banner(this.floorAtk), spec.strokeColor, 1.8);
@@ -3311,7 +4095,7 @@ class ClassroomRaidSim {
       id: `z_${this.nextId++}`, kind: 'hazard', style, ownerId: null,
       x, y, radius, dps, slow: style === 'frost' || style === 'slime',
       color: spec.hazardColor || '#ef4444',
-      icon: style === 'frost' ? '❄️' : (style === 'lava' ? '🔥' : (style === 'slime' ? '🫧' : (style === 'dragon' ? '🐉' : '⚡'))),
+      icon: style === 'frost' ? '❄️' : (style === 'lava' ? '🔥' : (style === 'slime' ? '💧' : (style === 'dragon' ? '🐉' : '⚡'))),
       timer: duration, maxTimer: duration, tick: 0.4
     });
   }
@@ -3347,6 +4131,8 @@ class ClassroomRaidSim {
     if (p.fireCooldown > 0) p.fireCooldown -= dt;
     if (p.bossContactCd > 0) p.bossContactCd -= dt;
     if (p.quizCooldown > 0) p.quizCooldown = Math.max(0, p.quizCooldown - dt);
+    if (p.lastBlastCd > 0) p.lastBlastCd = Math.max(0, p.lastBlastCd - dt);
+    if (p.critFltCd > 0) p.critFltCd = Math.max(0, p.critFltCd - dt);
     if (p.comebackTimer > 0) p.comebackTimer -= dt;
     if (p.tumblerCd > 0) p.tumblerCd -= dt;
     if (p.guardTimer > 0) p.guardTimer -= dt;
@@ -3363,6 +4149,8 @@ class ClassroomRaidSim {
 
     if (p.trapped && p.knockback) this._stepKnock(p, dt); // 빨판에 끌려오는 갇힌 친구
     if (p.eliminated && p.guessLeft > 0) p.guessLeft -= dt;
+    if (p.eliminated && !p.isBot && this.isBattleRoyale()) {
+    }
     if (p.trapped || p.eliminated) return;
 
     if (p.blitzTimer > 0) {
@@ -3382,7 +4170,9 @@ class ClassroomRaidSim {
     const isBR = this.isPvp();
     p.outOfCombatTimer += dt;
     if (p.outOfCombatTimer >= (this._card(p, 'regen') || (isBR ? HEAL_DELAY : HEAL_DELAY_RAID)) && p.hp < p.maxHp) {
-      p.hp = Math.min(p.maxHp, p.hp + p.maxHp * (isBR ? HEAL_RATE : HEAL_RATE_RAID * (this.settings.quizEnabled ? 1 : NO_QUIZ_HEAL)) * dt);
+      const raidRegenBoost = isBR ? 1 : (1 + (this.vitPicks || 0) * UPGRADE.vitRegen);
+      const synRegen = 1 + this._synergy(p).regenBonus;
+      p.hp = Math.min(p.maxHp, p.hp + p.maxHp * (isBR ? HEAL_RATE : HEAL_RATE_RAID * (this.settings.quizEnabled ? 1 : NO_QUIZ_HEAL)) * raidRegenBoost * synRegen * dt);
       p.wasRegening = true;
     } else {
       p.wasRegening = false;
@@ -3392,7 +4182,9 @@ class ClassroomRaidSim {
 
     if (p.hook) this._updateHook(p, dt);
 
-    if (p.knockback) { this._stepKnock(p, dt); return; }
+    if (p.lunaCast) this._updateLunaCast(p, dt);
+
+    if (p.knockback) { p.backstep = null; this._stepKnock(p, dt); return; }
 
     if (this.stormInset > 14) {
       const ww = this.worldWidth || WORLD_WIDTH;
@@ -3403,7 +4195,8 @@ class ClassroomRaidSim {
         p.stormTick -= dt;
         if (p.stormTick <= 0) {
           p.stormTick = 0.85;
-          this.applyDamage(p, isBR ? 420 : 240, null);
+          // 독구름 피해는 이글루·보호막을 무시해 독구름 속 장기 버티기 악용을 막는다
+          this.applyDamage(p, isBR ? 420 : 240, null, false, true);
         }
       }
     }
@@ -3415,13 +4208,22 @@ class ClassroomRaidSim {
       for (const s of ready) s.fn();
     }
 
+    if (p.backstep) {
+      if (Supers.backstepMove(p, p.backstep, dt)) { p.backstep = null; this._resolveTileCollision(p); }
+      return;
+    }
+
     if (p.leap) {
       const lp = p.leap;
+      let steerX = p.input.mx;
+      let steerY = p.input.my;
+      const steerLen = Math.hypot(steerX, steerY);
+      if (steerLen > 1) { steerX /= steerLen; steerY /= steerLen; }
       const [sx, sy] = p.isBot
         ? Supers.leapAim(lp, isBR
           ? [...this.players.values()].filter((o) => this._isFoe(p, o) && !o.eliminated && !o.trapped && !o.studyBubble && !o.leap && this._isVisibleToPlayer(o, p))
           : [this.boss, ...this.minions].filter((o) => o && !o.dead))
-        : [p.input.mx * Supers.SPLASH.steer, p.input.my * Supers.SPLASH.steer];
+        : [steerX * Supers.SPLASH.steer, steerY * Supers.SPLASH.steer];
       if (Supers.leapStep(p, lp, dt, sx, sy, this.worldWidth || WORLD_WIDTH, this.worldHeight || WORLD_HEIGHT, TILE_SIZE)) {
         p.z = 0;
         p.leap = null;
@@ -3512,7 +4314,7 @@ class ClassroomRaidSim {
       return;
     }
 
-    let speed = p.char.speed * tempo.moveMult * (1 + this._card(p, 'swift'));
+    let speed = p.char.speed * tempo.moveMult * (1 + this._card(p, 'swift') + this._synergy(p).speedBonus + this._offModeLv(p) * Cards.RULE.offModeSpd);
     if (p.buffTimer > 0 || this.teamBuffTimer > 0) speed *= 1.15;
     if (p.speedBuffTimer > 0) speed *= 1.35;
     if (p.hasteTimer > 0) speed *= p.haste;
@@ -3520,8 +4322,9 @@ class ClassroomRaidSim {
     else if (p.soakTimer > 0) speed *= p.soak;
     if (p.beam) speed *= Supers.BEAM.move; // 레이저를 쏘는 동안은 천천히 걷는다
     if (p.hook && p.hook.phase < 2) speed *= Supers.HOOK.move; // 빨판을 던지는 동안도
+    if (p.lunaCast) speed *= Supers.LUNA.windupMove; // 유성을 겨누는 동안도
     p.curSpeed = speed; // 학생 화면은 여기에 지형 배율을 스스로 곱한다
-    const land = this.boss ? this.terrain : null;
+    const land = this.terrain || null;
     speed *= Terrain.speedMult(land, p.x, p.y, p.slowTimer > 0);
     const pad = Terrain.chargeRate(land, p.x, p.y); // 6단계 번개 발판
     if (pad && !p.trapped) this._gainSuper(p, pad * dt);
@@ -3555,26 +4358,9 @@ class ClassroomRaidSim {
         if (at) this._tryCastSuper(p, Math.atan2(at.y - p.y, at.x - p.x), Math.hypot(at.x - p.x, at.y - p.y) || 1, true);
         else this._tryCastSuper(p, p.input.aimAngle, p.input.aimDist, true);
       }
-      if (p.input.autoAim) {
-        const smart = this._findSmartAim(p);
-        const friend = p.input.superReq ? this._hookFriend(p) : null;
-        p.aimAngle = smart.target ? smart.angle : (mag > 0.15 ? Math.atan2(my, mx) : p.aimAngle);
-        if (p.input.fire) this._tryFireBasic(p, smart.angle, smart.dist);
-        if (p.input.superReq) { p.input.superReq = false; this._tryCastSuper(p, (friend || smart).angle, smart.dist); }
-      } else {
-        p.aimAngle = p.input.aimAngle;
-        if (p.input.fire) this._tryFireBasic(p, p.input.aimAngle, p.input.aimDist);
-        if (p.input.superReq) { p.input.superReq = false; this._tryCastSuper(p, p.input.aimAngle, p.input.aimDist, true); }
-      }
-      if (!p.input.fire && p.input.autoFire && p.ammo >= 1 && p.fireCooldown <= 0) {
-        const smart = this._findSmartAim(p);
-        if (smart.target && smart.dist <= this._range(p) + 35 && this._rodReach(p, smart.target)) {
-          p.aimAngle = smart.angle;
-          this._tryFireBasic(p, smart.angle, smart.dist);
-          // 연사의 남은 탄도 마우스 쪽이 아니라 자동으로 겨눈 적 쪽으로 나가게 한다
-          p.burstAngle = smart.angle;
-        }
-      }
+      p.aimAngle = p.input.aimAngle;
+      if (p.input.fire) this._tryFireBasic(p, p.input.aimAngle, p.input.aimDist);
+      if (p.input.superReq) { p.input.superReq = false; this._tryCastSuper(p, p.input.aimAngle, p.input.aimDist, true); }
     }
 
     const tug = BossMoves.pull(this.bossMove, p.x, p.y); // 블랙홀
@@ -3586,7 +4372,7 @@ class ClassroomRaidSim {
 
     const movedDist = Math.hypot(p.x - prevX, p.y - prevY);
     p.stats.distanceMoved += movedDist;
-    const gate = Terrain.portalStep(land, p, dt);
+    const gate = Terrain.portalStep(land, p, dt, this.isBattleRoyale() ? { inset: this.stormInset, w: this.worldWidth, h: this.worldHeight } : null);
     if (gate) this._warp(p, gate);
     p.inBush = this._isInBush(p.x, p.y);
     p.animState = (p.trapped || p.studyBubble)
@@ -3626,7 +4412,7 @@ class ClassroomRaidSim {
       const inward = (wx * ex + wy * ey) / ed;
       if (inward < 0) { wx -= (ex / ed) * inward; wy -= (ey / ed) * inward; }
     }
-    const icy = this.boss && this.terrain && this.terrain.go && this.terrain.at(bot.x, bot.y) >= 0;
+    const icy = this.terrain && this.terrain.go && this.terrain.at(bot.x, bot.y) >= 0;
     const k = 1 - Math.exp(-(icy ? 4 : 10) * dt);
     ai.vx = (ai.vx || 0) + (wx - (ai.vx || 0)) * k;
     ai.vy = (ai.vy || 0) + (wy - (ai.vy || 0)) * k;
@@ -3731,7 +4517,7 @@ class ClassroomRaidSim {
           if (score < nearRivalScore) { nearRivalScore = score; nearRivalD = d; nearRival = a; }
         }
         bot.ai.rivalId = nearRival ? nearRival.id : null;
-        const engageD = bot.ai.engaged ? 345 : 290;
+        const engageD = this._engageDist(bot, 290, 345);
         bot.ai.engaged = !!nearRival && nearRivalD <= engageD;
         const fever = this._feverGoal(bot);
         if (fever && bot.hp / bot.maxHp > 0.4) {
@@ -3814,7 +4600,7 @@ class ClassroomRaidSim {
       const friend = nabi && bot.superCharge >= 100 ? this._hookFriend(bot) : null;
       if (friend) this._tryCastSuper(bot, friend.angle, friend.dist);
       else if (bot.char.id === 'snow' && bot.superCharge >= 100 && !smart.target.isCrate && Supers.wantsIgloo(bot, td, this._mates(bot))) this._tryCastSuper(bot, smart.angle, td);
-      else if (bot.superCharge >= 100 && bot.char.id !== 'snow' && (!nabi || this._isClearShot(bot.x, bot.y, smart.target.x, smart.target.y)) && !smart.target.isCrate && !smart.target.isRobot && td <= (bot.char.id === 'dash' && this.isPvp() ? Supers.DASH.botRange : bot.char.superRange + 30)) {
+      else if (bot.superCharge >= 100 && bot.char.id !== 'snow' && (!nabi || this._isClearShot(bot.x, bot.y, smart.target.x, smart.target.y)) && !smart.target.isCrate && !smart.target.isRobot && td <= (bot.char.id === 'dash' && this.isPvp() ? Supers.DASH.botRange : bot.char.id === 'luna' ? 600 : bot.char.superRange + 30)) {
         this._tryCastSuper(bot, smart.angle, td);
       } else if (bot.ai.fireWait <= 0 && td <= this._range(bot) + (nabi ? 400 : 30) && this._rodReach(bot, smart.target) && bot.ammo >= 1) {
         this._tryFireBasic(bot, smart.angle, td);
@@ -3841,12 +4627,14 @@ class ClassroomRaidSim {
     if (this.isPvp()) {
       let best = null;
       let minD = Infinity;
+      let top = Infinity;
       const truce = this._isRoyaleTruce(); // 공격 금지 시간에는 상대 대신 상자를 겨눈다
       for (const a of this.players.values()) {
         if (truce || !this._isFoe(p, a) || a.eliminated || a.trapped || a.studyBubble || a.leap) continue;
         if (!this._isVisibleToPlayer(a, p)) continue;
         const d = Math.hypot(a.x - p.x, a.y - p.y);
-        if (d < minD) { minD = d; best = a; }
+        const score = p.char.id === 'luna' ? Supers.lunaPick(d, a) + (d > this._range(p) ? 1000 : 0) : d;
+        if (score < top) { top = score; minD = d; best = a; }
       }
       // 사거리 안에 상대가 없으면 가까이 서 있는 상대 로봇을 겨눈다
       if (!best || minD > this._range(p)) {
@@ -3860,6 +4648,12 @@ class ClassroomRaidSim {
         if (bot) return { angle: Math.atan2(bot.y - p.y, bot.x - p.x), dist: Math.min(this._range(p), botD), target: bot };
       }
       if (best && minD <= this._range(p) + 130) {
+        if (p.char.id === 'luna') {
+          // 조금 앞을 겨눈다
+          const vx = best.isBot ? best.ai.vx || 0 : best.moveVx || 0;
+          const vy = best.isBot ? best.ai.vy || 0 : best.moveVy || 0;
+          return { angle: Math.atan2(best.y + vy * 0.15 - p.y, best.x + vx * 0.15 - p.x), dist: Math.min(this._range(p), minD), target: best };
+        }
         return { angle: Math.atan2(best.y - p.y, best.x - p.x), dist: Math.min(this._range(p), minD), target: best };
       }
       let bestCrate = null;
@@ -3909,7 +4703,7 @@ class ClassroomRaidSim {
   }
 
   _getDamageMult(p) {
-    let card = 1 + this._card(p, 'power');
+    let card = 1 + this._card(p, 'power') + this._offModeLv(p) * Cards.RULE.offModeDmg;
     if (p.hp < p.maxHp * Cards.RULE.low) card += this._card(p, 'crisis');
     if (p.hp >= p.maxHp * Cards.RULE.high) card += this._card(p, 'calm');
     if (p.comebackTimer > 0) card += this._card(p, 'comeback');
@@ -3938,10 +4732,11 @@ class ClassroomRaidSim {
 
   // twin: 쌍둥이 공격 카드로 한 번 더 나가는 공격 (탄을 쓰지 않는다)
   _tryFireBasic(p, angle, targetDist, twin = false) {
-    if ((!twin && (p.fireCooldown > 0 || p.ammo < 1)) || p.leap || p.dash || p.beam || (p.hook && p.hook.phase < 2)) return;
+    if ((!twin && (p.fireCooldown > 0 || p.ammo < 1)) || p.leap || p.dash || p.beam || (p.hook && p.hook.phase < 2) || p.lunaCast || p.backstep) return;
     const tempo = TEMPOS[this.settings.tempo] || TEMPOS.calm;
     const blitz = p.blitzTimer > 0;
     const last = twin ? this._card(p, 'twin') : (!blitz && p.lastReady && p.ammo < 2 ? 1 + this._card(p, 'lastshot') : 1);
+    const fullMoon = !twin && !blitz && this._moonReady(p);
     if (!twin) {
       if (p.ammo < 2) p.lastReady = false;
       p.ammo -= 1;
@@ -3955,6 +4750,8 @@ class ClassroomRaidSim {
     }
     p.revealTimer = Math.max(p.revealTimer || 0, 1.15);
     p.aimAngle = angle;
+    const atkHaste = this._synergy(p).attackHaste;
+    if (atkHaste > 0) this._haste(p, 1 + atkHaste, 1.2);
 
     const full = twin ? last : 1; // 한 번 더 나간 공격은 궁극기도 그만큼만 채운다
     const dmgScale = this._getDamageMult(p) * last;
@@ -4028,6 +4825,10 @@ class ClassroomRaidSim {
       const S = Supers.SNOW;
       emitMuzzle(angle, '#e3efff', 20);
       this._spawnProjectile({ owner: p, team: 'blue', x: p.x + Math.cos(angle) * 22, y: p.y + Math.sin(angle) * 22, angle, speed: S.speed * bSpd, range: this._range(p), radius: S.size, damage: Math.round(S.damage * dmgScale), color: '#ffffff', glow: '#a9c8f0', superGain: S.gain * full, shape: 'snowball', easing: 'out' });
+    } else if (id === 'luna') {
+      const L = Supers.LUNA;
+      emitMuzzle(angle, '#e0e7ff', 22);
+      this._spawnProjectile({ owner: p, team: 'blue', x: p.x + Math.cos(angle) * 22, y: p.y + Math.sin(angle) * 22, angle, speed: L.speed * bSpd, range: this._range(p), radius: L.radius, damage: L.minDmg, grow: dmgScale * (fullMoon ? Passives.RULE.fullMoon : 1), least: fullMoon ? Passives.RULE.fullMoonMin : 0, farGain: L.farGain * full, color: '#818cf8', glow: '#fef08a', superGain: L.gain * full, shape: 'crescent_snipe', easing: 'none' });
     } else if (id === 'nabi') {
       if (p.hook) { p.hook.quiet = true; p.superAnimTimer = 0; p.animState = 2; } // 끌어오자마자 휘두른다
       p.pendingShots.push({ delay: Supers.ROD.delay, fn: () => { if (!p.trapped && !p.studyBubble) this._swingRod(p, p.burstAngle ?? p.aimAngle, blitz, last); } });
@@ -4056,7 +4857,7 @@ class ClassroomRaidSim {
   }
 
   _tryCastSuper(p, angle, targetDist, aimed = false) {
-    if (p.superCharge < 100 || p.leap || p.dash || p.beam || p.hook) return;
+    if (p.superCharge < 100 || p.leap || p.dash || p.beam || p.hook || p.lunaCast || p.backstep) return;
     const tempo = TEMPOS[this.settings.tempo] || TEMPOS.calm;
     p.superCharge = this._card(p, 'echo'); // 궁극기 메아리: 조금 돌려받는다
     if (this._card(p, 'barrier')) p.barrierTimer = Cards.RULE.barrierSec;
@@ -4077,7 +4878,7 @@ class ClassroomRaidSim {
     const cast = p.isBot ? null : { id: this.nextId++, to: p.id, dmg: 0, heal: 0, hits: new Set() };
     p.superAnimTimer = Math.max(p.superAnimTimer || 0, id === 'splash' ? 0.96 : (id === 'dash' ? 0.84 : (id === 'spark' ? Supers.BEAM.sec : (id === 'nabi' ? 0.5 : 0.90))));
     p.animState = 3;
-    const superNames = { splash: '쓰나미 대점프', spark: '별빛 메가 캐논', bloom: '생명의 별빛 꽃밭', dash: '질풍 연속 베기', popo: '왕풍선 페인트 폭우', volt: '너트 출동', nabi: '빨판 던지기', snow: '이글루 세우기' };
+    const superNames = { splash: '대형 물폭탄 점프', spark: '슈퍼 별빛 레이저', bloom: '치유의 꽃밭', dash: '질풍 연속 베기', popo: '왕풍선 페인트 폭우', volt: '너트 출동', nabi: '빨판 던지기', snow: '이글루 세우기', luna: '유성 관통탄' };
     this.pushSfx(`super_${id}`, null, p.id);
     this.eventsQueue.push({
       k: 'sfx_cast', ch: id, x: Math.round(p.x), y: Math.round(p.y), a: toDeg(angle),
@@ -4090,14 +4891,15 @@ class ClassroomRaidSim {
       a: toDeg(angle), c: '#fde047', s: 28
     });
 
+    const clampDist = (fallback) => Math.max(0, Math.min(p.char.superRange, (typeof targetDist === 'number' && Number.isFinite(targetDist) && targetDist > 0) ? targetDist : fallback));
     if (id === 'splash') {
-      const dist = Math.min(p.char.superRange, targetDist || 250);
+      const dist = clampDist(250);
       const safe = this._findSafeLanding(p.x, p.y, p.x + Math.cos(angle) * dist, p.y + Math.sin(angle) * dist, p.radius);
       p.leap = { startX: p.x, startY: p.y, targetX: safe.x, targetY: safe.y, elapsed: 0, duration: Supers.SPLASH.air, radius: p.char.superRadius, damage: Math.round(Supers.SPLASH.damage * dmgScale), geyserDamage: Math.round(Supers.SPLASH.geyserDamage * dmgScale), cast };
     } else if (id === 'spark') {
       p.beam = { left: Supers.BEAM.sec, angle, len: p.char.superRange, tick: Supers.BEAM.first, damage: Math.round(1620 * dmgScale * Supers.BEAM.mult), hitIds: new Set(), cast };
     } else if (id === 'bloom') {
-      const dist = Math.min(p.char.superRange, targetDist || 120);
+      const dist = clampDist(120);
       this.lobbed.push({
         id: `lb_${this.nextId++}`, owner: p, kind: 'heal_garden', isSuper: true, cast,
         startX: p.x, startY: p.y,
@@ -4112,7 +4914,7 @@ class ClassroomRaidSim {
       p.buffTimer = Math.max(p.buffTimer, 4.0);
       p.magnetTimer = Math.max(p.magnetTimer || 0, 4.2);
     } else if (id === 'popo') {
-      const dist = Math.min(p.char.superRange, targetDist || 260);
+      const dist = clampDist(260);
       const cx = p.x + Math.cos(angle) * dist;
       const cy = p.y + Math.sin(angle) * dist;
       const colors = ['#a855f7', '#9333ea', '#9333ea', '#a855f7', '#9333ea']; // 포포 색의 물감 두 가지
@@ -4143,6 +4945,8 @@ class ClassroomRaidSim {
         elapsed: 0, duration: 0.46, arcHeight: 92, radius: 46,
         shotDamage: Math.round(ROBOT.damage * dmgScale), boomDamage: Math.round(Supers.NUT.damage * dmgScale), color: p.char.color
       });
+    } else if (id === 'luna') {
+      p.lunaCast = { wait: Supers.LUNA.windup, angle, damage: Math.round(Supers.LUNA.superDmg * dmgScale), cast };
     } else if (id === 'snow') {
       this._raiseIgloo(p, cast);
     } else if (id === 'nabi') {
@@ -4150,10 +4954,62 @@ class ClassroomRaidSim {
     }
   }
 
+  // ===== 루나의 유성 관통탄 (규칙은 js/supers.js) =====
+  _stopLuna(p) {
+    if (p.backstep) p.z = 0;
+    p.lunaCast = null;
+    p.backstep = null;
+  }
+
+  // 만월 조준: 탄이 가득한지
+  _moonReady(p) {
+    return p.ammo >= this._maxAmmo(p) - 0.01 && this._has(p, 'fullmoon');
+  }
+
+  // 겨누는 동안 조준을 따라가다가, 시간이 되면 유성을 쏘고 뒤로 물러난다
+  _updateLunaCast(p, dt) {
+    const L = Supers.LUNA;
+    const lc = p.lunaCast;
+    if (!p.isBot) lc.angle = p.input.aimAngle;
+    else {
+      const smart = this._findSmartAim(p);
+      if (smart.target) lc.angle = Supers.turnTo(lc.angle, smart.angle, 1.2 * dt);
+    }
+    p.aimAngle = lc.angle;
+    p.revealTimer = Math.max(p.revealTimer || 0, 0.4);
+    lc.wait -= dt;
+    if (lc.wait > 0) return;
+    p.lunaCast = null;
+    const a = lc.angle;
+    const range = p.char.superRange;
+    const bSpd = (TEMPOS[this.settings.tempo] || TEMPOS.calm).bulletMult;
+    this._spawnProjectile({ owner: p, team: 'blue', x: p.x + Math.cos(a) * 26, y: p.y + Math.sin(a) * 26, angle: a, speed: L.superSpeed * bSpd, range, radius: L.superRadius, damage: lc.damage, color: '#6366f1', glow: '#fef08a', superGain: 0, shape: 'meteor_pierce', easing: 'none', pierceEnemies: true, pierceWalls: true, breaksCrates: true, cast: lc.cast });
+    this.pushSfx('sup_imp_luna', null, p.id);
+    this.eventsQueue.push({ k: 'sup_fx', fk: 'moon_burst', pid: p.id, x: Math.round(p.x + Math.cos(a) * 30), y: Math.round(p.y + Math.sin(a) * 30), r: 80 });
+    this.eventsQueue.push({ k: 'mf', pid: p.id, x: Math.round(p.x + Math.cos(a) * 34), y: Math.round(p.y + Math.sin(a) * 34), a: toDeg(a), c: '#fef08a', s: 34 });
+    if (this.isPvp() && !this._isRoyaleTruce()) {
+      for (const t of this.players.values()) {
+        if (!this._isFoe(p, t) || t.eliminated || !Supers.lunaSees(p.x, p.y, a, range, t)) continue;
+        t.revealTimer = Math.max(t.revealTimer || 0, L.revealSec);
+        if (t.inBush && this.eventsQueue.length < MAX_EVENTS_PER_SNAP) this.eventsQueue.push({ k: 'sw', x: Math.round(t.x), y: Math.round(t.y), r: 44, c: '#e0e7ff' });
+      }
+    }
+    const safe = this._findSafeLanding(p.x, p.y, p.x - Math.cos(a) * L.backstep, p.y - Math.sin(a) * L.backstep, p.radius);
+    p.backstep = { sx: p.x, sy: p.y, tx: safe.x, ty: safe.y, el: 0 };
+    p.moveVx = 0;
+    p.moveVy = 0;
+    p.superAnimTimer = Math.max(p.superAnimTimer, L.backstepSec + 0.12);
+  }
+
   // ===== 나비의 낚싯대와 빨판 (규칙은 js/supers.js) =====
   // 봇이 상대와 두고 싸우는 거리
   _fightDist(bot) {
     return bot.char.id === 'nabi' ? 50 : Math.max(150, this._range(bot) * 0.72);
+  }
+
+  // 봇이 상대를 보고 싸우기 시작하는 거리. 루나는 멀리서부터 싸운다
+  _engageDist(bot, normal, on) {
+    return bot.char.id === 'luna' ? this._range(bot) * (bot.ai.engaged ? 1 : 0.9) : (bot.ai.engaged ? on : normal);
   }
 
   // 기본 공격이 닿는 거리 (팀전의 나비만 다르다)
@@ -4169,7 +5025,9 @@ class ClassroomRaidSim {
   _swingRod(p, angle, blitz, last = 1) {
     const range = this._range(p) * (1 + this._card(p, 'bigshot') * 0.5);
     const spread = p.char.aimSpread;
-    const ready = this._has(p, 'catch') ? Passives.RULE.catch : (this._has(p, 'sneak') ? Passives.RULE.sneak : 1);
+    const hasCatch = this._has(p, 'catch');
+    const hasSneak = this._has(p, 'sneak');
+    const ready = (hasCatch && hasSneak) ? 1.45 : (hasCatch ? Passives.RULE.catch : (hasSneak ? Passives.RULE.sneak : 1));
     const damage = Math.round(Supers.ROD.damage * this._getDamageMult(p) * this._useReady(p, ready) * last);
     if (!p.isBot || this.eventsQueue.length < 28) this.eventsQueue.push({ k: 'rod', pid: p.id, x: Math.round(p.x), y: Math.round(p.y), a: toDeg(angle), r: Math.round(range) });
     const reach = (t) => {
@@ -4206,6 +5064,8 @@ class ClassroomRaidSim {
     } else {
       for (const m of this.minions) if (!m.dead && reach(m)) { hit(m, true); gain = 1; }
       if (this.boss && !this.boss.dead && reach(this.boss)) { hit(this.boss, true); gain = Math.max(gain, 0.65); }
+      // 보스전 나비 근접 생존 보정: 낚싯대 명중 시 자가 회복 +120
+      if (gain > 0 && p.hp < p.maxHp) p.hp = Math.min(p.maxHp, p.hp + 120);
     }
     if (gain && !blitz) this._gainSuper(p, Supers.ROD.gain * gain * Math.min(1, last));
   }
@@ -4344,7 +5204,7 @@ class ClassroomRaidSim {
     bm.left -= dt;
     if (bm.left <= 0) { p.beam = null; return; }
     let want = p.input ? p.input.aimAngle : bm.angle;
-    if (p.isBot || p.input.autoAim) {
+    if (p.isBot) {
       const smart = this._findSmartAim(p);
       want = smart.target ? smart.angle : bm.angle;
     }
@@ -4644,20 +5504,29 @@ class ClassroomRaidSim {
     if (bossOrb) opts.damage = Math.round(opts.damage * FloorAttacks.PACE.orbHit);
     if (bossOrb && this.ladder.orbs) this.boss.orbWait = this.ladder.orbs * (TEMPOS[this.settings.tempo] || TEMPOS.calm).bossAttackMult / TEMPOS.calm.bossAttackMult; // 보스가 탄환을 쏠 때마다 다시 센다
     if (opts.owner && !opts.rb) opts.radius = (opts.radius || 9) * (1 + this._card(opts.owner, 'bigshot')); // 큰 탄환 카드 (로봇이 쏜 탄은 그대로)
-    // 30명 난전 투사체 폭주 방지: 보스 탄막은 항상 우선 보장, 아군 투사체는 상한 적용!
+    // 30명 난전 투사체 폭주 방지: 보스 탄막은 분리 카운트해 우선 보장, 아군 상한 초과 시 봇 탄환부터 정리
     if (opts.team === 'blue') {
-      if (this.projectiles.length >= MAX_ALLY_PROJECTILES) {
-        let evictIdx = -1;
-        for (let i = 0; i < this.projectiles.length; i++) {
-          const cur = this.projectiles[i];
-          if (cur.team === 'blue' && !cur.pierceEnemies) { evictIdx = i; break; }
+      let allyCount = 0;
+      let botIdx = -1;
+      let anyIdx = -1;
+      for (let i = 0; i < this.projectiles.length; i++) {
+        const cur = this.projectiles[i];
+        if (cur.team === 'blue') {
+          allyCount++;
+          if (!cur.pierceEnemies) {
+            if (anyIdx === -1) anyIdx = i;
+            if (botIdx === -1 && cur.owner && cur.owner.isBot) botIdx = i;
+          }
         }
+      }
+      if (allyCount >= MAX_ALLY_PROJECTILES) {
+        const evictIdx = botIdx !== -1 ? botIdx : anyIdx;
         if (evictIdx === -1) return;
         const old = this.projectiles[evictIdx];
         this.projectiles.splice(evictIdx, 1);
         this._releaseProjectile(old);
       }
-    } else if (this.projectiles.length >= MAX_PROJECTILES + 40) {
+    } else if (this.projectiles.length >= MAX_PROJECTILES + 50) {
       return;
     }
 
@@ -4675,6 +5544,8 @@ class ClassroomRaidSim {
       proj.angle = opts.angle; proj.distTraveled = 0; proj.range = opts.range;
       proj.radius = opts.radius || 9; proj.damage = opts.damage || 300;
       proj.healAlly = opts.healAlly || 0; proj.slowHit = opts.slowHit || 0;
+      proj.grow = opts.grow || 0; proj.least = opts.least || 0; proj.farGain = gain ? opts.farGain || 0 : 0;
+      proj.pierceWalls = !!opts.pierceWalls;
       proj.pierceEnemies = !!opts.pierceEnemies; proj.pierceAllies = !!opts.pierceAllies; proj.breaksCrates = !!opts.breaksCrates;
       proj.color = opts.color; proj.glow = opts.glow; proj.superGain = gain; proj.shape = opts.shape || 'orb';
       proj.easing = opts.easing || 'linear';
@@ -4694,6 +5565,8 @@ class ClassroomRaidSim {
         angle: opts.angle, distTraveled: 0, range: opts.range,
         radius: opts.radius || 9, damage: opts.damage || 300,
         healAlly: opts.healAlly || 0, slowHit: opts.slowHit || 0,
+        grow: opts.grow || 0, least: opts.least || 0, farGain: gain ? opts.farGain || 0 : 0, // 멀리 갈수록 세지는 탄 (루나)
+        pierceWalls: !!opts.pierceWalls,
         pierceEnemies: !!opts.pierceEnemies, pierceAllies: !!opts.pierceAllies, breaksCrates: !!opts.breaksCrates,
         color: opts.color, glow: opts.glow, superGain: gain, shape: opts.shape || 'orb',
         easing: opts.easing || 'linear',
@@ -4720,6 +5593,19 @@ class ClassroomRaidSim {
 
     let dmg = amount;
     if (attacker && attacker !== target && target.hp > attacker.hp) dmg = Math.round(dmg * (1 + this._card(attacker, 'giant')));
+    // 화력 시너지(2/4세트): 치명타(1.3배) 확률 적용
+    let isCrit = false;
+    if (attacker && attacker !== target && attacker.deck && (!hitInfo || !hitInfo.rb)) {
+      const syn = this._synergy(attacker);
+      if (syn.critChance > 0 && Math.random() < syn.critChance) {
+        dmg = Math.round(dmg * syn.critMult);
+        isCrit = true;
+        if (!attacker.isBot && !(attacker.critFltCd > 0)) {
+          attacker.critFltCd = 0.7;
+          this.pushFloater(target.x, target.y - (target.radius || 22) - 14, '⚔️ 치명타!', '#fb923c');
+        }
+      }
+    }
     if (!isBossUnit && !bypassShield) {
       if (target.shieldTimer > 0) dmg = Math.round(dmg * 0.45);
       else if (target.buffTimer > 0 || this.teamBuffTimer > 0) dmg = Math.round(dmg * 0.78);
@@ -4736,6 +5622,12 @@ class ClassroomRaidSim {
     }
     if (!isBossUnit && !bypassShield) dmg = Math.round(dmg * (1 - this._guard(target)));
     if (this.isTeamMode() && target.char && target.char.id === 'nabi' && attacker && attacker !== target && Math.hypot(attacker.x - target.x, attacker.y - target.y) < Supers.ROD_TEAM.near) dmg = Math.round(dmg * Supers.ROD_TEAM.hurt);
+    // 보스전 나비 근접 방어 보정: 보스/부하 근처에서 받는 피해 18% 감소
+    if (!isBossUnit && !bypassShield && !this.isPvp() && target.char && target.char.id === 'nabi') {
+      const nearBoss = this.boss && !this.boss.dead && Math.hypot(this.boss.x - target.x, this.boss.y - target.y) <= this.boss.radius + 175;
+      const nearMinion = !nearBoss && this.minions.some((m) => !m.dead && Math.hypot(m.x - target.x, m.y - target.y) <= 190);
+      if (nearBoss || nearMinion) dmg = Math.round(dmg * 0.82);
+    }
     if (dmg > 0 && !isBossUnit && !bypassShield && attacker !== target && this.igloos.length) dmg = this._sheltered(target, dmg, attacker);
     if (dmg <= 0) return;
     if (!isBossUnit && dmg >= target.hp && !target.guardUsed && this._card(target, 'guardian')) {
@@ -4775,7 +5667,7 @@ class ClassroomRaidSim {
       ? hitInfo.y
       : (target.y - Math.sin(hAng) * (target.radius || 20) * 0.55);
     const wId = (hitInfo && hitInfo.charId) || (attacker && attacker.char ? attacker.char.id : '');
-    const isHeavy = bypassShield || isSuper || dmg >= 850;
+    const isHeavy = bypassShield || isSuper || isCrit || dmg >= 850;
     const tb = target === this.boss ? 1 : 0;
     const mid = (isBossUnit && !tb) ? target.id : 0;
     const swCol = bypassShield ? '#4ade80' : (attacker && attacker.char ? attacker.char.accent : '#fde047');
@@ -4881,6 +5773,7 @@ class ClassroomRaidSim {
         target.dash = null;
         target.beam = null;
         target.hook = null;
+        this._stopLuna(target);
         if (attacker && attacker.stats && attacker.id !== target.id) {
           attacker.stats.kills = (attacker.stats.kills || 0) + 1;
           if (!attacker.isBot) this.pushSfx('kill_chime', attacker.id);
@@ -4925,8 +5818,9 @@ class ClassroomRaidSim {
         target.dash = null;
         target.beam = null;
         target.hook = null;
+        this._stopLuna(target);
         this.pushSfx('knockout', target.id);
-        this.pushFloater(target.x, target.y - 24, '🫧 구해줘!', '#38bdf8');
+        this.pushFloater(target.x, target.y - 24, '💧 구해줘!', '#38bdf8');
         this._lastBlast(target);
         if (this._getAlivePlayers().length === 0 && !(this.boss && this.boss.dead)) {
           this._raidDown();
@@ -4975,10 +5869,16 @@ class ClassroomRaidSim {
       p.y += sy;
       p.distTraveled += Math.hypot(sx, sy);
       if (p.distTraveled >= p.range) { p.dead = true; continue; }
+      if (p.grow) {
+        p.damage = Math.round(Supers.lunaDamage(p.distTraveled, p.range, p.least) * p.grow);
+        if (p.farGain && p.distTraveled >= Supers.LUNA.farDist) { p.superGain += p.farGain; p.farGain = 0; }
+      }
 
       if (this.igloos.length && !this._isRoyaleTruce()) {
         const ig = Supers.wallHit(this.igloos, p.x - sx, p.y - sy, p.x, p.y, (g) => (isBR ? p.owner && this._isFoe(p.owner, g.owner) : p.team !== 'blue'));
-        if (ig) {
+        if (ig && p.pierceWalls) {
+          if (!p.hitIds.has(ig.id)) { p.hitIds.add(ig.id); this._hurtIgloo(ig, p.damage, p.owner, p.x, p.y, ig.owner); }
+        } else if (ig) {
           this._hurtIgloo(ig, p.damage, p.owner, p.x, p.y, ig.owner);
           if (p.owner && p.superGain > 0) this._gainSuper(p.owner, p.superGain * 0.5);
           p.dead = true;
@@ -4989,7 +5889,7 @@ class ClassroomRaidSim {
       const c = Math.floor(p.x / TILE_SIZE);
       const r = Math.floor(p.y / TILE_SIZE);
       const tile = this._getTile(c, r);
-      if (tile === TILE.WALL || tile === TILE.CRATE) {
+      if ((tile === TILE.WALL && !p.pierceWalls) || tile === TILE.CRATE) {
         if (tile === TILE.CRATE && isBR) {
           this._damageCrateAt(c, r, p.breaksCrates ? 9999 : p.damage, p.owner);
           if (!p.breaksCrates) {
@@ -5023,7 +5923,7 @@ class ClassroomRaidSim {
           if (!this._isFoe(p.owner, a) || a.eliminated || a.trapped || a.leap || a.studyBubble || p.hitIds.has(a.id)) continue;
           if (Math.hypot(a.x - p.x, a.y - p.y) <= a.radius + p.radius) {
             p.hitIds.add(a.id);
-            this.applyDamage(a, p.damage, p.owner, false, false, { x: p.x, y: p.y, angle: p.angle, charId: p.owner && p.owner.char ? p.owner.char.id : '', sup: p.shape === 'laser', cast: p.cast, rb: p.rb });
+            this.applyDamage(a, p.damage, p.owner, false, false, { x: p.x, y: p.y, angle: p.angle, charId: p.owner && p.owner.char ? p.owner.char.id : '', sup: isSuperShot(p.shape), cast: p.cast, rb: p.rb });
             this._shotLanded(p, a);
             // 배틀로얄 밸런스: 힐러 '블룸'은 상대 명중 시 꽃잎 흡수 자가 치유(+220)!
             if (!isTeam && p.owner && p.owner.char && p.owner.char.id === 'bloom' && p.healAlly > 0 && !p.owner.eliminated) {
@@ -5054,7 +5954,7 @@ class ClassroomRaidSim {
         if (this.boss && !this.boss.dead && !p.hitIds.has('boss')) {
           if (Math.hypot(this.boss.x - p.x, this.boss.y - p.y) <= this.boss.radius + p.radius) {
             p.hitIds.add('boss');
-            this.applyDamage(this.boss, p.damage, p.owner, true, false, { x: p.x, y: p.y, angle: p.angle, charId: p.owner && p.owner.char ? p.owner.char.id : '', sup: p.shape === 'laser', cast: p.cast, rb: p.rb });
+            this.applyDamage(this.boss, p.damage, p.owner, true, false, { x: p.x, y: p.y, angle: p.angle, charId: p.owner && p.owner.char ? p.owner.char.id : '', sup: isSuperShot(p.shape), cast: p.cast, rb: p.rb });
             this._shotLanded(p, this.boss);
             if (p.owner && p.superGain > 0) this._gainSuper(p.owner, p.superGain * 0.65);
             if (!p.pierceEnemies) { p.dead = true; continue; }
@@ -5064,7 +5964,7 @@ class ClassroomRaidSim {
           if (m.dead || p.hitIds.has(m.id)) continue;
           if (Math.hypot(m.x - p.x, m.y - p.y) <= m.radius + p.radius) {
             p.hitIds.add(m.id);
-            this.applyDamage(m, p.damage, p.owner, true, false, { x: p.x, y: p.y, angle: p.angle, charId: p.owner && p.owner.char ? p.owner.char.id : '', sup: p.shape === 'laser', cast: p.cast, rb: p.rb });
+            this.applyDamage(m, p.damage, p.owner, true, false, { x: p.x, y: p.y, angle: p.angle, charId: p.owner && p.owner.char ? p.owner.char.id : '', sup: isSuperShot(p.shape), cast: p.cast, rb: p.rb });
             this._shotLanded(p, m);
             if (p.owner && p.superGain > 0) this._gainSuper(p.owner, p.superGain);
             if (!p.pierceEnemies) { p.dead = true; break; }
@@ -5261,8 +6161,10 @@ class ClassroomRaidSim {
 
   // 5단계 지형: 별빛 문에 들어가면 같은 색 문으로 옮겨 간다
   _warp(p, gate) {
-    p.x = gate.to.x;
-    p.y = gate.to.y;
+    const safe = this._findSafeLanding(gate.to.x, gate.to.y, gate.to.x, gate.to.y, p.radius);
+    p.x = safe.x;
+    p.y = safe.y;
+    this._resolveTileCollision(p);
     this.pushSfx('power_star', p.id);
     for (const g of [gate.from, gate.to]) this.eventsQueue.push({ k: 'sw', x: Math.round(g.x), y: Math.round(g.y), r: 80, c: '#c4b5fd' });
     if (!p.isBot) this.eventsQueue.push({ k: 'warp', to: p.id, x: Math.round(p.x), y: Math.round(p.y) });
@@ -5412,7 +6314,7 @@ class ClassroomRaidSim {
     if (before > FEVER.warn && f.wait <= FEVER.warn) {
       const lead = this.isTeamMode() ? this._teamLeader() : 'draw';
       const side = lead === 'draw' ? 0 : (lead === 'blue' ? 1 : -1); // 파랑 팀 진영이 왼쪽
-      f.x = Math.round((this.worldWidth || WORLD_WIDTH) / 2 + side * FEVER.shift);
+      f.x = Math.round((this.worldWidth || WORLD_WIDTH) / 2 + side * (this.isZoneMode() ? ZONE.feverShift : FEVER.shift));
       f.y = Math.round((this.worldHeight || WORLD_HEIGHT) / 2);
       const where = side ? `${TEAM_NAMES[side > 0 ? 'red' : 'blue']} 쪽에` : '가운데에';
       this.showBanner(`🌟 ${FEVER.warn}초 뒤 ${where} 피버 별이 떨어져요!`, '#fde047', 2.6);
@@ -5420,7 +6322,8 @@ class ClassroomRaidSim {
       this._pickFeverRunners();
     }
     if (f.wait <= 0) {
-      f.wait = null;
+      f.wait = (f.extra && f.extra > 0) ? (this.isTeamMode() ? 42 : 30) : null;
+      if (f.extra && f.extra > 0) f.extra -= 1;
       const { x, y } = f;
       this.pickups.push({ id: `pk_${this.nextId++}`, x, y, kind: 'fever_star', life: FEVER.life });
       this.eventsQueue.push({ k: 'sw', x, y, r: 150, c: '#fde047' });
@@ -5500,6 +6403,7 @@ class ClassroomRaidSim {
     const cx = Math.round((c + 0.5) * TILE_SIZE);
     const cy = Math.round((r + 0.5) * TILE_SIZE);
     info.hp = Math.max(0, info.hp - dmg);
+    this._cratesSync = Math.max(this._cratesSync, 2);
     if (attacker && !attacker.isBot && this.eventsQueue.length < MAX_EVENTS_PER_SNAP) {
       this.eventsQueue.push({ k: 'hit', x: cx, y: cy, a: 0, ch: attacker.char.id, to: attacker.id, c: '#fde047', d: dmg, big: 0, tb: 0 });
     }
@@ -5525,9 +6429,14 @@ class ClassroomRaidSim {
     const wh = this.worldHeight || WORLD_HEIGHT;
     this.pickupTimer -= dt;
     const nonStarCount = this.pickups.filter((pk) => pk.kind !== 'power_star' && pk.kind !== 'star' && pk.kind !== 'fever_star').length;
-    const cap = this.isTeamMode() ? 4 : (isBR ? 6 : 3);
+    const lootRain = this.settings.mutator === 'loot_rain';
+    const hasBloom = !isBR && [...this.players.values()].some((a) => a.char && a.char.id === 'bloom');
+    const cap = (this.isTeamMode() ? 4 : (isBR ? 6 : 3)) * (lootRain ? 2 : 1);
     if (this.pickupTimer <= 0 && nonStarCount < cap) {
-      this.pickupTimer = isBR ? (7.5 + Math.random() * 2.5) : (10.5 + Math.random() * 3.5);
+      let nextCd = isBR ? (7.5 + Math.random() * 2.5) : (10.5 + Math.random() * 3.5);
+      if (!isBR && !hasBloom) nextCd *= 0.75; // 블룸 없는 조합 회복 열매 보정 (등장 주기 25% 단축)
+      if (lootRain) nextCd *= 0.5;
+      this.pickupTimer = nextCd;
       const pad = TILE_SIZE * 2.4 + this.stormInset;
       for (let tries = 0; tries < 14; tries++) {
         const px = pad + Math.random() * Math.max(80, ww - pad * 2);
@@ -5537,7 +6446,8 @@ class ClassroomRaidSim {
         if (isBR) {
           this._spawnRoyaleSupplyItem(px, py);
         } else {
-          const kind = Math.random() < BLITZ.chance ? 'star_blitz' : (Math.random() < 0.55 ? 'heal_berry' : 'super_star');
+          const healChance = hasBloom ? 0.55 : 0.72;
+          const kind = Math.random() < BLITZ.chance ? 'star_blitz' : (Math.random() < healChance ? 'heal_berry' : 'super_star');
           this.pickups.push({ id: `pk_${this.nextId++}`, x: Math.round(px), y: Math.round(py), kind, life: 20.0 });
           this.pushFloater(px, py - 24, { heal_berry: '❤️ 회복 열매!', super_star: '⚡ 궁극기 별!', star_blitz: '💫 별빛 난사!' }[kind], kind === 'heal_berry' ? '#86efac' : '#fef08a');
         }
@@ -5614,7 +6524,7 @@ class ClassroomRaidSim {
             this.pushFloater(pk.x, pk.y - 26, `❤️ ${a.name} 회복 열매!`, '#86efac');
             this.pushSfx(`pickup_${pk.kind}`, isBR ? a.id : null, a.id);
           } else {
-            this._gainSuper(a, 65);
+            this._gainSuper(a, 65, true);
             a.buffTimer = Math.max(a.buffTimer, 4.5);
             this.eventsQueue.push({ k: 'sw', x: pk.x, y: pk.y, r: 110, c: '#facc15', gp: a.id });
             this.pushFloater(pk.x, pk.y - 26, `⚡ ${a.name} 궁극기 별!`, '#fef08a');
@@ -5702,6 +6612,7 @@ class ClassroomRaidSim {
         if (this._getTile(c, r) === TILE.CRATE && Math.hypot((c + 0.5) * TILE_SIZE - x, (r + 0.5) * TILE_SIZE - y) <= rad) {
           this.grid[r][c] = TILE.FLOOR;
           this.crateHpMap.delete(`${c},${r}`);
+          this._cratesSync = Math.max(this._cratesSync, 2);
           const cx = Math.round((c + 0.5) * TILE_SIZE);
           const cy = Math.round((r + 0.5) * TILE_SIZE);
           this.eventsQueue.push({ k: 'crate', x: cx, y: cy });
@@ -5745,6 +6656,8 @@ class ClassroomRaidSim {
     this.state = 'ended';
     this.globalQuiz = null;
     this.stageVote = null;
+    this.endDelay = null;
+    for (const p of this.players.values()) { p.studyBubble = false; p.activePersonalQuiz = null; }
     const list = Array.from(this.players.values());
     const survivors = list.filter((p) => !p.eliminated).sort((a, b) => ((b.powerStars || 0) - (a.powerStars || 0)) || (b.hp - a.hp));
     const champion = survivors[0] || list.sort((a, b) => (a.placement || 99) - (b.placement || 99))[0];
@@ -5792,6 +6705,7 @@ class ClassroomRaidSim {
     };
     this.result.stats = this._contribution(true);
     this._awardCards();
+    this._finalizeMatchReports();
     this.cb.broadcast({ type: 'match_ended', result: this.result });
     this._sendAllCards();
     this.broadcastLobby();
@@ -5801,9 +6715,12 @@ class ClassroomRaidSim {
     this.state = 'ended';
     this.globalQuiz = null;
     this.stageVote = null;
+    this.endDelay = null;
+    this.chance = null;
     this.bossIntroTimer = 0;
     this.bossIntroManual = true;
     this.bossIntroInfo = null;
+    for (const p of this.players.values()) { p.studyBubble = false; p.activePersonalQuiz = null; }
     if (this.startStage === 1 && (this.clearedStages > this.bestRecord.clearedStages || (this.clearedStages === this.bestRecord.clearedStages && this.bossStage > this.bestRecord.reachedStage))) { // 중간 단계부터 시작한 경기는 기록에 넣지 않는다
       this.bestRecord.clearedStages = Math.max(this.bestRecord.clearedStages, this.clearedStages);
       this.bestRecord.reachedStage = Math.max(this.bestRecord.reachedStage, this.bossStage);
@@ -5842,6 +6759,7 @@ class ClassroomRaidSim {
     };
     this.result.stats = this._contribution(true);
     this._awardCards();
+    this._finalizeMatchReports();
     this.cb.broadcast({ type: 'match_ended', result: this.result });
     this._sendAllCards();
     this.broadcastLobby();
@@ -5859,104 +6777,150 @@ class ClassroomRaidSim {
     return out;
   }
 
-  // 16.7Hz 초경량 정수화 스냅샷 생성 (30명 기준 대역폭 최소화!)
-  getSnapshot() {
+  drainIdleQueues() {
+    if (this.eventsQueue.length > 0) this.eventsQueue = [];
+    if (this.castDirty.size > 0) this.castDirty.clear();
+  }
+
+  // 16.7Hz 초경량 스냅샷 번들 생성 (학생 30명 Wi-Fi + Render 월 100GB 절감 + PvP 수풀 은신 서버 필터링!)
+  getSnapshotBundle() {
     const isBR = this.isBattleRoyale();
     const isTeam = this.isTeamMode();
-    const crates = [];
-    const snapRows = this.mapRows || MAP_ROWS;
-    const snapCols = this.mapCols || MAP_COLS;
-    for (let r = 0; r < snapRows; r++) {
-      for (let c = 0; c < snapCols; c++) {
-        if (this.grid[r] && this.grid[r][c] === TILE.CRATE) {
-          if (isBR || isTeam) {
-            const info = this.crateHpMap.get(`${c},${r}`);
-            crates.push(info ? [c, r, Math.ceil(info.hp), info.maxHp] : [c, r, 2800, 2800]);
-          } else {
-            crates.push([c, r]);
+    const isPvp = isBR || isTeam;
+    const snapSeq = this.snapCount++;
+    const includeCrates = this._cratesSync > 0 || snapSeq % 15 === 0;
+    const includeBossSpec = this._bossSpecSync > 0 || snapSeq % 15 === 0;
+
+    const buildCrates = () => {
+      const crates = [];
+      if (isBR || isTeam) {
+        for (const [k, info] of this.crateHpMap.entries()) {
+          const [c, r] = k.split(',').map(Number);
+          crates.push([c, r, Math.ceil(info.hp), info.maxHp]);
+        }
+      } else {
+        const snapRows = this.mapRows || MAP_ROWS;
+        const snapCols = this.mapCols || MAP_COLS;
+        for (let r = 0; r < snapRows; r++) {
+          for (let c = 0; c < snapCols; c++) {
+            if (this.grid[r] && this.grid[r][c] === TILE.CRATE) crates.push([c, r]);
           }
         }
       }
-    }
+      return crates;
+    };
+    const cratesNow = includeCrates ? buildCrates() : undefined;
+    let cratesFullCache = cratesNow;
+    const getCratesFull = () => {
+      if (!cratesFullCache) cratesFullCache = buildCrates();
+      return cratesFullCache;
+    };
+    if (this._cratesSync > 0) this._cratesSync -= 1;
 
+    const recalcSpot = snapSeq % 4 === 0; // _superSpot 레이캐스트를 4Hz로 완화해 Render 0.1 vCPU 부하 75% 절감
     const players = [];
+    const playerEntries = [];
     for (const p of this.players.values()) {
       const row = {
         id: p.id, n: p.name, ch: p.char.id,
-        x: Math.round(p.x), y: Math.round(p.y), z: Math.round(p.z),
+        x: Math.round(p.x), y: Math.round(p.y),
         a: toDeg(p.aimAngle),
         hp: Math.ceil(p.hp), mhp: p.maxHp,
-        am: Math.round(p.ammo * 100), sp: Math.floor(p.superCharge),
-        tr: p.trapped ? 1 : 0, rp: Math.round(p.rescueProgress * 100),
-        sb: p.studyBubble ? 1 : 0, qc: Math.ceil(p.quizCooldown),
-        sh: p.shieldTimer > 0 ? Math.ceil(p.shieldTimer * 10) : 0, bf: (p.buffTimer > 0 || this.teamBuffTimer > 0) ? 1 : 0,
-        spb: p.speedBuffTimer > 0 ? Math.ceil(p.speedBuffTimer * 10) : 0, frb: p.furyBuffTimer > 0 ? Math.ceil(p.furyBuffTimer * 10) : 0,
-        bz: p.blitzTimer > 0 ? Math.ceil(p.blitzTimer * 10) : undefined, // 별빛 난사 남은 시간(1/10초)
-        rg: p.wasRegening ? 1 : 0, bot: p.isBot ? 1 : 0,
-        ib: p.inBush ? 1 : 0, rv: (p.revealTimer || 0) > 0 ? 1 : 0,
-        an: p.animState || 0,
-        ps: p.powerStars || 0, el: p.eliminated ? 1 : 0, kl: p.stats.kills || 0
+        am: Math.round(p.ammo * 100), sp: Math.floor(p.superCharge)
       };
-      // 켜진 패시브 (화면에 작게 보여 준다): 1 빨라짐, 2 피해를 덜 받음, 4 느려짐, 8 다음 공격이 세짐
-      const pf = (p.hasteTimer > 0 ? 1 : 0) | (this._guard(p) ? 2 : 0) | (p.soakTimer > 0 ? 4 : 0) | (p.readyTimer > 0 || (p.lastReady && p.ammo >= 1 && p.ammo < 2 && this._card(p, 'lastshot')) || (p.twinCount === Cards.RULE.twinEvery - 1 && this._card(p, 'twin')) ? 8 : 0);
-      if (pf && !p.trapped && !p.eliminated) row.pf = pf;
-      if (this._maxAmmo(p) > 3) row.am4 = 1; // 네 번째 탄
-      if (p.deck.today) row.td = 1; // 오늘의 별
-      if (this._card(p, 'orbit') && !p.trapped && !p.eliminated && !p.studyBubble && !p.leap) row.ob = ((toDeg(this._orbitAngle(p)) % 360) + 360) % 360; // 꼬마 별의 방향
-      if (p.guessLeft > 0 && !p.guess) row.gq = Math.ceil(p.guessLeft); // 우승할 친구를 고를 수 있는 시간(초)
-      if (p.guess) row.gu = p.guess;
-      if (p.guardTimer > 0) row.gt = 1; // 잠깐 다치지 않는 중
-      if (p.trapped && p.rescueNeed > RESCUE.sec) row.rn = p.rescueNeed; // 늘어난 구조 시간(초)
-      if (p.hook && !p.studyBubble) row.hk = [p.hook.phase, toDeg(p.hook.angle), Math.round(p.hook.x), Math.round(p.hook.y), p.hook.friend && p.hook.friend.knockback ? p.hook.friend.id : 0]; // 나비 빨판: 단계, 방향, 끝의 자리, 끌려오는 친구
-      if (p.beam) row.bm = [toDeg(p.beam.angle), Math.round(p.beam.len)]; // 스파크 레이저의 방향과 길이
-      if (isTeam) {
-        row.tm = p.team === 'red' ? 2 : 1; // 1 파랑, 2 빨강
-        row.gs = p.gems || 0; // 들고 있는 별
-        if (this.crowns.includes(p.id)) row.kg = this._crownBounty(); // 왕관을 썼으면 현상금
-        if (p.eliminated) row.rs = Math.max(1, Math.ceil(p.respawnTimer)); // 다시 나올 때까지 남은 시간(초)
+      // 값이 0/거짓인 필드는 생략해 스냅샷 JSON 크기를 대폭 줄인다 (클라이언트 hydrateSnap이 복원)
+      const zInt = Math.round(p.z);
+      if (zInt) row.z = zInt;
+      if (p.trapped) {
+        row.tr = 1;
+        const rp = Math.round(p.rescueProgress * 100);
+        if (rp) row.rp = rp;
+        if (p.rescueNeed > RESCUE.sec) row.rn = p.rescueNeed;
       }
-      if (p.leap) row.lt = [Math.round(p.leap.targetX), Math.round(p.leap.targetY)]; // 착지할 곳
+      if (p.studyBubble) row.sb = 1;
+      const qc = Math.ceil(p.quizCooldown);
+      if (qc > 0) row.qc = qc;
+      if (p.shieldTimer > 0) row.sh = Math.ceil(p.shieldTimer * 10);
+      if (p.buffTimer > 0 || this.teamBuffTimer > 0) row.bf = 1;
+      if (p.speedBuffTimer > 0) row.spb = Math.ceil(p.speedBuffTimer * 10);
+      if (p.furyBuffTimer > 0) row.frb = Math.ceil(p.furyBuffTimer * 10);
+      if (p.blitzTimer > 0) row.bz = Math.ceil(p.blitzTimer * 10);
+      if (p.wasRegening) row.rg = 1;
+      if (p.isBot) row.bot = 1;
+      if (p.inBush) row.ib = 1;
+      if ((p.revealTimer || 0) > 0) row.rv = 1;
+      if (p.animState) row.an = p.animState;
+      if (p.powerStars) row.ps = p.powerStars;
+      if (p.eliminated) row.el = 1;
+      if (p.stats.kills) row.kl = p.stats.kills;
+
+      const pf = (p.hasteTimer > 0 ? 1 : 0) | (this._guard(p) ? 2 : 0) | (p.soakTimer > 0 ? 4 : 0) | (p.readyTimer > 0 || (p.lastReady && p.ammo >= 1 && p.ammo < 2 && this._card(p, 'lastshot')) || (p.twinCount === Cards.RULE.twinEvery - 1 && this._card(p, 'twin')) || this._moonReady(p) ? 8 : 0);
+      if (pf && !p.trapped && !p.eliminated) row.pf = pf;
+      if (this._maxAmmo(p) > 3) row.am4 = 1;
+      if (p.deck.today) row.td = 1;
+      if (p.title) row.tl = p.title;
+      if ((p.quizStreak || 0) >= 2) row.qk = p.quizStreak;
+      if (this._card(p, 'orbit') && !p.trapped && !p.eliminated && !p.studyBubble && !p.leap) row.ob = ((toDeg(this._orbitAngle(p)) % 360) + 360) % 360;
+      if (p.guessLeft > 0 && !p.guess) row.gq = Math.ceil(p.guessLeft);
+      if (p.guess) row.gu = p.guess;
+      if (p.guardTimer > 0) row.gt = 1;
+      if (p.hook && !p.studyBubble) row.hk = [p.hook.phase, toDeg(p.hook.angle), Math.round(p.hook.x), Math.round(p.hook.y), p.hook.friend && p.hook.friend.knockback ? p.hook.friend.id : 0];
+      if (p.lunaCast) row.ln = toDeg(p.lunaCast.angle); // 유성이 날아갈 길
+      if (p.beam) row.bm = [toDeg(p.beam.angle), Math.round(p.beam.len)];
+      if (isTeam) {
+        row.tm = p.team === 'red' ? 2 : 1;
+        if (p.gems) row.gs = p.gems;
+        if (this.crowns.includes(p.id)) row.kg = this._crownBounty();
+        if (p.eliminated) row.rs = Math.max(1, Math.ceil(p.respawnTimer));
+      }
+      if (p.leap) row.lt = [Math.round(p.leap.targetX), Math.round(p.leap.targetY)];
       if (!p.isBot) {
         const far = this._card(p, 'reach');
-        if (far) row.rx = Math.round(far * 100); // 긴 팔: 조준선이 길어지는 만큼(%)
-        row.ak = p.inCt ? Math.round(p.inCt + p.inAge * 1000) : 0;
-        row.sv = Math.round(p.curSpeed || 0);
-        if (this.boss && p.slowTimer > 0) row.sl = 1; // 이미 느려져서 늪의 영향을 받지 않는 중
-        if (p.superCharge >= 100 && Supers.PLACED[p.char.id] && !p.trapped && !p.eliminated && !p.studyBubble) { // 궁극기가 놓일 자리 (나와의 거리)
-          const at = this._superSpot(p);
+        if (far) row.rx = Math.round(far * 100);
+        if (p.inCt) row.ak = Math.round(p.inCt + p.inAge * 1000);
+        if (p.curSpeed) row.sv = Math.round(p.curSpeed);
+        if (this.boss && p.slowTimer > 0) row.sl = 1;
+        if (p.superCharge >= 100 && Supers.PLACED[p.char.id] && !p.trapped && !p.eliminated && !p.studyBubble) {
+          if (recalcSpot || !p._lastSuperSpot) p._lastSuperSpot = this._superSpot(p);
+          const at = p._lastSuperSpot;
           row.ss = [Math.round(at.x - p.x), Math.round(at.y - p.y)];
+        } else {
+          p._lastSuperSpot = null;
         }
-        row.fm = (p.leap || p.dash || p.knockback) ? 1 : 0; // 점프·돌진·밀려남처럼 서버가 움직이는 중
+        if (p.leap || p.dash || p.knockback || p.backstep) row.fm = 1;
       }
       players.push(row);
+      if (isPvp) playerEntries.push({ p, json: JSON.stringify(row) });
     }
 
-    const boss = this.boss ? {
+    const bossSpecObj = this.boss ? {
+      patternStyle: this.boss.spec.patternStyle, id: this.boss.spec.id,
+      name: this.boss.spec.name, emoji: this.boss.spec.emoji,
+      bodyColor: this.boss.spec.bodyColor, strokeColor: this.boss.spec.strokeColor,
+      phase2Aura: this.boss.spec.phase2Aura || null
+    } : null;
+    const makeBoss = (withSpec) => (this.boss ? {
       x: Math.round(this.boss.x), y: Math.round(this.boss.y), r: Math.round(this.boss.radius),
       hp: Math.ceil(this.boss.hp), mhp: this.boss.maxHp, ph: this.boss.phase,
       st: Math.round(this.boss.stunTimer * 10),
       an: this.boss.animState || 0,
       dead: this.boss.dead ? 1 : 0, bob: Math.round(this.boss.bobPhase * 100),
-      spec: {
-        patternStyle: this.boss.spec.patternStyle, id: this.boss.spec.id,
-        name: this.boss.spec.name, emoji: this.boss.spec.emoji,
-        bodyColor: this.boss.spec.bodyColor, strokeColor: this.boss.spec.strokeColor,
-        phase2Aura: this.boss.spec.phase2Aura || null
-      },
+      spec: withSpec ? bossSpecObj : undefined,
       chg: this.boss.charge ? BossCharge.pack(this.boss.charge) : null
-    } : null;
+    } : null);
+    if (this._bossSpecSync > 0) this._bossSpecSync -= 1;
 
     for (const c of this.castDirty) this.eventsQueue.push({ k: 'cast', to: c.to, id: c.id, d: c.dmg, h: c.heal, n: c.hits.size, g: c.guard });
     this.castDirty.clear();
-    const events = this.eventsQueue;
+    const events = this.eventsQueue.length > 56 ? this.eventsQueue.slice(0, 56) : this.eventsQueue;
     this.eventsQueue = [];
     this._tickHitByAttacker.clear();
     this._tickBotBossSw = null;
 
-    // 교사 전자칠판 실시간 중계 보드용 초경량 TOP 순위 요약
+    // 교사 전자칠판 실시간 중계 보드용 초경량 TOP 순위 요약 (교사에게만 전송!)
     const pArr = Array.from(this.players.values());
     const topList = (fn, lim) => pArr
-      .map((p) => ({ n: p.name, ch: p.char.id, v: fn(p) }))
+      .map((p) => ({ n: p.name, ch: p.char.id, v: fn(p), tm: isTeam ? (p.team === 'red' ? 2 : 1) : undefined }))
       .filter((x) => x.v > 0)
       .sort((a, b) => b.v - a.v)
       .slice(0, lim);
@@ -5970,7 +6934,8 @@ class ClassroomRaidSim {
       tr: 0,
       sb: pArr.filter((p) => p.studyBubble).length
     } : isTeam ? {
-      team: this.settings.gameMode === 'team_star' ? 'star' : 'kill',
+      team: this.settings.gameMode === 'team_star' ? 'star' : (this.isZoneMode() ? 'zone' : 'kill'),
+      zones: this.isZoneMode() ? topList((p) => Math.round(p.stats.zoneTime || 0), 3) : undefined,
       stars: topList((p) => p.stats.starsCollected || 0, 3),
       kills: topList((p) => p.stats.kills || 0, 3),
       dmg: topList((p) => p.stats.damageDealt, 3),
@@ -5986,67 +6951,105 @@ class ClassroomRaidSim {
       sb: pArr.filter((p) => p.studyBubble).length
     };
 
-    // 보스전·팀전 학생 화면의 순위판: 0.5초에 한 번만 보낸다
-    const ranks = !isBR && this.snapCount++ % 8 === 0 ? this._contribution() : undefined;
+    const ranks = !isBR && snapSeq % 8 === 0 ? this._contribution() : undefined;
     const scores = isTeam ? this._getTeamScores() : null;
     const ownerTeam = (o) => (isTeam && o ? (o.team === 'red' ? 2 : 1) : undefined);
 
-    return {
+    // 투사체 팔레트 압축: 반복되는 색상·모양 문자열을 인덱스 1바이트로 치환 (투사체 패킷 65%+ 절감!)
+    const pal = [];
+    const palMap = new Map();
+    const palIdx = (val) => {
+      const s = val || '';
+      let i = palMap.get(s);
+      if (i === undefined) { i = pal.length; pal.push(s); palMap.set(s, i); }
+      return i;
+    };
+    const prTuples = this.projectiles.map((p) => [
+      p.id, Math.round(p.x), Math.round(p.y), toDeg(p.angle), Math.round(p.radius),
+      palIdx(p.color), palIdx(p.glow), palIdx(p.shape),
+      ownerTeam(p.owner) || (p.team === 'blue' ? 1 : 0),
+      p.ownerId || 0,
+      Math.round(Math.min(1, p.distTraveled / Math.max(1, p.range)) * 100)
+    ]);
+
+    const common = {
       type: 'snap',
       angDeg: 1,
       gm: isBR ? 'br' : (isTeam ? 'team' : 'raid'),
       rk: ranks,
       tw: isTeam ? {
-        k: this.settings.gameMode === 'team_star' ? 'star' : 'kill',
+        k: this.settings.gameMode === 'team_star' ? 'star' : (this.isZoneMode() ? 'zone' : 'kill'),
         b: scores.blue, r: scores.red, g: this.teamGoal,
-        ct: this.teamCount.team ? (this.teamCount.team === 'red' ? 2 : 1) : 0, // 카운트다운 중인 팀
+        ct: this.teamCount.team ? (this.teamCount.team === 'red' ? 2 : 1) : 0,
         cs: Math.ceil(this.teamCount.left),
-        fp: this.finalRush ? KILL_FINAL_POINTS : 0, // 처치 대결 막판이면 한 번에 얻는 점수
-        mp: Math.round((1 - Math.max(0, this.starTimer) / this._starInterval()) * 100) // 다음 별이 나올 때까지의 진행률(%)
+        fp: this.finalRush ? (this.isZoneMode() ? ZONE.finalMult * 10 : KILL_FINAL_POINTS) : 0,
+        ot: this.zoneOver > 0 ? Math.ceil(this.zoneOver) : undefined, // 거점 점령전의 연장전
+        w: this.isZoneMode() && this.zoneWin ? this.zoneWin : undefined,
+        zn: this.isZoneMode() ? this.captureZones.map((z) => [z.x, z.y, z.r, Math.floor(z.blue / z.cap * 100), Math.floor(z.red / z.cap * 100), z.state]) : undefined,
+        mp: Math.round((1 - Math.max(0, this.starTimer) / this._starInterval()) * 100)
       } : undefined,
-      ra: this.royaleAlive,
-      rt: this.royaleTotal,
-      gd: Math.ceil(this.royaleGasDelay),
-      cd: Math.round(this.startCountdown * 100), // 쇼다운 시작 카운트다운 남은 시간(1/100초)
-      tc: Math.ceil(this.royaleTruce), // 쇼다운 공격 금지 남은 시간(초)
+      ra: isBR ? this.royaleAlive : undefined,
+      rt: isBR ? this.royaleTotal : undefined,
+      gd: isBR ? Math.ceil(this.royaleGasDelay) : undefined,
+      cd: this.startCountdown > 0 ? Math.round(this.startCountdown * 100) : undefined,
+      tc: this.royaleTruce > 0 ? Math.ceil(this.royaleTruce) : undefined,
       st: this.state,
       t: Math.round(this.time * 100),
       tl: Math.ceil(this.timeLeft),
       stg: this.bossStage,
-      rq: !isBR && !isTeam && this.chance ? (this.chance.last ? 2 : 1) : 0, // 역전 찬스 (2는 마지막 찬스)
-      pb: Math.round(this.teamPowerBonus * 100),
-      tb: Math.ceil(this.teamBuffTimer),
-      uf: Math.round(this.ultFlash * 100),
-      si: Math.round(this.stormInset),
-      df: Math.round(Math.max(0, this.bossDefeatTimer) * 100),
-      dc: this.bossDefeatClimaxDone ? 1 : 0,
-      ko: this.koBannerActive ? 1 : 0,
-      bn: this.banner ? { t: this.banner.text, c: this.banner.color } : null,
-      fw: this.fever && this.fever.wait !== null && this.fever.wait <= FEVER.warn ? [Math.round(this.fever.wait * 10), this.fever.x, this.fever.y] : undefined, // 피버 별이 떨어질 때까지 남은 시간(1/10초)과 자리
-      cr: crates,
-      pl: players,
-      b: boss,
-      mn: this.minions.map((m) => ({ id: m.id, x: Math.round(m.x), y: Math.round(m.y), r: Math.round(m.radius), hp: Math.ceil(m.hp), mhp: m.maxHp, c: m.color, s: m.stroke })),
-      pr: this.projectiles.map((p) => ({ id: p.id, x: Math.round(p.x), y: Math.round(p.y), a: toDeg(p.angle), r: Math.round(p.radius), c: p.color, g: p.glow, sh: p.shape, tm: ownerTeam(p.owner) || (p.team === 'blue' ? 1 : 0), ow: p.ownerId, pg: Math.round(Math.min(1, p.distTraveled / Math.max(1, p.range)) * 100) })),
-      lb: this.lobbed.map((l) => ({ sx: Math.round(l.startX), sy: Math.round(l.startY), tx: Math.round(l.targetX), ty: Math.round(l.targetY), p: Math.round(Math.min(1, l.elapsed / l.duration) * 100), ah: Math.round(l.arcHeight), r: Math.round(l.radius), c: l.color, k: l.kind, kg: l.king ? 1 : undefined, ow: l.owner ? l.owner.id : null, tm: ownerTeam(l.owner) })),
+      trm: this.pvpTerrainStage || undefined,
+      mut: this.settings.mutator && this.settings.mutator !== 'none' ? this.settings.mutator : undefined,
+      cf: !isPvp && this.settings.quizEnabled && this.classFever ? [this.classFever.cur, this.classFever.need] : undefined,
+      rq: !isBR && !isTeam && this.chance ? (this.chance.last ? 2 : 1) : undefined,
+      pb: this.teamPowerBonus ? Math.round(this.teamPowerBonus * 100) : undefined,
+      tb: this.teamBuffTimer > 0 ? Math.ceil(this.teamBuffTimer) : undefined,
+      uf: this.ultFlash > 0 ? Math.round(this.ultFlash * 100) : undefined,
+      si: this.stormInset > 0 ? Math.round(this.stormInset) : undefined,
+      df: this.bossDefeatTimer > 0 ? Math.round(this.bossDefeatTimer * 100) : undefined,
+      dc: this.bossDefeatClimaxDone ? 1 : undefined,
+      ko: this.koBannerActive ? 1 : undefined,
+      bn: this.banner ? { t: this.banner.text, c: this.banner.color } : undefined,
+      fw: this.fever && this.fever.wait !== null && this.fever.wait <= FEVER.warn ? [Math.round(this.fever.wait * 10), this.fever.x, this.fever.y] : undefined,
+      pal: pal.length ? pal : undefined,
+      prT: prTuples.length ? prTuples : undefined,
+      mn: this.minions.length ? this.minions.map((m) => ({ id: m.id, x: Math.round(m.x), y: Math.round(m.y), r: Math.round(m.radius), hp: Math.ceil(m.hp), mhp: m.maxHp, c: m.color, s: m.stroke })) : undefined,
+      lb: this.lobbed.length ? this.lobbed.map((l) => ({ sx: Math.round(l.startX), sy: Math.round(l.startY), tx: Math.round(l.targetX), ty: Math.round(l.targetY), p: Math.round(Math.min(1, l.elapsed / l.duration) * 100), ah: Math.round(l.arcHeight), r: Math.round(l.radius), c: l.color, k: l.kind, kg: l.king ? 1 : undefined, ow: l.owner ? l.owner.id : null, tm: ownerTeam(l.owner) })) : undefined,
       rb: this.robots.length ? this.robots.map((r) => ({
         id: r.id, x: Math.round(r.x), y: Math.round(r.y), a: toDeg(r.angle), n: r.shots,
         h: r.broken ? 0 : Math.max(1, Math.round((r.hp / r.maxHp) * 100)), l: Math.round((r.timer / r.maxTimer) * 100), t: r.timer <= Supers.NUT.count ? Math.ceil(r.timer * 10) : undefined, ow: r.owner.id, tm: ownerTeam(r.owner)
       })) : undefined,
-      ig: this.igloos.length ? this.igloos.map((g) => ({ id: g.id, x: Math.round(g.x), y: Math.round(g.y), h: Math.max(1, Math.round((g.hp / g.maxHp) * 100)), l: Math.round(g.timer * 10), ow: g.owner.id, tm: ownerTeam(g.owner) })) : undefined, // 눈꽃의 이글루: 남은 힘(%), 남은 시간(1/10초)
-      zn: this.zones.map((z) => ({ x: Math.round(z.x), y: Math.round(z.y), r: Math.round(z.radius), c: z.color, k: z.kind, st: z.style || '', ic: z.icon || '', a: z.kind === 'heal_garden' ? 100 : Math.round(Math.min(1, z.timer / 0.6) * 100), bd: z.kind === 'heal_garden' && z.timer < Supers.GARDEN.warn ? Math.round((1 - z.timer / Supers.GARDEN.warn) * 100) : undefined, ow: z.owner ? z.owner.id : null, tm: ownerTeam(z.owner) })),
-      tg: this.telegraphs.map((tg) => ({ x: Math.round(tg.x), y: Math.round(tg.y), r: Math.round(tg.radius), p: Math.round(Math.min(1, tg.elapsed / tg.duration) * 100), ic: tg.icon })),
-      mv: this.bossMove ? BossMoves.pack(this.bossMove) : undefined, // 보스의 특별 공격
+      ig: this.igloos.length ? this.igloos.map((g) => ({ id: g.id, x: Math.round(g.x), y: Math.round(g.y), h: Math.max(1, Math.round((g.hp / g.maxHp) * 100)), l: Math.round(g.timer * 10), ow: g.owner.id, tm: ownerTeam(g.owner) })) : undefined,
+      zn: this.zones.length ? this.zones.map((z) => ({ x: Math.round(z.x), y: Math.round(z.y), r: Math.round(z.radius), c: z.color, k: z.kind, st: z.style || '', ic: z.icon || '', a: z.kind === 'heal_garden' ? 100 : Math.round(Math.min(1, z.timer / 0.6) * 100), bd: z.kind === 'heal_garden' && z.timer < Supers.GARDEN.warn ? Math.round((1 - z.timer / Supers.GARDEN.warn) * 100) : undefined, ow: z.owner ? z.owner.id : null, tm: ownerTeam(z.owner) })) : undefined,
+      tg: this.telegraphs.length ? this.telegraphs.map((tg) => ({ x: Math.round(tg.x), y: Math.round(tg.y), r: Math.round(tg.radius), p: Math.round(Math.min(1, tg.elapsed / tg.duration) * 100), ic: tg.icon })) : undefined,
+      mv: this.bossMove ? BossMoves.pack(this.bossMove) : undefined,
       fa: this.floorAtk ? {
         x: Math.round(this.floorAtk.x), y: Math.round(this.floorAtk.y), st: this.floorAtk.style, ax: this.floorAtk.axis, tn: this.floorAtk.turn,
         p: Math.round(Math.min(1, this.floorAtk.elapsed / this.floorAtk.duration) * 100), f: this.floorAtk.fired ? 1 : 0, ft: Math.round(this.floorAtk.flash * 100),
-        bm: this.floorAtk.beams, // 교차 번개의 줄 [기울기, 거리]
-        bs: this.floorAtk.base, ar: this.floorAtk.arms, sp: this.floorAtk.fired && this.floorAtk.arms ? Math.round(this.floorAtk.spun * 100) : undefined // 회전 번개의 시작 각도, 줄기 수, 돈 시간(1/100초)
+        bm: this.floorAtk.beams,
+        bs: this.floorAtk.base, ar: this.floorAtk.arms, sp: this.floorAtk.fired && this.floorAtk.arms ? Math.round(this.floorAtk.spun * 100) : undefined
       } : undefined,
-      pk: this.pickups.map((pk) => ({ x: Math.round(pk.x), y: Math.round(pk.y), k: pk.kind, l: Math.round(pk.life) })),
-      bd: board,
-      ev: events
+      pk: this.pickups.length ? this.pickups.map((pk) => ({ x: Math.round(pk.x), y: Math.round(pk.y), k: pk.kind, l: Math.round(pk.life) })) : undefined,
+      ev: events.length ? events : undefined
     };
+
+    const buildStudentBase = (full) => ({
+      ...common,
+      cr: full ? getCratesFull() : cratesNow,
+      b: makeBoss(full || includeBossSpec)
+    });
+
+    return {
+      isPvp,
+      playerEntries,
+      allPlayerJson: isPvp ? ('[' + playerEntries.map((e) => e.json).join(',') + ']') : '',
+      buildStudentBase,
+      buildStudent: (full) => ({ ...buildStudentBase(full), pl: players }),
+      buildTeacher: (full) => ({ ...buildStudentBase(full), pl: players, bd: board })
+    };
+  }
+
+  getSnapshot() {
+    return this.getSnapshotBundle().buildTeacher(true);
   }
 }
 

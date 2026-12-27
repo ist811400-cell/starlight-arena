@@ -96,6 +96,11 @@
                 <div id="sp-boss-hp-fill" class="boss-hp-fill" style="width:100%;"></div>
                 <span id="sp-boss-hp-text" class="boss-hp-text">0 / 0</span>
               </div>
+              <div id="sp-class-fever" class="class-fever-row hidden">
+                <span class="cf-label">🌟 우리 반 별빛 피버</span>
+                <div class="cf-track"><div id="sp-cf-fill" class="cf-fill" style="width:0%"></div></div>
+                <span id="sp-cf-text" class="cf-val">0/4</span>
+              </div>
             </div>
           </div>
           <div id="sp-royale-board" class="bt-panel bt-board bt-royale hidden">
@@ -140,12 +145,14 @@
         <button id="t-mode-royale" class="th-mode royale" data-gmode="battle_royale"><span class="art"><img src="assets/sprites/char_dash.png" alt="" /><img class="front" src="assets/sprites/char_spark.png" alt="" /><img src="assets/sprites/char_popo.png" alt="" /></span><b class="sl-ink">별빛 쇼다운</b></button>
         <button id="t-mode-star" class="th-mode star" data-gmode="team_star"><span class="art"><img src="assets/sprites/char_splash.png" alt="" /><svg class="sl-ico" aria-hidden="true"><use href="#i-star"/></svg><img src="assets/sprites/char_bloom.png" alt="" /></span><b class="sl-ink">팀전 별 모으기</b></button>
         <button id="t-mode-kill" class="th-mode kill" data-gmode="team_kill"><span class="art"><img src="assets/sprites/char_dash.png" alt="" /><svg class="sl-ico" aria-hidden="true"><use href="#i-ko"/></svg><img src="assets/sprites/char_spark.png" alt="" /></span><b class="sl-ink">팀전 처치 대결</b></button>
+        <button id="t-mode-zone" class="th-mode zone" data-gmode="team_zone"><span class="art"><img src="assets/sprites/char_snow.png" alt="" /><svg class="sl-ico" aria-hidden="true"><use href="#i-flag"/></svg><img src="assets/sprites/char_luna.png" alt="" /></span><b class="sl-ink">팀전 거점 점령</b></button>
       </section>
 
       <section class="bt-panel th-roster" aria-label="들어온 학생">
         <div class="th-roster-head">
           <h2 class="sl-ink">들어온 친구 <b id="t-roster-num">0</b>명</h2>
           <div class="th-roster-btns">
+            <button id="t-btn-lock" class="th-btn" aria-pressed="false" title="학생들이 모두 들어오면 방을 잠가 추가 입장을 막아요"><svg class="sl-ico" aria-hidden="true"><use href="#i-lock"/></svg><span>입장 열림</span></button>
             <button id="t-btn-shuffle" class="th-btn blue hidden"><svg class="sl-ico" aria-hidden="true"><use href="#i-swap"/></svg><span>팀 섞기</span></button>
             <button id="t-btn-teampick" class="th-btn hidden" aria-pressed="true"><svg class="sl-ico" aria-hidden="true"><use href="#i-hand"/></svg><span>학생이 고르기 켬</span></button>
             <button id="t-btn-add-bots" class="th-btn"><svg class="sl-ico" aria-hidden="true"><use href="#i-bot"/></svg><span>연습 봇 +5</span></button>
@@ -190,7 +197,7 @@
 
   <!-- 2-B. K.O.!! 배너 -->
   <div id="ko-banner-overlay" class="ko-banner-overlay hidden">
-    <img src="assets/ui/ko_banner.png" alt="K.O.!!" class="ko-banner-img" />
+    <img src="assets/ui/ko_banner.png" loading="lazy" alt="K.O.!!" class="ko-banner-img" />
     <div class="ko-line"></div>
   </div>
 
@@ -218,7 +225,7 @@
   <div id="t-vote-modal" class="modal-backdrop hidden">
     <div class="modal-card stage-clear-card">
       <div class="stage-clear-banner-wrap">
-        <img src="assets/ui/stage_clear_banner.png" alt="STAGE CLEAR!" class="stage-clear-banner-img" />
+        <img src="assets/ui/stage_clear_banner.png" loading="lazy" alt="STAGE CLEAR!" class="stage-clear-banner-img" />
       </div>
       <p id="tv-sub" class="stage-clear-sub"></p>
       <div class="upgrade-grid">
@@ -230,14 +237,14 @@
         </div>
         <div class="upgrade-card" data-tcard="vitality">
           <div class="up-icon"><span class="qbi qbi-lg qbi-potion" aria-hidden="true"></span></div>
-          <div class="up-title">하트 포션 +14%</div>
-          <div class="up-desc">팀 전원 최대 체력 + 완치</div>
+          <div class="up-title">하트 포션 +18%</div>
+          <div class="up-desc">팀 전원 최대 체력 +18% · 완치 · 자동 회복 강화</div>
           <div id="tvc-vitality" class="vote-count-badge">0표</div>
         </div>
         <div class="upgrade-card" data-tcard="time_super">
           <div class="up-icon"><span class="qbi qbi-lg qbi-crown" aria-hidden="true"></span></div>
           <div class="up-title">궁극기 폭발 +50%</div>
-          <div class="up-desc">궁극기 피해 상승 (블룸은 회복) + 궁극기 100%</div>
+          <div class="up-desc">궁극기 피해 +50% · 충전 +15% · 전원 궁극기 100%</div>
           <div id="tvc-time_super" class="vote-count-badge">0표</div>
         </div>
       </div>
@@ -271,7 +278,7 @@
       </div>
       <div class="teacher-tabs">
         <button class="tab-btn active" data-tab="tgame"><svg class="sl-ico" aria-hidden="true"><use href="#i-gear"/></svg>속도·난이도·협동</button>
-        <button class="tab-btn" data-tab="tquiz"><svg class="sl-ico" aria-hidden="true"><use href="#i-book"/></svg><span>퀴즈 편집 <span id="t-quiz-count">32</span>개</span></button>
+        <button class="tab-btn" data-tab="tquiz"><svg class="sl-ico" aria-hidden="true"><use href="#i-book"/></svg><span>퀴즈 편집 <span id="t-quiz-count">150</span>개</span></button>
       </div>
 
       <div id="tab-tgame" class="tab-panel active">
@@ -317,6 +324,25 @@
             <option value="auto6">6초 뒤 자동 시작</option>
           </select>
         </div>
+        <div class="setting-row">
+          <div><div class="setting-title">오늘의 아레나 특수 규칙</div><div class="setting-desc">수업 분위기·복습 목적에 맞게 색다른 규칙을 켜요</div></div>
+          <select id="ts-mutator" aria-label="오늘의 아레나 특수 규칙">
+            <option value="none" selected>기본 규칙 (추천)</option>
+            <option value="super_fest">⚡ 궁극기 대축제 (충전 2배)</option>
+            <option value="quiz_rush">📚 퀴즈 집중 수업 (쿨 20초 · 퀴즈로만 궁극기)</option>
+            <option value="loot_rain">🌟 보물 폭우 (보급품·피버 2배)</option>
+            <option value="random_terrain">🧊 랜덤 지형 변이 (바람길·얼음판·별빛문)</option>
+          </select>
+        </div>
+        <div class="setting-row">
+          <div><div class="setting-title">팀전·쇼다운 맵 선택</div><div class="setting-desc">지도마다 분위기와 장치가 달라요</div></div>
+          <select id="ts-map-variant" aria-label="팀전·쇼다운 맵 선택">
+            <option value="auto" selected>자동 로테이션 (추천)</option>
+            <option value="0">1번 맵 (별빛 숲 / 보물창고 숲 · 기본)</option>
+            <option value="1">2번 맵 (쌍둥이 다리 · 바람길 / 수풀 미로 · 별빛 문)</option>
+            <option value="2">3번 맵 (비밀 정원 · 별빛 문 / 십자 요새 · 얼음판)</option>
+          </select>
+        </div>
         <div class="modal-footer-actions">
           <button id="t-btn-reset-rec" class="btn-secondary"><svg class="sl-ico" aria-hidden="true"><use href="#i-trash"/></svg>최고 기록 지우기</button>
           <button id="t-btn-save-set" class="btn-primary"><svg class="sl-ico" aria-hidden="true"><use href="#i-check"/></svg>적용하고 닫기</button>
@@ -348,7 +374,7 @@
           </div>
           <div class="quiz-editor-btns">
             <button id="t-btn-add-quiz" class="btn-primary small">새 퀴즈 추가</button>
-            <button id="t-btn-reset-quiz" class="btn-secondary small">기본 32문항으로 되돌리기</button>
+            <button id="t-btn-reset-quiz" class="btn-secondary small">기본 퀴즈로 되돌리기</button>
           </div>
         </div>
 
@@ -397,6 +423,10 @@
       <div id="t-res-today" class="th-today"></div>
       <div class="th-badge-title">우리 반 칭찬 배지</div>
       <div id="t-res-badges" class="res-badges"></div>
+      <section id="t-res-weak" class="th-weak hidden" aria-label="수업 마무리 취약 문항 리포트">
+        <div class="th-weak-head">📝 수업 마무리 · 우리 반 취약 문항 TOP 3</div>
+        <div id="t-res-weak-list" class="th-weak-list"></div>
+      </section>
       <p id="t-res-cards" class="th-res-cards" role="status"></p>
     </div>
     <div class="th-res-btns">

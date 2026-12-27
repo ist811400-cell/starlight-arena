@@ -64,7 +64,53 @@
       ],
       portal: [[[4.6, 9, 0.8]], [[19.4, 9, 0.8]], [[12, 4.6, 0.8]], [[12, 13.6, 0.8]]],
       pad: [[9.4, 6], [14.6, 6], [9.4, 12], [14.6, 12]].map(([x, y]) => [[x, y, 0.95]])
+    },
+    // 팀전 (38 x 24칸 — 랜덤 지형 변이 규칙용)
+    '38x24': {
+      swamp: mirror([[12.8, 7.6, 1.1], [14.0, 7.2, 0.9]], 38, 24),
+      wind: loop(19, 12, 7.8, 4.3, 0.82),
+      vent: [[13, 8], [25, 8], [13, 16], [25, 16], [19, 6], [19, 18]].map(([x, y]) => [[x, y, 1.2]]),
+      ventCount: 2,
+      ice: mirror([[13.4, 8.8, 1.15], [14.7, 9.2, 1.0], [12.6, 9.8, 0.85]], 38, 24),
+      portal: [[[7.2, 12, 0.85]], [[30.8, 12, 0.85]], [[19, 4.5, 0.85]], [[19, 19.5, 0.85]]],
+      pad: [[13, 12], [25, 12], [19, 5.5], [19, 18.5]].map(([x, y]) => [[x, y, 1.0]])
+    },
+    // 쇼다운 (48 x 36칸 — 랜덤 지형 변이 규칙용)
+    '48x36': {
+      swamp: mirror([[14.5, 11.5, 1.3], [16.0, 11.0, 1.1]], 48, 36),
+      wind: loop(24, 18, 11.5, 8.2, 0.92),
+      vent: [[16, 12], [32, 12], [16, 24], [32, 24], [24, 9], [24, 27]].map(([x, y]) => [[x, y, 1.3]]),
+      ventCount: 3,
+      ice: mirror([[14.8, 12.2, 1.35], [16.2, 11.6, 1.15], [13.8, 13.4, 0.95]], 48, 36),
+      portal: [[[10.5, 18, 0.92]], [[37.5, 18, 0.92]], [[24, 7.5, 0.92]], [[24, 28.5, 0.92]]],
+      pad: [[15, 18], [33, 18], [24, 10], [24, 26]].map(([x, y]) => [[x, y, 1.1]])
     }
+  };
+
+  // 두 점을 잇는 곧은 길
+  function lane(x0, x1, y, r) {
+    const n = Math.round(Math.abs(x1 - x0) / 0.4);
+    return Array.from({ length: n + 1 }, (_, i) => [x0 + ((x1 - x0) * i) / n, y, r]);
+  }
+  // 함께하기 팀전·쇼다운 지도마다 하나씩 있는 장치. 자리는 그 지도의 벽과 상자를 피해 잡았다 (server/raid_sim.js의 지도에서 land로 고른다)
+  const LANDS = {
+    // 쇼다운 '사방 수풀 미로' (48 x 36칸): 대각선으로 마주 보는 문끼리 짝
+    maze: { kind: 'portal', spots: [[[13.2, 9.6, 0.92]], [[34.8, 26.4, 0.92]], [[34.8, 9.6, 0.92]], [[13.2, 26.4, 0.92]]] },
+    // 쇼다운 '십자 요새 아레나': 피해서 다닐 수 있는 작은 얼음판. 마지막에 모이는 한가운데에는 두지 않는다
+    fortress: {
+      kind: 'ice',
+      spots: [
+        ...mirror([[13.7, 9.7, 1.05], [14.5, 10.6, 0.95], [13.1, 10.6, 0.6]], 48, 36),
+        [[22.5, 7.6, 0.95], [24, 7.9, 1.15], [25.5, 7.6, 0.95]],
+        [[22.5, 28.4, 0.95], [24, 28.1, 1.15], [25.5, 28.4, 0.95]],
+        [[11.6, 17, 0.9], [12, 18, 1.1], [11.6, 19, 0.9]],
+        [[36.4, 17, 0.9], [36, 18, 1.1], [36.4, 19, 0.9]]
+      ]
+    },
+    // 팀전 '쌍둥이 다리 격전지' (38 x 24칸): 위아래로 나란한 두 줄의 바람 다리
+    bridge: { kind: 'wind', open: true, spots: [lane(7, 31, 8.5, 0.68), lane(31, 7, 15.5, 0.68)] },
+    // 팀전 '비밀 수풀 정원': 정원 양쪽을 잇는 문. 두 팀에서 똑같이 멀다
+    garden: { kind: 'portal', spots: [[[10.6, 5.1, 0.85]], [[27.4, 18.9, 0.85]], [[27.4, 5.1, 0.85]], [[10.6, 18.9, 0.85]]] }
   };
 
   // 원들의 바깥선까지의 거리(px). 안쪽이면 음수. 이어진 자리는 매끈하게 붙인다
@@ -85,10 +131,18 @@
     const map = MAPS[`${cols}x${rows}`];
     if (!map || !stageNum) return null;
     const kind = KINDS[(Math.max(1, Math.floor(stageNum)) - 1) % KINDS.length];
-    const key = `${kind.id}:${cols}x${rows}`;
+    return build(`${kind.id}:${cols}x${rows}`, kind, map[kind.id], map.ventCount, false);
+  }
+  // 팀전·쇼다운 지도에 딸린 장치. 없는 지도면 null
+  function ofMap(land) {
+    const l = LANDS[land];
+    return l ? build(`map:${land}`, KINDS.find((k) => k.id === l.kind), l.spots, 0, !!l.open) : null;
+  }
+
+  function build(key, kind, spots, ventCount, open) {
     if (cache.has(key)) return cache.get(key);
     const blend = kind.id === 'wind' ? 0 : 26;
-    const blobs = map[kind.id].map((list) => {
+    const blobs = spots.map((list) => {
       const circles = list.map(([x, y, r]) => [x * TILE, y * TILE, r * TILE]);
       const box = [Infinity, Infinity, -Infinity, -Infinity];
       for (const [x, y, r] of circles) {
@@ -97,7 +151,7 @@
       }
       return { circles, box, x: circles[0][0], y: circles[0][1], r: circles[0][2] };
     });
-    const t = { ...kind, key, blobs, ventCount: map.ventCount };
+    const t = { ...kind, key, blobs, ventCount, open };
     t.dist = (blob, x, y) => blobDist(blob.circles, x, y, blend);
     // 발이 닿은 지형 덩어리의 번호. 없으면 -1
     t.at = (x, y) => {
@@ -125,14 +179,21 @@
     return pressing ? 30 : 40;
   }
 
+  // 쇼다운 독구름이 짝 가운데 하나라도 덮으면 두 문이 함께 닫힌다. gas: { inset, w, h } (없으면 늘 열림)
+  function gateShut(t, i, gas) {
+    if (!gas || !(gas.inset > 14) || !t || t.id !== 'portal') return false;
+    const e = TILE + gas.inset;
+    return [t.blobs[i], t.blobs[i ^ 1]].some((b) => b.x - b.r < e || b.x + b.r > gas.w - e || b.y - b.r < e || b.y + b.r > gas.h - e);
+  }
+
   // 별빛 문: 막 들어온 순간에만 짝이 되는 문의 자리를 돌려준다. who에 상태를 적어 둔다
-  function portalStep(t, who, dt) {
+  function portalStep(t, who, dt, gas) {
     if (who.portalRest > 0) who.portalRest -= dt;
     if (!t || t.id !== 'portal') return null;
     const i = t.at(who.x, who.y);
     const was = who.inPortal;
     who.inPortal = i >= 0;
-    if (i < 0 || was || who.portalRest > 0) return null;
+    if (i < 0 || was || who.portalRest > 0 || gateShut(t, i, gas)) return null;
     who.portalRest = PORTAL_REST;
     const to = t.blobs[i ^ 1];
     return { from: t.blobs[i], to };
@@ -151,7 +212,7 @@
     return out;
   }
 
-  const api = { get, speedMult, chargeRate, grip, portalStep, ventStep, info: (stageNum) => KINDS[(Math.max(1, Math.floor(stageNum || 1)) - 1) % KINDS.length], VENT };
+  const api = { get, ofMap, gateShut, speedMult, chargeRate, grip, portalStep, ventStep, info: (stageNum) => KINDS[(Math.max(1, Math.floor(stageNum || 1)) - 1) % KINDS.length], VENT };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) { root.Starlight = root.Starlight || {}; root.Starlight.Terrain = api; }
 })(typeof window !== 'undefined' ? window : null);

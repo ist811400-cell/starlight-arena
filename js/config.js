@@ -275,7 +275,7 @@ window.Starlight.CONFIG = {
     RESPAWN_TIME: 4.5,
     SPAWN_SHIELD_TIME: 2.5,
     // 쇼다운에서만 곱하는 캐릭터별 공격력 배율. 함께하기는 패시브가 있어 server/raid_sim.js의 ROYALE_POWER를 따로 쓴다
-    ROYALE_POWER: { splash: 0.82, spark: 1.15, bloom: 1.65, dash: 0.86, popo: 1.30, volt: 1.45, nabi: 1.05, snow: 1.55 },
+    ROYALE_POWER: { splash: 0.82, spark: 1.15, bloom: 1.65, dash: 0.86, popo: 1.30, volt: 1.45, nabi: 1.05, snow: 1.55, luna: 0.78 },
     // 볼트의 궁극기로 세우는 로봇 '너트': 체력, 서 있는 시간(초), 사거리, 쏘는 간격(초), 한 발의 공격력.
     // 함께하기는 server/raid_sim.js의 ROBOT 값을 함께 바꾼다
     ROBOT: { hp: 2600, radius: 20, sec: 8, secRaid: 12, range: 340, fireSec: 0.5, damage: 260 },
@@ -283,14 +283,14 @@ window.Starlight.CONFIG = {
     // 함께하기는 server/raid_sim.js의 같은 이름 값을 함께 바꾼다
     BLITZ: {
       sec: 5, chance: 0.10, quizChance: 0.10,
-      gap: { splash: 0.16, spark: 0.19, bloom: 0.19, dash: 0.16, popo: 0.22, volt: 0.26, nabi: 0.24, snow: 0.25 }
+      gap: { splash: 0.16, spark: 0.19, bloom: 0.19, dash: 0.16, popo: 0.22, volt: 0.26, nabi: 0.24, snow: 0.25, luna: 0.30 }
     },
     // 피버 별: 경기마다 한 번 가운데로 떨어진다. 팀전은 잡은 팀 모두, 쇼다운은 잡은 한 명이 별빛 난사를 한다 (초)
     // 앞선 팀이 잡으면 sec, 뒤진 팀이 잡으면 secBehind 동안 이어진다. 자리도 가운데에서 뒤진 팀 쪽으로 shift만큼 옮겨진다. 함께하기는 server/raid_sim.js의 같은 이름 값을 함께 바꾼다
     FEVER: { at: 45, warn: 5, sec: 5, secBehind: 7, shift: 250, atRoyale: 20, secRoyale: 3, life: 25 },
     // 보스전에서만 필살기에 곱하는 배율. 함께하기는 server/raid_sim.js의 같은 이름 값을 함께 바꾼다
     RAID_SUPER_BOOST: 1.6,
-    RAID_POWER: { popo: 1.5, nabi: 1.2, snow: 1.8 }, // 보스전에서만 곱하는 캐릭터별 공격력
+    RAID_POWER: { popo: 1.5, nabi: 1.2, snow: 1.8, luna: 1.3 }, // 보스전에서만 곱하는 캐릭터별 공격력
     // 보스전 블룸 꽃밭: 자주 못 쓰는 대신 하나하나가 오래가고 많이 회복시킨다 (초, 회복 배율).
     // 함께하기는 server/raid_sim.js의 같은 이름 값을 함께 바꾼다
     RAID_GARDEN_SEC: 8,

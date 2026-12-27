@@ -51,6 +51,8 @@ window.Starlight.TerrainArt = (() => {
     }
   };
 
+  const EDGE_COLOR = { swamp: '#2f2616', ice: '#1d5f9e' };
+
   function raster(ctx, t, b) {
     const x0 = Math.floor(b.box[0]), y0 = Math.floor(b.box[1]);
     const w = Math.ceil(b.box[2]) - x0, h = Math.ceil(b.box[3]) - y0;
@@ -58,16 +60,17 @@ window.Starlight.TerrainArt = (() => {
     c.width = w; c.height = h;
     const g = c.getContext('2d');
     const im = g.createImageData(w, h);
+    const edge = EDGE_COLOR[t.id] || '#2f2616';
+    const paint = PAINT[t.id];
+    const baseRgb = col(edge);
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
         const wx = x0 + x + 0.5, wy = y0 + y + 0.5;
         const d = t.dist(b, wx, wy);
         if (d > 1) continue;
         const i = (y * w + x) * 4;
-        const px = [0, 0, 0];
-        const edge = PAINT[t.id]([0, 0, 0], d, wx, wy);
-        over(px, edge, 1);
-        PAINT[t.id](px, d, wx, wy);
+        const px = [baseRgb[0], baseRgb[1], baseRgb[2]];
+        paint(px, d, wx, wy);
         im.data[i] = px[0]; im.data[i + 1] = px[1]; im.data[i + 2] = px[2]; im.data[i + 3] = 255 * inside(d, 0);
       }
     }
@@ -83,14 +86,14 @@ window.Starlight.TerrainArt = (() => {
   };
 
   // 옅은 민트빛 바람길. 테두리 없이 가장자리가 스르르 사라진다
-  function windBase(ctx, b) {
+  function windBase(ctx, b, i, open) {
     ctx.save();
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
     const road = (w, color) => {
       ctx.beginPath();
       b.circles.forEach((c, i) => (i ? ctx.lineTo(c[0], c[1]) : ctx.moveTo(c[0], c[1])));
-      ctx.closePath();
+      if (!open) ctx.closePath();
       ctx.lineWidth = w; ctx.strokeStyle = color; ctx.stroke();
     };
     for (let i = 0; i < 9; i++) road(b.r * 2 - i * 5, 'rgba(178, 246, 220, 0.105)');
@@ -189,7 +192,7 @@ window.Starlight.TerrainArt = (() => {
   // 바닥 그림에 한 번만 그려 둔다 (매 프레임 그리지 않는다)
   function drawBase(ctx, t) {
     if (!t) return;
-    t.blobs.forEach((b, i) => (BASE[t.id] ? BASE[t.id](ctx, b, i) : raster(ctx, t, b)));
+    t.blobs.forEach((b, i) => (BASE[t.id] ? BASE[t.id](ctx, b, i, t.open) : raster(ctx, t, b)));
   }
 
   const star = (ctx, x, y, s) => { // 네 갈래 반짝임
@@ -200,8 +203,28 @@ window.Starlight.TerrainArt = (() => {
     ctx.fill();
   };
 
-  // 살아 움직이는 부분만 매 프레임 그린다
-  function drawLive(ctx, t, time) {
+  // 곧은 바람길을 따라 흐르는 바람 줄기. 양 끝에서는 옅어진다
+  function windLane(ctx, cs, time, seed) {
+    const [x0, y] = cs[0], x1 = cs[cs.length - 1][0];
+    const len = Math.abs(x1 - x0), dir = Math.sign(x1 - x0), r = cs[0][2];
+    const n = Math.round(len / 90);
+    for (let i = 0; i < n; i++) {
+      const at = (i * 90 + time * 150 + rnd(i, seed, 3) * 50) % len;
+      const off = (rnd(i, seed, 1) - 0.5) * r * 1.3;
+      const show = Math.min(1, at / 160, (len - at) / 160) * (0.55 + 0.25 * Math.sin(time * 3 + i * 2));
+      const wave = (d) => y + off + Math.sin(d / 46 + i) * 4;
+      for (let k = 0; k < 6; k++) {
+        const a = at - 78 + k * 13;
+        if (a < 0) continue;
+        ctx.globalAlpha = Math.max(0, show) * (0.3 + k * 0.13);
+        ctx.lineWidth = 1.2 + k * 0.5;
+        ctx.beginPath(); ctx.moveTo(x0 + dir * a, wave(a)); ctx.lineTo(x0 + dir * (a + 13), wave(a + 13)); ctx.stroke();
+      }
+    }
+  }
+
+  // 살아 움직이는 부분만 매 프레임 그린다. shut(i)가 참이면 그 별빛 문은 닫힌 모습으로 그린다
+  function drawLive(ctx, t, time, shut) {
     if (!t) return;
     ctx.save();
     ctx.lineCap = 'round';
@@ -222,6 +245,9 @@ window.Starlight.TerrainArt = (() => {
           if (p < 0.75) disc(ctx, x - s * 0.35, y - s * 0.35, s * 0.22, '#f4f7cf');
         }
       }));
+    } else if (t.id === 'wind' && t.open) {
+      ctx.strokeStyle = '#ffffff';
+      t.blobs.forEach((b, i) => windLane(ctx, b.circles, time, i));
     } else if (t.id === 'wind') {
       // 길을 따라 흐르는 바람 줄기. 뒤로 갈수록 가늘어진다
       const cs = t.blobs[0].circles;
@@ -269,6 +295,13 @@ window.Starlight.TerrainArt = (() => {
       t.blobs.forEach((b, i) => {
         const g = GATE[i >> 1];
         const R = b.r - 13;
+        if (shut && shut(i)) { // 독구름에 덮여 닫힌 문
+          ctx.globalAlpha = 1;
+          disc(ctx, b.x, b.y, b.r, '#2b2a4a');
+          disc(ctx, b.x, b.y, b.r - 7, '#4a4868');
+          disc(ctx, b.x, b.y, b.r - 12, '#383653');
+          return;
+        }
         ctx.lineCap = 'butt';
         for (const [w, color, alpha] of [[7, g[0], 0.35], [4, '#ffffff', 0.85]]) {
           ctx.strokeStyle = color;

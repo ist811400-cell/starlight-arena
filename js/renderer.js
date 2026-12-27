@@ -210,6 +210,11 @@ window.Starlight.Renderer = class GameRenderer {
       const foe = !engine.player || a.team !== engine.player.team;
       window.Starlight.FX.drawHookLane(ctx, { x: a.x, y: a.y, tx: a.hook.x, ty: a.hook.y, angle: a.hook.angle, foe, alpha: foe || a.isPlayer ? 1 : 0.5 }, engine.time);
     }
+    for (const a of engine.actors) {
+      if (!a.lunaCast || a.dead) continue;
+      const foe = !engine.player || a.team !== engine.player.team;
+      window.Starlight.FX.drawLunaLane(ctx, { x: a.x, y: a.y, angle: a.lunaCast.angle, len: a.char.superRange, foe, alpha: foe || a.isPlayer ? 1 : 0.5 }, engine.time);
+    }
     this.drawCrates(ctx, engine);
     this.drawAimPreview(ctx, engine, input);
     this.drawLeapLandingTargets(ctx, engine);
@@ -714,6 +719,7 @@ window.Starlight.Renderer = class GameRenderer {
     ctx.save();
     ctx.translate(p.x, p.y);
     window.Starlight.FX.cutArt(ch.id); // 궁극기 얼굴 그림을 미리 불러 둔다
+    if (!this.lunaArtAsked) { this.lunaArtAsked = true; window.Starlight.FX.loadLunaArt(); }
     if (engine.superSpotAt) {
       const s = this.superSpot || (this.superSpot = { x: engine.superSpotAt.x - p.x, y: engine.superSpotAt.y - p.y });
       s.x += (engine.superSpotAt.x - p.x - s.x) * 0.2;

@@ -97,15 +97,70 @@ window.Starlight.MPRenderer = class MPRenderer {
     this.lastSnapAt = 0;
     this.lastSnapAngDeg = 1;
     this.time = 0;
+    this._cachedCrates = [];
+    this._cachedBossSpec = null;
 
     this.resize();
   }
 
-  // 새 경기가 시작되면 필살기 최고 기록을 지운다
+  // 경량 압축 스냅샷(prT/pal 튜플, 생략된 cr/b.spec/빈 배열)을 기존 렌더러·HUD 포맷으로 투명 복원
+  hydrateSnap(snap) {
+    if (!snap || snap._hydrated) return snap;
+    snap._hydrated = true;
+    if (snap.cr !== undefined) {
+      this._cachedCrates = snap.cr;
+    } else {
+      snap.cr = this._cachedCrates;
+    }
+    if (snap.b) {
+      if (snap.b.spec) this._cachedBossSpec = snap.b.spec;
+      else if (this._cachedBossSpec) snap.b.spec = this._cachedBossSpec;
+    }
+    if (!snap.pr) {
+      if (Array.isArray(snap.prT)) {
+        const pal = snap.pal || [];
+        const out = new Array(snap.prT.length);
+        for (let i = 0; i < snap.prT.length; i++) {
+          const t = snap.prT[i];
+          out[i] = {
+            id: t[0], x: t[1], y: t[2], a: t[3], r: t[4],
+            c: pal[t[5]] || '#38bdf8', g: pal[t[6]] || '#bae6fd', sh: pal[t[7]] || 'orb',
+            tm: t[8], ow: t[9] || null, pg: t[10]
+          };
+        }
+        snap.pr = out;
+      } else {
+        snap.pr = [];
+      }
+    }
+    if (!snap.mn) snap.mn = [];
+    if (!snap.lb) snap.lb = [];
+    if (!snap.zn) snap.zn = [];
+    if (!snap.tg) snap.tg = [];
+    if (!snap.pk) snap.pk = [];
+    if (!snap.ev) snap.ev = [];
+    if (!snap.pl) snap.pl = [];
+    for (let i = 0; i < snap.pl.length; i++) {
+      const p = snap.pl[i];
+      if (p.qc === undefined) p.qc = 0;
+      if (p.z === undefined) p.z = 0;
+      if (p.rp === undefined) p.rp = 0;
+      if (p.kl === undefined) p.kl = 0;
+      if (p.ps === undefined) p.ps = 0;
+      if (p.an === undefined) p.an = 0;
+      if (p.qk === undefined) p.qk = 0;
+      if (p.cc === undefined) p.cc = 0;
+    }
+    return snap;
+  }
+
+  // 새 경기가 시작되면 필살기 최고 기록과 스냅샷 캐시를 초기화한다
   resetMatch() {
     this.superTotal = null;
     this.superBest = 0;
     this._castRec = null;
+    this._cachedCrates = [];
+    this._cachedBossSpec = null;
   }
 
   // 팀전에서 상대 팀인지
@@ -118,6 +173,7 @@ window.Starlight.MPRenderer = class MPRenderer {
     this.staticCache = null;
     this.staticCacheKey = '';
     if (info) {
+      window.Starlight.ArenaLook.getTiles(this._look()); // 이 지도의 바닥 그림을 미리 불러온다
       this.camera.x = info.worldWidth / 2;
       this.camera.y = info.worldHeight / 2;
     }
@@ -287,11 +343,11 @@ window.Starlight.MPRenderer = class MPRenderer {
   }
 
   // 스테이지/테마/타일시트 변경 시 바닥 타일 + 고정 벽을 OffscreenCanvas에 1회만 미리 그려 캐싱!
-  _ensureStaticLayer(theme, stageNum = 1) {
+  _ensureStaticLayer(theme, stageNum = 1, trm = 0) {
     if (!this.mapInfo) return null;
     const { worldWidth, worldHeight } = this.mapInfo;
     const tv = window.Starlight.Sprites ? window.Starlight.Sprites.getTileSheetVersion() : 0;
-    const key = `${theme.id}:${stageNum}:${tv}:${worldWidth}x${worldHeight}`;
+    const key = `${theme.id}:${stageNum}:${trm}:${tv}:${worldWidth}x${worldHeight}:${this.mapInfo.mapName || ''}`;
     if (this.staticCache && this.staticCacheKey === key) return this.staticCache;
 
     let off = null;
@@ -308,7 +364,7 @@ window.Starlight.MPRenderer = class MPRenderer {
 
     this._drawFloor(octx, theme, stageNum);
     if (theme.id === 'team') this._drawTeamSides(octx);
-    window.Starlight.TerrainArt.drawBase(octx, this._terrainOf(stageNum));
+    window.Starlight.TerrainArt.drawBase(octx, this._terrainOf(stageNum, trm));
     this._drawFixedWalls(octx, theme, stageNum);
     this.staticCache = off;
     this.staticCacheKey = key;
@@ -354,6 +410,100 @@ window.Starlight.MPRenderer = class MPRenderer {
     this._drawStarShape(ctx, 0, 0, 5, 12 + pulse * 2, 5.5);
     ctx.fill();
     ctx.restore();
+  }
+
+  // 거점 점령전의 거점: 왼쪽 반은 파랑 팀, 오른쪽 반은 빨강 팀의 점령도가 아래에서 위로 차오른다
+  _drawCaptureZones(ctx, snap) {
+    const tw = snap.tw;
+    if (!tw || !tw.zn) return;
+    const BLUE = '#2f9cf4';
+    const RED = '#fb5b74';
+    const view = this.zoneView && this.zoneView.length === tw.zn.length ? this.zoneView : (this.zoneView = tw.zn.map((z) => ({ b: z[3], r: z[4], fight: 0 })));
+    tw.zn.forEach(([x, y, r, b, red, state], i) => {
+      const v = view[i];
+      if (b < v.b - 5 || red < v.r - 5) { v.b = b; v.r = red; } // 새 경기
+      v.b += (b - v.b) * 0.12;
+      v.r += (red - v.r) * 0.12;
+      const fight = state === 3;
+      v.fight += ((fight ? 1 : 0) - v.fight) * 0.15;
+      const own = state === 1 || state === 4 ? BLUE : (state === 2 || state === 5 ? RED : null);
+      const beat = 0.5 + 0.5 * Math.sin(this.time * (fight ? 11 : 3.4));
+      ctx.save();
+      ctx.translate(x, y);
+      // 바닥 색: 차지한 팀의 색, 다투는 중에는 두 색이 반반
+      if (fight) {
+        ctx.fillStyle = `rgba(47, 156, 244, ${0.2 + beat * 0.08})`;
+        ctx.beginPath(); ctx.arc(0, 0, r, Math.PI / 2, -Math.PI / 2); ctx.fill();
+        ctx.fillStyle = `rgba(251, 91, 116, ${0.2 + (1 - beat) * 0.08})`;
+        ctx.beginPath(); ctx.arc(0, 0, r, -Math.PI / 2, Math.PI / 2); ctx.fill();
+      } else {
+        ctx.fillStyle = own ? own : '#ffffff';
+        ctx.globalAlpha = own ? 0.2 + beat * 0.07 : 0.14;
+        ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+        if (state === 1 || state === 2) {
+          // 점령하는 동안 안쪽으로 모이는 빛
+          for (let n = 0; n < 2; n++) {
+            const t = (this.time * 0.55 + n * 0.5) % 1;
+            ctx.globalAlpha = 0.22 * Math.sin(t * Math.PI);
+            ctx.lineWidth = 12;
+            ctx.strokeStyle = own;
+            ctx.beginPath(); ctx.arc(0, 0, r * (1 - t * 0.8), 0, Math.PI * 2); ctx.stroke();
+          }
+        }
+        ctx.globalAlpha = 1;
+      }
+      // 테두리와 점령도
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#2a2752'; ctx.lineWidth = 19;
+      ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = '#e9e6ff'; ctx.lineWidth = 12;
+      ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke();
+      const gap = 0.05;
+      const half = Math.PI - gap * 2;
+      ctx.lineWidth = 12;
+      if (v.b > 0.5) { ctx.strokeStyle = BLUE; ctx.beginPath(); ctx.arc(0, 0, r, Math.PI / 2 + gap, Math.PI / 2 + gap + half * Math.min(1, v.b / 100)); ctx.stroke(); }
+      if (v.r > 0.5) { ctx.strokeStyle = RED; ctx.beginPath(); ctx.arc(0, 0, r, Math.PI / 2 - gap, Math.PI / 2 - gap - half * Math.min(1, v.r / 100), true); ctx.stroke(); }
+      ctx.strokeStyle = '#2a2752'; ctx.lineWidth = 7; ctx.lineCap = 'butt';
+      for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(0, s * (r - 10)); ctx.lineTo(0, s * (r + 10)); ctx.stroke(); }
+
+      // 가운데 깃발
+      ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      ctx.fillStyle = 'rgba(30, 27, 75, 0.3)';
+      ctx.beginPath(); ctx.ellipse(0, 24, 30, 11, 0, 0, Math.PI * 2); ctx.fill();
+      if (fight) ctx.rotate(Math.sin(this.time * 26) * 0.07);
+      const cloth = own || (fight ? (beat > 0.5 ? BLUE : RED) : '#ffffff');
+      ctx.strokeStyle = '#2a2136'; ctx.lineWidth = 11;
+      ctx.beginPath(); ctx.moveTo(-13, 24); ctx.lineTo(-13, -44); ctx.stroke();
+      ctx.strokeStyle = '#f2ab2e'; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.moveTo(-13, 24); ctx.lineTo(-13, -44); ctx.stroke();
+      const w = Math.sin(this.time * 5) * 3.5;
+      ctx.beginPath();
+      ctx.moveTo(-10, -43);
+      ctx.quadraticCurveTo(8, -49 + w, 32, -41 - w);
+      ctx.lineTo(25, -27 - w * 0.4);
+      ctx.lineTo(32, -12 - w);
+      ctx.quadraticCurveTo(8, -20 + w, -10, -14);
+      ctx.closePath();
+      ctx.strokeStyle = '#2a2136'; ctx.lineWidth = 6; ctx.stroke();
+      ctx.fillStyle = cloth; ctx.fill();
+      this._drawStarShape(ctx, 7, -29, 5, 8.5, 4);
+      ctx.fillStyle = cloth === '#ffffff' ? '#f2ab2e' : '#ffffff'; ctx.fill();
+      ctx.restore();
+
+      {
+        // 거점 안에도 두 팀의 점령도를 적는다
+        const one = tw.zn.length === 1;
+        ctx.save();
+        ctx.font = `900 ${one ? 30 : 23}px ${GF}`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.lineJoin = 'round'; ctx.lineWidth = 7; ctx.strokeStyle = '#1e1b4b';
+        for (const [dx, val, col] of [[one ? -48 : -36, b, '#8fd6ff'], [one ? 48 : 36, red, '#ffb0bb']]) {
+          ctx.strokeText(`${val}%`, x + dx, y + 54);
+          ctx.fillStyle = col; ctx.fillText(`${val}%`, x + dx, y + 54);
+        }
+        ctx.restore();
+      }
+    });
   }
 
   // 오늘의 별: 지난 판에서 가장 활약한 학생의 머리 위에서 반짝인다
@@ -452,10 +602,24 @@ window.Starlight.MPRenderer = class MPRenderer {
     this.localMy = my;
   }
 
-  // 지금 단계의 지형 (보스전 지도에서만)
-  _terrainOf(stageNum) {
+  // 바닥 분위기의 이름. 팀전·쇼다운은 지도마다 다르다
+  _look() {
+    return this.mapInfo.look || this.mapInfo.mode;
+  }
+
+  // 독구름이 덮은 별빛 문인지
+  _gateShut(snap) {
+    if (!snap.si || snap.gm !== 'br') return null;
+    const gas = { inset: snap.si, w: this.mapInfo.worldWidth, h: this.mapInfo.worldHeight };
+    return (i) => window.Starlight.Terrain.gateShut(this._terrainOf(1, snap.trm || 0), i, gas);
+  }
+
+  // 지금 단계의 지형 (보스전 기본 지형, 팀전·쇼다운 지도의 장치, 랜덤 지형 변이 trm)
+  _terrainOf(stageNum, trm = 0) {
     const m = this.mapInfo;
-    return m && m.mode === 'boss_raid' ? window.Starlight.Terrain.get(stageNum || 1, m.cols, m.rows) : null;
+    if (!m) return null;
+    if (trm > 0) return window.Starlight.Terrain.get(trm, m.cols, m.rows);
+    return m.mode === 'boss_raid' ? window.Starlight.Terrain.get(stageNum || 1, m.cols, m.rows) : window.Starlight.Terrain.ofMap(m.land);
   }
 
   predictAdvance(now) {
@@ -523,7 +687,7 @@ window.Starlight.MPRenderer = class MPRenderer {
     this.lastSnapAt = now;
     if (this.spectateMode || !this.myPlayerId || !this.mapInfo) return;
     const me = (snap.pl || []).find((p) => p.id === this.myPlayerId);
-    this.terrain = snap.b ? this._terrainOf(snap.stg) : null;
+    this.terrain = (snap.b || snap.trm || this.mapInfo.land) ? this._terrainOf(snap.stg, snap.trm || 0) : null;
     this.holes = snap.mv && snap.mv.s === 'dragon' ? { style: 'dragon', items: snap.mv.i } : null;
     const free = me && snap.st === 'playing' && !(snap.cd > 0) && !(snap.df > 0)
       && !me.tr && !me.sb && !me.el && !me.fm && me.ak > 0 && me.sv > 0;
@@ -1018,7 +1182,7 @@ window.Starlight.MPRenderer = class MPRenderer {
 
   screenToWorld(sx, sy) {
     if (!this.mapInfo || this.spectateMode) return { x: sx, y: sy };
-    const cam = this._getCameraOrigin();
+    const cam = this._getCameraOrigin(false);
     return {
       x: (sx - this.width / 2) / cam.zoom + cam.centerX,
       y: (sy - this.height / 2) / cam.zoom + cam.centerY
@@ -1028,10 +1192,12 @@ window.Starlight.MPRenderer = class MPRenderer {
   // 화면에서 내 캐릭터가 있는 자리 (교사 화면은 null)
   _myScreenPos() {
     const me = this.spectateMode ? null : this.interpPlayers.get(this.myPlayerId);
-    if (!me) return null;
-    const o = this.screenToWorld(0, 0);
-    const k = this.screenToWorld(1, 0).x - o.x;
-    return { x: (me.x - o.x) / k, y: (me.y - o.y) / k };
+    if (!me || !this.mapInfo) return null;
+    const cam = this._getCameraOrigin(false);
+    return {
+      x: (me.x - cam.centerX) * cam.zoom + this.width / 2,
+      y: (me.y - cam.centerY) * cam.zoom + this.height / 2
+    };
   }
 
   _getWidescreenZoom() {
@@ -1039,11 +1205,13 @@ window.Starlight.MPRenderer = class MPRenderer {
     return (this.width / Math.max(1, this.height)) >= 1.55 ? 1.08 : 1.0;
   }
 
-  _getCameraOrigin() {
+  _getCameraOrigin(useShake = true) {
     const ww = this.mapInfo ? this.mapInfo.worldWidth : 1792;
     const wh = this.mapInfo ? this.mapInfo.worldHeight : 1344;
     const brZoom = (!this.spectateMode && this.mapInfo && this.mapInfo.mode && this.mapInfo.mode !== 'boss_raid') ? 1.06 : 1.0;
-    const zoom = (this.cameraZoom || 1) * this._getWidescreenZoom() * brZoom;
+    // Ctrl+- 브라우저 축소나 대형 모니터로 맵 전체를 훔쳐보는 시야(FOV) 불공정 차단
+    const fovNorm = this.spectateMode ? 1.0 : Math.max(1.0, this.width / 1500, this.height / 820);
+    const zoom = (this.cameraZoom || 1) * this._getWidescreenZoom() * brZoom * fovNorm;
     const viewW = this.width / zoom;
     const viewH = this.height / zoom;
     let centerX = this.camera.x;
@@ -1056,7 +1224,7 @@ window.Starlight.MPRenderer = class MPRenderer {
     centerY = minY > maxY ? (minY + maxY) / 2 : Math.max(minY, Math.min(maxY, centerY));
     centerX += this.kickX;
     centerY += this.kickY;
-    if (this.shake > 0.2) {
+    if (useShake && this.shake > 0.2) {
       centerX += (Math.random() - 0.5) * this.shake;
       centerY += (Math.random() - 0.5) * this.shake;
     }
@@ -1100,9 +1268,9 @@ window.Starlight.MPRenderer = class MPRenderer {
     // 150ms 보스 대미지 합산 버킷 갱신
     this._flushBossDamageBuckets(dt);
 
-    // 16.7Hz 스냅샷 -> 60fps 부드러운 선형 보간(Lerp) 계수
-    const lerpRate = Math.min(1, dt * 15);
-    const projLerp = Math.min(1, dt * 22);
+    // 16.7Hz 스냅샷 -> 30~60fps 프레임 독립적 부드러운 지수 보간 계수
+    const lerpRate = 1 - Math.exp(-15 * dt);
+    const projLerp = 1 - Math.exp(-20 * dt);
     const springDecay = Math.pow(0.012, dt);
     if (this.bossSquashTimer > 0) {
       this.bossSquashTimer = Math.max(0, this.bossSquashTimer - dt);
@@ -1335,26 +1503,29 @@ window.Starlight.MPRenderer = class MPRenderer {
     }
     for (const id of this.interpIgloos.keys()) if (!seenIgloos.has(id)) this.interpIgloos.delete(id);
 
-    // 4) 투사체 속도 외삽 + 부드러운 스프링 보간 (16.7Hz 스냅샷에서도 60fps 매끄럽고 뚝뚝 끊김 없는 탄환 비행!)
+    // 4) 투사체 속도 외삽 + 부드러운 스프링 보간 (Wi-Fi 지터 시 실제 스냅샷 간격으로 속도 보정해 탄환 튐 방지!)
     const seenProjs = new Set();
+    const nowProj = performance.now();
     for (const pr of snap.pr || []) {
       if (!pr.id) continue;
       seenProjs.add(pr.id);
       let ipr = this.interpProjectiles.get(pr.id);
       if (!ipr || Math.hypot(pr.x - ipr.x, pr.y - ipr.y) > 260) {
-        ipr = { x: pr.x, y: pr.y, lastSx: pr.x, lastSy: pr.y, vx: 0, vy: 0 };
+        ipr = { x: pr.x, y: pr.y, lastSx: pr.x, lastSy: pr.y, lastTs: nowProj, vx: 0, vy: 0 };
         this.interpProjectiles.set(pr.id, ipr);
       } else {
         if (pr.x !== ipr.lastSx || pr.y !== ipr.lastSy) {
-          ipr.vx = (pr.x - ipr.lastSx) * 16.5;
-          ipr.vy = (pr.y - ipr.lastSy) * 16.5;
+          const snapDt = Math.max(0.045, Math.min(0.32, (nowProj - (ipr.lastTs || nowProj)) / 1000));
+          ipr.vx = (pr.x - ipr.lastSx) / snapDt;
+          ipr.vy = (pr.y - ipr.lastSy) / snapDt;
           ipr.lastSx = pr.x;
           ipr.lastSy = pr.y;
+          ipr.lastTs = nowProj;
         }
         ipr.x += ipr.vx * dt;
         ipr.y += ipr.vy * dt;
-        ipr.x += (pr.x - ipr.x) * Math.min(1, dt * 18);
-        ipr.y += (pr.y - ipr.y) * Math.min(1, dt * 18);
+        ipr.x += (pr.x - ipr.x) * projLerp;
+        ipr.y += (pr.y - ipr.y) * projLerp;
       }
     }
     for (const id of this.interpProjectiles.keys()) if (!seenProjs.has(id)) this.interpProjectiles.delete(id);
@@ -1471,8 +1642,9 @@ window.Starlight.MPRenderer = class MPRenderer {
 
     // 정적 바닥 타일 + 고정 벽 OffscreenCanvas 캐시 1회 복사!
     const stageNum = snap.stg || 1;
-    window.Starlight.ArenaOutside.draw(ctx, this.mapInfo.mode, stageNum, this.mapInfo.worldWidth, this.mapInfo.worldHeight);
-    const staticLayer = this._ensureStaticLayer(theme, stageNum);
+    const trm = snap.trm || 0;
+    window.Starlight.ArenaOutside.draw(ctx, this._look(), stageNum, this.mapInfo.worldWidth, this.mapInfo.worldHeight);
+    const staticLayer = this._ensureStaticLayer(theme, stageNum, trm);
     if (staticLayer) {
       ctx.drawImage(staticLayer, 0, 0);
     } else {
@@ -1480,7 +1652,10 @@ window.Starlight.MPRenderer = class MPRenderer {
       this._drawFixedWalls(ctx, theme, stageNum);
     }
 
-    if (snap.b) window.Starlight.TerrainArt.drawLive(ctx, this._terrainOf(stageNum), this.time);
+    const activeTerrain = (snap.b || trm || this.mapInfo.land) ? this._terrainOf(stageNum, trm) : null;
+    if (activeTerrain) window.Starlight.TerrainArt.drawLive(ctx, activeTerrain, this.time, this._gateShut(snap));
+    if (!this.lunaArtAsked) { this.lunaArtAsked = true; window.Starlight.FX.loadLunaArt(); }
+    this._drawCaptureZones(ctx, snap);
     this._drawDecals(ctx, dt);
     this._drawZones(ctx, snap, isDeg);
     this._drawFloorAttack(ctx, snap);
@@ -1516,6 +1691,13 @@ window.Starlight.MPRenderer = class MPRenderer {
       if (!ip || !ip.hook) continue;
       const foe = this._isShotFoe(snap, p);
       window.Starlight.FX.drawHookLane(ctx, { x: ip.x, y: ip.y, tx: p.hk[2], ty: p.hk[3], angle: ip.hook.a, foe, alpha: p.id === this.myPlayerId || foe || this.spectateMode ? 1 : 0.5 }, this.time);
+    }
+    for (const p of snap.pl || []) {
+      const ip = p.ln !== undefined && !p.el ? this.interpPlayers.get(p.id) : null;
+      if (!ip) continue;
+      const foe = this._isShotFoe(snap, p);
+      const mine = p.id === this.myPlayerId;
+      window.Starlight.FX.drawLunaLane(ctx, { x: ip.x, y: ip.y, angle: mine && aimInput ? aimInput.angle : this._angToRad(p.ln, true), len: window.Starlight.getCharacterById('luna').superRange, foe, alpha: mine || foe || this.spectateMode ? 1 : 0.5 }, this.time);
     }
     this._drawCrates(ctx, snap, stageNum);
     this._drawStarSpring(ctx, snap);
@@ -1661,9 +1843,82 @@ window.Starlight.MPRenderer = class MPRenderer {
     }
     if (this.superTotal) window.Starlight.FX.drawSuperTotal(ctx, this.width, this.height, this.superTotal);
     if (isTeam && meRow && meRow.el && meRow.rs && this.myFallHold < 0.8) this._drawRespawnNotice(ctx, meRow);
+    this._drawZoneWin(ctx, snap, dt, meRow);
     if (window.Starlight.FX) {
       window.Starlight.FX.drawStartCountdown(ctx, this.width, this.height, snap.st === 'playing' ? this.startCd : 0, this.goTimer);
+      this._drawMapTitle(ctx, snap, dt);
     }
+  }
+
+  // 거점 점령전: 승부가 난 순간 어느 팀이 몇 대 몇으로 이겼는지 크게 보여 준다
+  _drawZoneWin(ctx, snap, dt, me) {
+    const tw = snap.tw;
+    if (!tw || !tw.w) { this.zoneWinAge = 0; return; }
+    const age = this.zoneWinAge = (this.zoneWinAge || 0) + dt;
+    const W = this.width, H = this.height;
+    const u = Math.min(W / 760, H / 560, 1.5);
+    const col = tw.w === 1 ? ['#4aa8f5', '#1f58b8'] : (tw.w === 2 ? ['#ff7a80', '#b8263f'] : ['#8b7bea', '#4a3aa8']);
+    const inn = Math.min(1, age / 0.28);
+    const pop = inn < 1 ? 1.7 - 0.7 * inn * inn : 1 + Math.max(0, 0.5 - age) * 0.12;
+    ctx.save();
+    ctx.fillStyle = `rgba(18, 14, 52, ${0.5 * inn})`;
+    ctx.fillRect(0, 0, W, H);
+    ctx.translate(W / 2, H * 0.47);
+    ctx.scale(u, u);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+    const word = (t, x, y, size, fill, lw = size * 0.24) => {
+      ctx.font = `900 ${size}px ${GF}`;
+      ctx.lineWidth = lw; ctx.strokeStyle = '#1b1838'; ctx.strokeText(t, x, y);
+      ctx.fillStyle = fill; ctx.fillText(t, x, y);
+    };
+    // 이긴 팀 색 띠
+    ctx.save();
+    ctx.globalAlpha = inn;
+    ctx.scale(pop, pop);
+    const ribbon = (g, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(-318 - g, -62 - g); ctx.lineTo(318 + g, -62 - g); ctx.lineTo(288 + g, 0); ctx.lineTo(318 + g, 62 + g); ctx.lineTo(-318 - g, 62 + g); ctx.lineTo(-288 - g, 0); ctx.closePath(); ctx.fill(); };
+    ctx.translate(0, -62);
+    ribbon(9, '#1b1838'); ribbon(5, '#ffc83a');
+    const g = ctx.createLinearGradient(0, -62, 0, 62);
+    g.addColorStop(0, col[0]); g.addColorStop(1, col[1]);
+    ribbon(0, g);
+    word(tw.w === 3 ? '무승부!' : `${tw.w === 1 ? '파랑 팀' : '빨강 팀'} 승리!`, 0, 3, 74, '#ffffff', 15);
+    ctx.restore();
+    // 두 팀의 점령도 막대: 가운데 깃발(100%)을 향해 차오른다
+    const k = Math.max(0, Math.min(1, (age - 0.35) / 0.6));
+    if (k > 0) {
+      const e = 1 - (1 - k) * (1 - k);
+      ctx.globalAlpha = Math.min(1, k * 3);
+      const bar = (dir, v, c) => {
+        const w = 236;
+        ctx.save();
+        ctx.scale(dir, 1);
+        ctx.fillStyle = '#1b1838'; ctx.fillRect(-w - 38, 46, w + 10, 40);
+        ctx.fillStyle = '#4b4780'; ctx.fillRect(-w - 33, 51, w, 30);
+        ctx.fillStyle = c; ctx.fillRect(-w - 33, 51, w * Math.min(1, v / 100) * e, 30);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.28)'; ctx.fillRect(-w - 33, 51, w * Math.min(1, v / 100) * e, 10);
+        ctx.restore();
+        word(`${Math.round(v * e)}%`, dir * -168, 67, 46, '#ffffff', 11);
+      };
+      bar(1, tw.b, '#4aa8f5');
+      bar(-1, tw.r, '#ff6b78');
+      this._drawStarShape(ctx, 0, 66, 5, 27, 13);
+      ctx.strokeStyle = '#1b1838'; ctx.lineWidth = 9; ctx.stroke(); ctx.fillStyle = '#ffd84d'; ctx.fill();
+      const myTm = me ? me.tm : 0;
+      const gap = Math.abs(tw.b - tw.r);
+      const why = tw.w === 3 ? '두 팀이 똑같이 점령했어요' : (Math.max(tw.b, tw.r) >= 100 ? '거점을 100% 점령했어요!' : (gap ? `시간 끝! ${gap}% 더 점령했어요` : '점령은 같고, 처치 수에서 앞섰어요'));
+      word(myTm && tw.w !== 3 ? `${why} ${myTm === tw.w ? '우리 팀 최고!' : '우리도 잘 싸웠어요!'}` : why, 0, 122, 25, '#ffe58a', 8);
+    }
+    ctx.restore();
+  }
+
+  // 팀전·쇼다운: 세는 동안 이번 지도의 이름과 한 줄 설명
+  _drawMapTitle(ctx, snap, dt) {
+    const m = this.mapInfo;
+    const counting = snap.st === 'playing' && this.startCd > 0;
+    if (!m || m.mode === 'boss_raid' || !(counting || this.goTimer > 0)) { this.titleAge = 0; return; }
+    this.titleAge = (this.titleAge || 0) + dt;
+    const tip = snap.trm ? `이번 판 지형: ${window.Starlight.Terrain.info(snap.trm).name}` : m.tip;
+    window.Starlight.FX.drawMapTitle(ctx, this.width, this.height, m.mapName, tip, this.titleAge, counting ? 1 : Math.min(1, this.goTimer / 0.4));
   }
 
   _drawSideVignette(ctx) {
@@ -1687,7 +1942,7 @@ window.Starlight.MPRenderer = class MPRenderer {
   _drawFloor(ctx, theme, stageNum = 1) {
     const { tileSize, cols, rows, worldWidth, worldHeight } = this.mapInfo;
     const Sprites = window.Starlight.Sprites;
-    const sheet = window.Starlight.ArenaLook.getTiles(this.mapInfo.mode, stageNum);
+    const sheet = window.Starlight.ArenaLook.getTiles(this._look(), stageNum);
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
         const x = c * tileSize, y = r * tileSize;
@@ -1709,7 +1964,7 @@ window.Starlight.MPRenderer = class MPRenderer {
         }
       }
     }
-    if (sheet) window.Starlight.ArenaLook.drawDeco(ctx, this.mapInfo.mode, this.mapInfo, stageNum);
+    if (sheet) window.Starlight.ArenaLook.drawDeco(ctx, this._look(), this.mapInfo, stageNum);
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
     ctx.lineWidth = 4;
     ctx.beginPath(); ctx.arc(worldWidth / 2, worldHeight / 2, 180, 0, Math.PI * 2); ctx.stroke();
@@ -1719,7 +1974,7 @@ window.Starlight.MPRenderer = class MPRenderer {
   // 고정 벽(좌하 0,1) + 반투명 사각 접지 그림자 OffscreenCanvas 1회 캐싱!
   _drawFixedWalls(ctx, theme, stageNum = 1) {
     const { tileSize, cols, rows, grid } = this.mapInfo;
-    const sheet = window.Starlight.ArenaLook.getTiles(this.mapInfo.mode, stageNum);
+    const sheet = window.Starlight.ArenaLook.getTiles(this._look(), stageNum);
     if (sheet) { window.Starlight.ArenaLook.drawWalls(ctx, sheet, this.mapInfo); return; }
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
@@ -1738,7 +1993,7 @@ window.Starlight.MPRenderer = class MPRenderer {
   _drawCrates(ctx, snap, stageNum = 1) {
     const { tileSize } = this.mapInfo;
     const Sprites = window.Starlight.Sprites;
-    const sheet = window.Starlight.ArenaLook.getTiles(this.mapInfo.mode, stageNum);
+    const sheet = window.Starlight.ArenaLook.getTiles(this._look(), stageNum);
     const isBR = snap && snap.gm === 'br';
     for (const cr of snap.cr || []) {
       const x = cr[0] * tileSize, y = cr[1] * tileSize;
@@ -1812,7 +2067,7 @@ window.Starlight.MPRenderer = class MPRenderer {
     const sway = Math.sin(this.time * 2.2) * 1.6;
     const me = this.myPlayerId ? this.interpPlayers.get(this.myPlayerId) : null;
     const Sprites = window.Starlight.Sprites;
-    const sheet = window.Starlight.ArenaLook.getTiles(this.mapInfo.mode, stageNum);
+    const sheet = window.Starlight.ArenaLook.getTiles(this._look(), stageNum);
     for (let r = 0; r < rows; r++) {
       const cy = (r + 0.5) * tileSize;
       if (cull && (cy < cull.minY || cy > cull.maxY)) continue;
@@ -1938,27 +2193,6 @@ window.Starlight.MPRenderer = class MPRenderer {
     if (ch) window.Starlight.BossCharge.draw(ctx, ch, ch.p / 100, this.time);
   }
 
-  // 자동 조준일 때의 조준선: 마우스가 아니라 서버가 실제로 겨누는 쪽을 따라간다
-  _autoAimGuide(snap, me, ch) {
-    const to = this._angToRad(me.a, !!snap.angDeg);
-    const now = performance.now();
-    const step = Math.min(1, ((now - (this.autoAimTs || now)) / 1000) * 20);
-    this.autoAimTs = now;
-    const cur = this.autoAimAngle ?? to;
-    this.autoAimAngle = cur + Math.atan2(Math.sin(to - cur), Math.cos(to - cur)) * step;
-    // 던지는 공격은 겨눈 상대가 있는 곳까지만 그린다
-    let dist = Infinity;
-    const rivals = snap.gm === 'raid' ? [] : (snap.pl || []).filter((p) => p.id !== me.id && !p.el && (!me.tm || p.tm !== me.tm));
-    const robots = snap.gm === 'raid' ? [] : (snap.rb || []).filter((r) => r.h > 0 && r.ow !== me.id && (!me.tm || r.tm !== me.tm));
-    for (const t of [snap.b, ...(snap.mn || []), ...rivals, ...robots]) {
-      if (!t) continue;
-      const d = Math.hypot(t.x - me.x, t.y - me.y);
-      const off = Math.atan2(t.y - me.y, t.x - me.x) - to;
-      if (d < dist && Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < 0.06) dist = d;
-    }
-    return { angle: this.autoAimAngle, dist: dist < Infinity ? dist : ch.attackRange * (1 + (me.rx || 0) / 100) * 0.72 };
-  }
-
   _drawAimPreview(ctx, snap, aimInput) {
     const me = (snap.pl || []).find((p) => p.id === this.myPlayerId);
     if (!me || me.tr || me.sb || me.el) return;
@@ -1981,20 +2215,18 @@ window.Starlight.MPRenderer = class MPRenderer {
       s.y += (me.ss[1] - s.y) * 0.2;
       window.Starlight.FX.drawSuperSpot(ctx, ch.id, s.x, s.y, ch.id === 'bloom' ? 150 : ch.superRadius, ch.color, this.time);
     } else this.superSpot = null;
-    const guide = aimInput.auto ? this._autoAimGuide(snap, me, ch) : aimInput;
-    if (!aimInput.auto) this.autoAimAngle = null;
-    const angle = guide.angle;
+    const angle = aimInput.angle;
     if (ch.aimType === 'cone') {
       const range = window.Starlight.Supers.reach(ch, snap.gm === 'team') * far;
       ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, range, angle - ch.aimSpread / 2, angle + ch.aimSpread / 2); ctx.closePath(); ctx.fill(); line();
-      if (ch.id === 'nabi' && me.sp >= 100 && !aimInput.auto) {
+      if (ch.id === 'nabi' && me.sp >= 100) {
         // 궁극기가 준비되면 빨판이 날아갈 길을 함께 보여 준다
         ctx.setLineDash([10, 8]);
         ctx.beginPath(); ctx.moveTo(Math.cos(angle) * range, Math.sin(angle) * range); ctx.lineTo(Math.cos(angle) * ch.superRange, Math.sin(angle) * ch.superRange); line();
         ctx.setLineDash([]);
       }
     } else if (ch.aimType === 'lob') {
-      const dist = Math.max(85, Math.min(ch.attackRange * far, guide.dist || 260));
+      const dist = Math.max(85, Math.min(ch.attackRange * far, aimInput.dist || 260));
       const tx = Math.cos(angle) * dist, ty = Math.sin(angle) * dist;
       ctx.setLineDash([7, 7]); ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(tx * 0.5, ty * 0.5 - 52, tx, ty); line(); ctx.setLineDash([]);
       ctx.beginPath(); ctx.arc(tx, ty, ch.aimRadius || 78, 0, Math.PI * 2); ctx.fill(); line();
@@ -2002,6 +2234,12 @@ window.Starlight.MPRenderer = class MPRenderer {
       ctx.rotate(angle);
       const w = ch.aimWidth || 24;
       this._roundRect(ctx, 22, -w / 2, ch.attackRange * far - 22, w, w / 2); ctx.fill(); line();
+      if (ch.id === 'luna' && me.sp >= 100) {
+        // 궁극기가 준비되면 유성이 날아갈 길을 함께 보여 준다
+        ctx.setLineDash([10, 8]);
+        ctx.beginPath(); ctx.moveTo(ch.attackRange * far, 0); ctx.lineTo(ch.superRange, 0); line();
+        ctx.setLineDash([]);
+      }
     }
     ctx.restore();
   }
@@ -2214,6 +2452,28 @@ window.Starlight.MPRenderer = class MPRenderer {
       ctx.textAlign = 'center'; ctx.lineWidth = isMe ? 4 : 2.6; ctx.strokeStyle = 'rgba(15, 23, 42, 0.92)';
       ctx.strokeText(p.n, 0, barY - 5); ctx.fillStyle = isMe ? '#fef08a' : ((teamCol ? p.tm === 2 : isRival) ? '#fecdd3' : '#e0f2fe'); ctx.fillText(p.n, 0, barY - 5);
 
+      const titleOff = p.tl ? 14 : 0;
+      if (p.tl) {
+        ctx.font = '800 10px sans-serif';
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.92)';
+        ctx.strokeText(`✦ ${p.tl}`, 0, barY - 19);
+        ctx.fillStyle = '#fde68a';
+        ctx.fillText(`✦ ${p.tl}`, 0, barY - 19);
+      }
+
+      if (p.qk >= 2) {
+        ctx.save();
+        ctx.font = '900 11px sans-serif';
+        ctx.textAlign = 'left';
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.95)';
+        ctx.strokeText(`🔥${p.qk}`, barW / 2 + 5, barY + 8);
+        ctx.fillStyle = '#fb923c';
+        ctx.fillText(`🔥${p.qk}`, barW / 2 + 5, barY + 8);
+        ctx.restore();
+      }
+
       const starNum = p.ps || p.gs || 0; // 쇼다운 파워 스타, 또는 팀전에서 들고 있는 별
       const hasStars = starNum > 0;
       if (hasStars) {
@@ -2221,17 +2481,17 @@ window.Starlight.MPRenderer = class MPRenderer {
         ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
         ctx.strokeStyle = '#facc15';
         ctx.lineWidth = 2;
-        this._roundRect(ctx, -pillW / 2, barY - 35, pillW, 17, 8.5);
+        this._roundRect(ctx, -pillW / 2, barY - 35 - titleOff, pillW, 17, 8.5);
         ctx.fill();
         ctx.stroke();
         ctx.font = '900 11.5px sans-serif';
         ctx.fillStyle = '#fef08a';
-        ctx.fillText(`⭐ ${starNum}`, 0, barY - 22.5);
+        ctx.fillText(`⭐ ${starNum}`, 0, barY - 22.5 - titleOff);
       }
 
       // 처치 대결에서 왕관을 쓴 사람: 머리 위에 왕관과 현상금을 크게 보여 준다
       if (p.kg) {
-        const cy = barY - 34 + Math.sin(this.time * 4) * 2;
+        const cy = barY - 34 - titleOff + Math.sin(this.time * 4) * 2;
         ctx.save();
         ctx.globalAlpha = bushAlpha;
         this._drawCrown(ctx, -12, cy, 1);
@@ -2242,7 +2502,7 @@ window.Starlight.MPRenderer = class MPRenderer {
       }
 
       // 오늘의 별. 왕관이나 별 개수가 있으면 그 위에 얹는다
-      const todayY = barY - (p.kg ? 65 : (hasStars ? 51 : 32));
+      const todayY = barY - titleOff - (p.kg ? 65 : (hasStars ? 51 : 32));
       if (p.td) {
         ctx.save();
         ctx.globalAlpha = bushAlpha;
@@ -2269,7 +2529,7 @@ window.Starlight.MPRenderer = class MPRenderer {
       }
       if (isMe) {
         const bounce = Math.sin(this.time * 6.5) * 4.5;
-        const myY = (p.td ? todayY - 32 : (p.kg ? barY - 69 : (hasStars ? barY - 53 : barY - 35))) + bounce;
+        const myY = (p.td ? todayY - 32 : (p.kg ? barY - 69 - titleOff : (hasStars ? barY - 53 - titleOff : barY - 35 - titleOff))) + bounce;
         ctx.fillStyle = '#facc15'; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 3;
         ctx.beginPath(); ctx.moveTo(0, myY + 10); ctx.lineTo(-9, myY - 4); ctx.lineTo(9, myY - 4); ctx.closePath();
         ctx.fill(); ctx.stroke();
@@ -2285,22 +2545,6 @@ window.Starlight.MPRenderer = class MPRenderer {
       ctx.fillStyle = teamCol && !isMe ? teamCol : isRival ? '#ff5a5f' : (hpR < 0.35 ? '#f59e0b' : (isMe ? '#22c55e' : '#38bdf8'));
       if (hpR > 0) { this._roundRect(ctx, -barW / 2, barY + 1, barW * hpR, barH - 2, 2.5); ctx.fill(); }
 
-      // 내 캐릭터(나)가 배틀로얄 수풀에 은신 중일 때 직관적인 은신 배지 표시!
-      if (isMe && isBR && p.ib && !p.rv && !p.sb) {
-        ctx.save();
-        ctx.globalAlpha = 0.92;
-        ctx.fillStyle = 'rgba(20, 83, 45, 0.90)';
-        ctx.strokeStyle = '#86efac';
-        ctx.lineWidth = 2;
-        this._roundRect(ctx, -32, r + 10, 64, 18, 9);
-        ctx.fill();
-        ctx.stroke();
-        ctx.font = '900 10.5px sans-serif';
-        ctx.fillStyle = '#dcfce7';
-        ctx.textAlign = 'center';
-        ctx.fillText('🌿 은신 중', 0, r + 22.5);
-        ctx.restore();
-      }
       if (isMe) {
         const slots = p.am4 ? 4 : 3; // 네 번째 탄 카드
         const slotW = (barW - (slots - 1) * 2) / slots;
@@ -2311,6 +2555,7 @@ window.Starlight.MPRenderer = class MPRenderer {
         }
       }
     }
+
     ctx.restore();
   }
 
@@ -2930,6 +3175,17 @@ window.Starlight.MPRenderer = class MPRenderer {
         if (top) targets.push({ x: top.x, y: top.y, color: top.tm === 2 ? '#fb7185' : '#38bdf8', icon: '🎯' });
       }
     }
+    if (snap.tw && snap.tw.zn && !this.spectateMode) {
+      // 우리 팀이 아직 다 채우지 못한 가장 가까운 거점을 가리킨다
+      const me = this.interpPlayers.get(this.myPlayerId);
+      const mine = this.myTeam === 2 ? 4 : 3;
+      const open = snap.tw.zn.filter((z) => z[mine] < 100);
+      const inside = me && snap.tw.zn.some((z) => Math.hypot(z[0] - me.x, z[1] - me.y) <= z[2]);
+      if (me && open.length && !inside) {
+        const z = open.reduce((a, o) => (Math.hypot(o[0] - me.x, o[1] - me.y) < Math.hypot(a[0] - me.x, a[1] - me.y) ? o : a));
+        targets.push({ x: z[0], y: z[1], color: '#c7d2fe', icon: '🚩' });
+      }
+    }
     if (snap.tw && snap.tw.k === 'kill' && !this.spectateMode) {
       // 상대 팀에 왕관이 있으면 가장 가까운 왕관 쪽을 가리킨다
       const me = this.interpPlayers.get(this.myPlayerId);
@@ -2979,8 +3235,9 @@ window.Starlight.MPRenderer = class MPRenderer {
     return { k, mw, mh, mx: this.width - mw - Math.round(14 * k), my: Math.round(80 * k) };
   }
 
-  // 순위판을 미니맵 바로 아래에 붙이기 위한 위치
+  // 순위판을 미니맵 바로 아래에 붙이기 위한 위치 (welcome 전 리사이즈 시 null 안전 처리)
   minimapBottom() {
+    if (!this.mapInfo) return 0;
     const { mh, my } = this._minimapRect();
     return my + mh;
   }
@@ -3000,6 +3257,11 @@ window.Starlight.MPRenderer = class MPRenderer {
       const ins = tileSize + snap.si;
       ctx.strokeStyle = 'rgba(200, 150, 255, 0.95)'; ctx.lineWidth = 1.5;
       ctx.strokeRect(mx + ins * sx, my + ins * sy, Math.max(6, (worldWidth - ins * 2) * sx), Math.max(6, (worldHeight - ins * 2) * sy));
+    }
+    for (const z of (snap.tw && snap.tw.zn) || []) {
+      ctx.fillStyle = z[5] === 1 || z[5] === 4 ? 'rgba(47, 156, 244, 0.6)' : (z[5] === 2 || z[5] === 5 ? 'rgba(251, 91, 116, 0.6)' : 'rgba(233, 230, 255, 0.4)');
+      ctx.beginPath(); ctx.arc(mx + z[0] * sx, my + z[1] * sy, z[2] * sx, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = z[5] === 3 ? '#fde047' : '#ffffff'; ctx.lineWidth = 1.6; ctx.stroke();
     }
     if (isBR && snap.cr && snap.cr.length > 0) {
       ctx.fillStyle = 'rgba(217, 119, 6, 0.72)';
@@ -3059,3 +3321,54 @@ window.Starlight.MPRenderer = class MPRenderer {
     ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
   }
 };
+
+// ===== 거점 점령전: 점수판의 경주 막대와 결과 창 (학생 화면과 선생님 화면이 함께 쓴다) =====
+window.Starlight.ZoneUi = (() => {
+  const NAME = { 1: '파랑 팀', 2: '빨강 팀' };
+  // 점수판 아래 막대와 '누가 몇 % 앞서는지'. my: 내 팀 번호(없으면 0)
+  function race(board, tw, my) {
+    const on = tw.k === 'zone';
+    const key = on ? `${tw.b}|${tw.r}|${tw.w || 0}|${my}|${tw.zn.map((z) => z[5]).join('')}` : 'off';
+    if (board.dataset.race === key) return;
+    board.dataset.race = key;
+    board.classList.toggle('zone', on);
+    if (!on) return;
+    let box = board.querySelector('.tm-race');
+    if (!box) {
+      board.insertAdjacentHTML('beforeend', '<div class="tm-race"><div class="tr-half b"><i></i></div><svg class="sl-ico" aria-hidden="true"><use href="#i-flag"/></svg><div class="tr-half r"><i></i></div></div><div class="tm-lead"></div>');
+      box = board.querySelector('.tm-race');
+    }
+    box.querySelector('.b i').style.width = `${Math.min(100, tw.b)}%`;
+    box.querySelector('.r i').style.width = `${Math.min(100, tw.r)}%`;
+    box.classList.toggle('go-b', tw.zn.some((z) => z[5] === 1));
+    box.classList.toggle('go-r', tw.zn.some((z) => z[5] === 2));
+    const d = tw.b - tw.r;
+    const lead = tw.w ? (tw.w === 3 ? 0 : tw.w) : (d > 0 ? 1 : (d < 0 ? 2 : 0));
+    const who = !my ? NAME[lead] : (lead === my ? '우리 팀' : '상대 팀');
+    const text = board.querySelector('.tm-lead');
+    text.textContent = tw.w
+      ? (lead ? `${NAME[lead]} 승리!` : '무승부!')
+      : (lead ? `${who}이 ${Math.abs(d)}% 앞서요!` : (tw.b ? '지금은 동점이에요!' : '거점을 먼저 차지해요!'));
+    text.dataset.t = lead;
+    board.classList.toggle('lead-b', lead === 1);
+    board.classList.toggle('lead-r', lead === 2);
+  }
+  // 결과 창: 두 팀의 점령도와 승패를 나란히
+  function result(r, my) {
+    const side = (t, name) => {
+      const win = r.winner === t;
+      const v = r.scores[t];
+      return `<div class="rz ${t}${win ? ' win' : ''}"><span>${name}${my === t ? '<small>우리 팀</small>' : ''}</span><b>${v}%</b><u><i style="width:${Math.min(100, v)}%"></i></u><em>${r.winner === 'draw' ? '무승부' : (win ? '승리!' : '아쉬워요')}</em></div>`;
+    };
+    return `<div class="res-zone">${side('blue', '파랑 팀')}${side('red', '빨강 팀')}</div>`;
+  }
+  function reason(r) {
+    const gap = Math.abs(r.scores.blue - r.scores.red);
+    const team = r.winner === 'blue' ? '파랑 팀' : '빨강 팀';
+    if (r.winner === 'draw') return '두 팀이 끝까지 똑같이 점령했어요!';
+    if (r.why === 'goal' || Math.max(r.scores.blue, r.scores.red) >= 100) return `${team}이 거점을 100% 점령해서 이겼어요!`;
+    const when = r.why === 'over' ? '연장전 끝에' : (r.why === 'stop' ? '경기를 마칠 때' : '시간이 끝났을 때');
+    return gap ? `${when} ${team}이 ${gap}% 더 점령해서 이겼어요!` : `점령도가 같아서 처치 수가 많은 ${team}이 이겼어요!`;
+  }
+  return { race, result, reason };
+})();

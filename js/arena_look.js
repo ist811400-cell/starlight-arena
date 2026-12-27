@@ -17,8 +17,13 @@ window.Starlight.ArenaLook = (() => {
   // 경기마다 쓰는 분위기. bright: 밝기 올림(%), deco: 바닥 칸 가운데 장식이 놓이는 비율(%)
   const TEAM = { theme: 'garden', bright: 10, deco: 28 };
   const LOOKS = {
-    star_grab: TEAM, team_star: TEAM, team_kill: TEAM,
+    star_grab: TEAM, team_star: TEAM, team_kill: TEAM, team_zone: TEAM,
     battle_royale: { theme: 'desert', bright: 15, deco: 24 },
+    // 함께하기 팀전·쇼다운의 2번, 3번 지도 (server/raid_sim.js의 지도에서 look으로 고른다)
+    map_night: { theme: 'night', bright: 18, deco: 24 },
+    map_ice: { theme: 'ice', bright: 25, deco: 16 },
+    map_cloud: { theme: 'cloud', bright: 10, deco: 20 },
+    map_temple: { theme: 'temple', bright: 12, deco: 14 },
     boss_raid: [
       { theme: 'swamp', bright: 10, deco: 22 },
       { theme: 'cloud', bright: 8, deco: 18 },

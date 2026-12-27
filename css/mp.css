@@ -478,6 +478,7 @@
 
 .t-mode-btn[data-gmode="team_star"].active { background: linear-gradient(135deg, #0284c7, #be123c); color: #ffffff; }
 .t-mode-btn[data-gmode="team_kill"].active { background: linear-gradient(135deg, #be123c, #7e22ce); color: #ffffff; }
+.t-mode-btn[data-gmode="team_zone"].active { background: linear-gradient(135deg, #4338ca, #0284c7); color: #ffffff; }
 
 /* 보스전 학생 화면 양쪽의 딜·힐량·구조 순위 */
 .rank-side { position: fixed; width: 172px; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }

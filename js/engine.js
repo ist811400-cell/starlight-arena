@@ -422,6 +422,7 @@ window.Starlight.Engine = class GameEngine {
       a.dash = null;
       a.beam = null;
       a.hook = null;
+      this.stopLuna(a);
       a.shieldTimer = 2.4;
       a.hp = Math.max(a.hp, Math.round(a.maxHp * 0.6));
     });
@@ -1171,13 +1172,16 @@ window.Starlight.Engine = class GameEngine {
 
     let best = null;
     let bestDist = Infinity;
+    let top = Infinity;
+    const luna = actor.char.id === 'luna';
 
     const truce = this.isRoyaleTruce(); // 공격 금지 시간에는 상대 대신 상자를 겨눈다
     for (const other of this.actors) {
       if (truce || other.team === actor.team || other.dead || other.trapped || other.leap) continue;
       if (!this.isVisibleToTeam(other, actor.team)) continue;
       const d = Math.hypot(other.x - actor.x, other.y - actor.y);
-      if (d < bestDist) { bestDist = d; best = other; }
+      const score = luna ? window.Starlight.Supers.lunaPick(d, other) + (d > actor.char.attackRange ? 1000 : 0) : d;
+      if (score < top) { top = score; bestDist = d; best = other; }
     }
 
     for (const m of this.minions) {
@@ -1253,7 +1257,7 @@ window.Starlight.Engine = class GameEngine {
   }
 
   tryFireBasic(actor, angle, targetDist = null) {
-    if (actor.dead || actor.trapped || actor.leap || actor.dash || actor.beam || (actor.hook && actor.hook.phase < 2)) return false;
+    if (actor.dead || actor.trapped || actor.leap || actor.dash || actor.beam || (actor.hook && actor.hook.phase < 2) || actor.lunaCast || actor.backstep) return false;
     if (actor.fireCooldown > 0 || actor.ammo < 1) return false;
 
     actor.ammo -= 1;
@@ -1433,6 +1437,26 @@ window.Starlight.Engine = class GameEngine {
         shape: 'snowball',
         easing: 'out'
       });
+    } else if (id === 'luna') {
+      const L = window.Starlight.Supers.LUNA;
+      this.triggerFireRecoil(actor, angle, '#e0e7ff', 22);
+      this.spawnProjectile({
+        owner: actor,
+        x: actor.x + Math.cos(angle) * 22,
+        y: actor.y + Math.sin(angle) * 22,
+        angle,
+        speed: L.speed * bSpd,
+        range: actor.char.attackRange,
+        radius: L.radius,
+        damage: L.minDmg,
+        grow: dmgScale,
+        farGain: L.farGain,
+        color: '#818cf8',
+        glow: '#fef08a',
+        superGain: L.gain,
+        shape: 'crescent_snipe',
+        easing: 'none'
+      });
     } else if (id === 'nabi') {
       this.triggerAttackLunge(actor, angle, 9.5);
       if (actor.hook) { actor.hook.quiet = true; actor.superAnimTimer = 0; actor.animState = 2; } // 끌어오자마자 휘두른다
@@ -1446,6 +1470,12 @@ window.Starlight.Engine = class GameEngine {
   // 봇이 상대와 두고 싸우는 거리
   fightDist(bot) {
     return bot.char.id === 'nabi' ? 50 : Math.max(150, bot.char.attackRange * 0.72);
+  }
+
+  // 봇이 상대를 보고 싸우기 시작하는 거리. 루나는 멀리서부터 싸운다
+  engageDist(bot) {
+    if (bot.char.id === 'luna') return bot.char.attackRange * (bot.ai.engaged ? 1 : 0.9);
+    return bot.ai.engaged ? 345 : 290;
   }
 
   // 나비는 낚싯대가 닿을 때만 자동으로 휘두른다. 다른 캐릭터는 늘 true
@@ -1613,7 +1643,7 @@ window.Starlight.Engine = class GameEngine {
 
   // aimed: 자리를 직접 겨눴는지 (볼트의 로봇만 구분한다)
   tryCastSuper(actor, angle, targetDist = null, aimed = false) {
-    if (actor.dead || actor.trapped || actor.leap || actor.dash || actor.beam || actor.hook) return false;
+    if (actor.dead || actor.trapped || actor.leap || actor.dash || actor.beam || actor.hook || actor.lunaCast || actor.backstep) return false;
     if (actor.superCharge < 100) return false;
 
     actor.superCharge = 0;
@@ -1629,7 +1659,7 @@ window.Starlight.Engine = class GameEngine {
     const cast = actor.isPlayer ? { id: this.nextId++, dmg: 0, heal: 0, hits: new Set(), best: this.superBest } : null;
 
     // 묵직한 필살기 모션 상태 동기화 (3: SUPER 포즈 충분히 유지 + 시전 방향 시선 고정!)
-    actor.superAnimTimer = Math.max(actor.superAnimTimer || 0, id === 'splash' ? 0.96 : (id === 'dash' ? 0.84 : (id === 'spark' ? window.Starlight.Supers.BEAM.sec : (id === 'nabi' ? 0.5 : 0.90))));
+    actor.superAnimTimer = Math.max(actor.superAnimTimer || 0, id === 'splash' ? 0.96 : (id === 'dash' ? 0.84 : (id === 'spark' ? window.Starlight.Supers.BEAM.sec : (id === 'nabi' ? 0.5 : (id === 'luna' ? 0.44 : 0.90)))));
     actor.animState = 3;
     const supCos = Math.cos(angle);
     if (supCos < -0.1) actor.facingLeft = true;
@@ -1770,12 +1800,62 @@ window.Starlight.Engine = class GameEngine {
         boomDamage: Math.round(window.Starlight.Supers.NUT.damage * dmgScale),
         color: actor.char.color
       });
+    } else if (id === 'luna') {
+      actor.lunaCast = { wait: window.Starlight.Supers.LUNA.windup, angle, damage: Math.round(window.Starlight.Supers.LUNA.superDmg * dmgScale), cast, aimed };
     } else if (id === 'snow') {
       this.raiseIgloo(actor, cast);
     } else if (id === 'nabi') {
       actor.hook = { phase: 0, wait: window.Starlight.Supers.HOOK.aim, angle, len: 0, x: actor.x, y: actor.y, d: 0, target: null, friend: null, scale: dmgScale, cast };
     }
     return true;
+  }
+
+  // ===== 루나의 유성 관통탄 (규칙은 js/supers.js, 함께하기는 server/raid_sim.js) =====
+  stopLuna(actor) {
+    if (actor.backstep) actor.z = 0;
+    actor.lunaCast = null;
+    actor.backstep = null;
+  }
+
+  // 겨누는 동안 조준을 따라가다가, 시간이 되면 유성을 쏘고 뒤로 물러난다
+  updateLunaCast(actor, dt, input) {
+    const { LUNA, lunaSees, turnTo } = window.Starlight.Supers;
+    const lc = actor.lunaCast;
+    if (actor.isPlayer && lc.aimed && input) lc.angle = Math.atan2(input.aimWorldY - actor.y, input.aimWorldX - actor.x);
+    else {
+      const smart = this.findSmartAim(actor);
+      if (smart.target) lc.angle = turnTo(lc.angle, smart.angle, (actor.isPlayer ? 3 : 1.2) * dt);
+    }
+    actor.aimAngle = lc.angle;
+    actor.revealTimer = Math.max(actor.revealTimer || 0, 0.4);
+    lc.wait -= dt;
+    if (lc.wait > 0) return;
+    actor.lunaCast = null;
+    const a = lc.angle;
+    const range = actor.char.superRange;
+    const mx = actor.x + Math.cos(a) * 30;
+    const my = actor.y + Math.sin(a) * 30;
+    this.spawnProjectile({
+      owner: actor, x: mx, y: my, angle: a, speed: LUNA.superSpeed * this.tempo.bulletMult, range, radius: LUNA.superRadius,
+      damage: lc.damage, color: '#6366f1', glow: '#fef08a', superGain: 0, shape: 'meteor_pierce', easing: 'none',
+      pierceEnemies: true, pierceWalls: true, breaksCrates: true, cast: lc.cast
+    });
+    this.triggerFireRecoil(actor, a, '#fef08a', 34);
+    this.addSuperFx({ kind: 'moon_burst', x: mx, y: my, radius: 80, maxLife: 0.62, alphaMult: !actor.isPlayer && actor.team === 'blue' ? 0.45 : 1 });
+    if (actor.isPlayer) this.addShake(10);
+    if (actor.isPlayer || (this.player && Math.hypot(actor.x - this.player.x, actor.y - this.player.y) < 420)) window.Starlight.Audio.playSuperImpact('luna');
+    if (!this.isRoyaleTruce()) {
+      for (const t of this.actors) {
+        if (t.team === actor.team || t.dead || !lunaSees(actor.x, actor.y, a, range, t)) continue;
+        t.revealTimer = Math.max(t.revealTimer || 0, LUNA.revealSec);
+        if (t.inBush) this.addShockwave(t.x, t.y, 44, '#e0e7ff', 0.3, 5);
+      }
+    }
+    const safe = this.findSafeLanding(actor.x, actor.y, actor.x - Math.cos(a) * LUNA.backstep, actor.y - Math.sin(a) * LUNA.backstep, actor.radius);
+    actor.backstep = { sx: actor.x, sy: actor.y, tx: safe.x, ty: safe.y, el: 0 };
+    actor.moveVx = 0;
+    actor.moveVy = 0;
+    actor.superAnimTimer = Math.max(actor.superAnimTimer || 0, LUNA.backstepSec + 0.12);
   }
 
   // ===== 눈꽃의 이글루 (규칙은 js/supers.js, 함께하기는 server/raid_sim.js) =====
@@ -2155,6 +2235,7 @@ window.Starlight.Engine = class GameEngine {
       p.angle = opts.angle; p.speed = opts.speed; p.distTraveled = 0; p.range = opts.range;
       p.radius = opts.radius || 9; p.damage = opts.damage || 300;
       p.healAlly = opts.healAlly || 0; p.slowHit = opts.slowHit || 0;
+      p.grow = opts.grow || 0; p.farGain = gain ? opts.farGain || 0 : 0; p.pierceWalls = !!opts.pierceWalls;
       p.pierceEnemies = !!opts.pierceEnemies; p.pierceAllies = !!opts.pierceAllies; p.breaksCrates = !!opts.breaksCrates;
       p.color = opts.color || '#ffffff'; p.glow = opts.glow || '#ffffff'; p.superGain = gain;
       p.shape = opts.shape || 'orb'; p.easing = opts.easing || 'linear'; p.age = 0;
@@ -2170,6 +2251,7 @@ window.Starlight.Engine = class GameEngine {
         angle: opts.angle, speed: opts.speed, distTraveled: 0, range: opts.range,
         radius: opts.radius || 9, damage: opts.damage || 300,
         healAlly: opts.healAlly || 0, slowHit: opts.slowHit || 0,
+        grow: opts.grow || 0, farGain: gain ? opts.farGain || 0 : 0, pierceWalls: !!opts.pierceWalls, // 멀리 갈수록 세지는 탄 (루나)
         pierceEnemies: !!opts.pierceEnemies, pierceAllies: !!opts.pierceAllies, breaksCrates: !!opts.breaksCrates,
         color: opts.color || '#ffffff', glow: opts.glow || '#ffffff', superGain: gain,
         shape: opts.shape || 'orb', easing: opts.easing || 'linear', age: 0,
@@ -2485,6 +2567,7 @@ window.Starlight.Engine = class GameEngine {
       actor.dash = null;
       actor.beam = null;
       actor.hook = null;
+      this.stopLuna(actor);
       this.addFallen(actor, attacker);
       this.addShockwave(actor.x, actor.y, 76, '#facc15', 0.34, 5.5);
       this.addFloater(actor.x, actor.y - 24, `💥 ${actor.name} 탈락!`, '#fb7185', 16);
@@ -2530,11 +2613,12 @@ window.Starlight.Engine = class GameEngine {
       actor.dash = null;
       actor.beam = null;
       actor.hook = null;
-      this.addFloater(actor.x, actor.y - 24, '🫧 구해줘!', '#38bdf8', 18);
+      this.stopLuna(actor);
+      this.addFloater(actor.x, actor.y - 24, '💧 구해줘!', '#38bdf8', 18);
 
       const trappedCount = this.actors.filter((a) => a.team === 'blue' && a.trapped).length;
       if (actor.isPlayer) {
-        this.showBanner('🫧 구름에 갇힘! [Q] 퀴즈로 탈출!', '#38bdf8', 1.8);
+        this.showBanner('💧 구름에 갇힘! [Q] 퀴즈로 탈출!', '#38bdf8', 1.8);
       } else if (trappedCount >= 2 && (!this.boss || !this.boss.quizShieldActive)) {
         this.showBanner(`🆘 동료 ${trappedCount}명 갇힘! 구출하세요!`, '#38bdf8', 1.8);
       }
@@ -2552,7 +2636,7 @@ window.Starlight.Engine = class GameEngine {
             this.clearedStages > 0,
             this.clearedStages > 0
               ? `👏 모두 구름 거품에 갇혔지만, ${this.bossStage}단계 [${this.boss.spec.name}]까지 멋지게 도전했어요!`
-              : `🫧 모두 구름 거품에 갇혔어요! 보스의 돌진과 바닥 공격을 피하고 필살기를 퀴즈로 막아 보세요!`
+              : `💧 모두 구름 거품에 갇혔어요! 보스의 돌진과 바닥 공격을 피하고 필살기를 퀴즈로 막아 보세요!`
           );
         });
       }
@@ -2575,6 +2659,7 @@ window.Starlight.Engine = class GameEngine {
       actor.dash = null;
       actor.beam = null;
       actor.hook = null;
+      this.stopLuna(actor);
       this.addFloater(actor.x, actor.y - 22, '💫 잠시 휴식!', '#fde68a', 15);
     }
   }
@@ -2672,7 +2757,7 @@ window.Starlight.Engine = class GameEngine {
       dps,
       slow: style === 'frost' || style === 'slime',
       color: spec.hazardColor || '#ef4444',
-      icon: style === 'frost' ? '❄️' : (style === 'lava' ? '🔥' : (style === 'slime' ? '🫧' : (style === 'dragon' ? '🐉' : '⚡'))),
+      icon: style === 'frost' ? '❄️' : (style === 'lava' ? '🔥' : (style === 'slime' ? '💧' : (style === 'dragon' ? '🐉' : '⚡'))),
       timer: duration,
       maxTimer: duration,
       tick: 0.4
@@ -3757,9 +3842,11 @@ window.Starlight.Engine = class GameEngine {
 
     if (actor.beam) this.updateBeam(actor, dt, input);
     if (actor.hook) this.updateHook(actor, dt);
+    if (actor.lunaCast) this.updateLunaCast(actor, dt, input);
 
     // 넉백 에어본 아크 (Ease-Out Cubic 감속 + 포물선 체공!)
     if (actor.knockback) {
+      actor.backstep = null;
       if (this.stepKnock(actor, dt)) this.spawnFootstepDust(actor.x, actor.y, true);
       actor.inBush = this.isInBush(actor.x, actor.y);
       return;
@@ -3770,6 +3857,16 @@ window.Starlight.Engine = class GameEngine {
       const ready = actor.pendingShots.filter((s) => s.delay <= 0);
       actor.pendingShots = actor.pendingShots.filter((s) => s.delay > 0);
       for (const s of ready) s.fn();
+    }
+
+    if (actor.backstep) {
+      if (window.Starlight.Supers.backstepMove(actor, actor.backstep, dt)) {
+        actor.backstep = null;
+        this.resolveTileCollision(actor);
+        this.spawnFootstepDust(actor.x, actor.y, true);
+      }
+      actor.inBush = this.isInBush(actor.x, actor.y);
+      return;
     }
 
     if (actor.leap) {
@@ -3891,6 +3988,7 @@ window.Starlight.Engine = class GameEngine {
     if (actor.slowTimer > 0) speed *= 0.62;
     if (actor.beam) speed *= window.Starlight.Supers.BEAM.move; // 레이저를 쏘는 동안은 천천히 걷는다
     if (actor.hook && actor.hook.phase < 2) speed *= window.Starlight.Supers.HOOK.move; // 빨판을 던지는 동안도
+    if (actor.lunaCast) speed *= window.Starlight.Supers.LUNA.windupMove; // 유성을 겨누는 동안도
     const Terrain = window.Starlight.Terrain;
     const land = this.boss ? this.terrain : null;
     speed *= Terrain.speedMult(land, actor.x, actor.y, actor.slowTimer > 0);
@@ -4224,7 +4322,7 @@ window.Starlight.Engine = class GameEngine {
           if (score < nearRivalScore) { nearRivalScore = score; nearRivalD = d; nearRival = other; }
         }
         bot.ai.rivalId = nearRival ? nearRival.id : null;
-        const engageD = bot.ai.engaged ? 345 : 290;
+        const engageD = this.engageDist(bot);
         bot.ai.engaged = !!nearRival && nearRivalD <= engageD;
 
         const fever = this.feverGoal(bot);
@@ -4333,7 +4431,7 @@ window.Starlight.Engine = class GameEngine {
       const friend = nabi && bot.superCharge >= 100 ? this.hookFriend(bot) : null;
       if (friend) this.tryCastSuper(bot, friend.angle, friend.dist);
       else if (bot.char.id === 'snow' && bot.superCharge >= 100 && !smart.target.isCrate && window.Starlight.Supers.wantsIgloo(bot, targetDist, this.isBattleRoyale() ? [] : this.actors.filter((a) => a.team === bot.team && !a.dead))) this.tryCastSuper(bot, aimAngle, targetDist);
-      else if (bot.superCharge >= 100 && bot.char.id !== 'snow' && (!nabi || this.isClearShot(bot.x, bot.y, smart.target.x, smart.target.y)) && !smart.target.isCrate && !smart.target.isRobot && targetDist <= (bot.char.id === 'dash' && !this.boss ? window.Starlight.Supers.DASH.botRange : bot.char.superRange + 30)) {
+      else if (bot.superCharge >= 100 && bot.char.id !== 'snow' && (!nabi || this.isClearShot(bot.x, bot.y, smart.target.x, smart.target.y)) && !smart.target.isCrate && !smart.target.isRobot && targetDist <= (bot.char.id === 'dash' && !this.boss ? window.Starlight.Supers.DASH.botRange : bot.char.id === 'luna' ? 600 : bot.char.superRange + 30)) {
         if (bot.char.id === 'bloom') this.tryCastSuper(bot, smart.angle, Math.min(110, targetDist));
         else this.tryCastSuper(bot, aimAngle, targetDist);
       } else if (bot.ai.fireWait <= 0 && targetDist <= bot.char.attackRange + (nabi ? 400 : 25) && this.rodReach(bot, smart.target) && bot.ammo >= 1) {
@@ -4367,10 +4465,17 @@ window.Starlight.Engine = class GameEngine {
       }
 
       if (p.distTraveled >= p.range) { p.dead = true; continue; }
+      if (p.grow) {
+        const { lunaDamage, LUNA } = window.Starlight.Supers;
+        p.damage = Math.round(lunaDamage(p.distTraveled, p.range, 0) * p.grow);
+        if (p.farGain && p.distTraveled >= LUNA.farDist) { p.superGain += p.farGain; p.farGain = 0; }
+      }
 
       if (this.igloos.length && !this.isRoyaleTruce()) {
         const ig = window.Starlight.Supers.wallHit(this.igloos, p.x - stepX, p.y - stepY, p.x, p.y, (g) => g.team !== p.team);
-        if (ig) {
+        if (ig && p.pierceWalls) {
+          if (!p.hitIds.has(ig)) { p.hitIds.add(ig); this.hurtIgloo(ig, p.damage, p.owner, p.x, p.y, ig.owner); }
+        } else if (ig) {
           this.hurtIgloo(ig, p.damage, p.owner, p.x, p.y, ig.owner);
           if (p.owner && p.superGain > 0) this.addSuperCharge(p.owner, p.superGain * 0.5);
           p.dead = true;
@@ -4381,7 +4486,7 @@ window.Starlight.Engine = class GameEngine {
       const c = Math.floor(p.x / TILE_SIZE);
       const r = Math.floor(p.y / TILE_SIZE);
       const tile = this.getTile(c, r);
-      if (this.isSolidForBullet(tile)) {
+      if (this.isSolidForBullet(tile) && !(p.pierceWalls && tile === window.Starlight.CONFIG.TILE.WALL)) {
         if (tile === window.Starlight.CONFIG.TILE.CRATE && this.isBattleRoyale()) {
           const crateDmg = p.breaksCrates ? 9999 : p.damage;
           this.damageCrateAt(c, r, crateDmg, p.owner);
@@ -4416,7 +4521,7 @@ window.Starlight.Engine = class GameEngine {
 
         if (p.hitIds.has(a.id)) continue;
         p.hitIds.add(a.id);
-        this.applyDamage(a, p.damage, p.owner, false, false, { x: p.x, y: p.y, angle: p.angle, charId: p.owner && p.owner.char ? p.owner.char.id : '', sup: p.shape === 'laser', cast: p.cast, rb: p.rb });
+        this.applyDamage(a, p.damage, p.owner, false, false, { x: p.x, y: p.y, angle: p.angle, charId: p.owner && p.owner.char ? p.owner.char.id : '', sup: p.shape === 'laser' || p.shape === 'meteor_pierce', cast: p.cast, rb: p.rb });
         // 배틀로얄 밸런스: 힐러 '블룸'은 상대 명중 시 꽃잎 흡수 자가 치유(+220)!
         if (this.isBattleRoyale() && p.owner && p.owner.char && p.owner.char.id === 'bloom' && p.healAlly > 0 && !p.owner.dead) {
           this.applyHeal(p.owner, 220, p.owner);
@@ -4441,7 +4546,7 @@ window.Starlight.Engine = class GameEngine {
         if (this.boss && !this.boss.dead && !p.hitIds.has(this.boss.id)) {
           if (Math.hypot(this.boss.x - p.x, this.boss.y - p.y) <= this.boss.radius + p.radius) {
             p.hitIds.add(this.boss.id);
-            this.applyDamage(this.boss, p.damage, p.owner, true, false, { x: p.x, y: p.y, angle: p.angle, charId: p.owner && p.owner.char ? p.owner.char.id : '', sup: p.shape === 'laser', cast: p.cast, rb: p.rb });
+            this.applyDamage(this.boss, p.damage, p.owner, true, false, { x: p.x, y: p.y, angle: p.angle, charId: p.owner && p.owner.char ? p.owner.char.id : '', sup: p.shape === 'laser' || p.shape === 'meteor_pierce', cast: p.cast, rb: p.rb });
             if (p.shape === 'snowball') this.boss.slowTimer = Math.max(this.boss.slowTimer, p.slowHit * 0.5);
             if (p.owner && p.superGain > 0) this.addSuperCharge(p.owner, p.superGain * 0.65);
             if (!p.pierceEnemies) { p.dead = true; continue; }
@@ -4451,7 +4556,7 @@ window.Starlight.Engine = class GameEngine {
           if (m.dead || p.hitIds.has(m.id)) continue;
           if (Math.hypot(m.x - p.x, m.y - p.y) <= m.radius + p.radius) {
             p.hitIds.add(m.id);
-            this.applyDamage(m, p.damage, p.owner, true, false, { x: p.x, y: p.y, angle: p.angle, charId: p.owner && p.owner.char ? p.owner.char.id : '', sup: p.shape === 'laser', cast: p.cast, rb: p.rb });
+            this.applyDamage(m, p.damage, p.owner, true, false, { x: p.x, y: p.y, angle: p.angle, charId: p.owner && p.owner.char ? p.owner.char.id : '', sup: p.shape === 'laser' || p.shape === 'meteor_pierce', cast: p.cast, rb: p.rb });
             if (p.owner && p.superGain > 0) this.addSuperCharge(p.owner, p.superGain);
             if (!p.pierceEnemies) { p.dead = true; break; }
           }

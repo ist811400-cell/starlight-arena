@@ -12,6 +12,7 @@ window.Starlight.Sprites = (() => {
     char_volt:   'assets/sprites/char_volt.png',
     char_nabi:   'assets/sprites/char_nabi.png',
     char_snow:   'assets/sprites/char_snow.png',
+    char_luna:   'assets/sprites/char_luna.png',
     // 볼트의 로봇 '너트' (한 칸 256px, 왼쪽: 서기 / 오른쪽: 쏘기)
     robot_nut:   'assets/sprites/robot_nut.png',
     // 6종 단계별 보스 얼굴 그림. 움직이는 그림은 js/boss_art.js
@@ -47,7 +48,8 @@ window.Starlight.Sprites = (() => {
     char_popo:   'assets/sprites/sheets/char_popo_sheet.png',
     char_volt:   'assets/sprites/sheets/char_volt_sheet.png',
     char_nabi:   'assets/sprites/sheets/char_nabi_sheet.png',
-    char_snow:   'assets/sprites/sheets/char_snow_sheet.png'
+    char_snow:   'assets/sprites/sheets/char_snow_sheet.png',
+    char_luna:   'assets/sprites/sheets/char_luna_sheet.png'
   };
 
   // 달리기 전용 시트 (한 칸 256px, 왼쪽 위부터 순서대로 재생)
@@ -60,7 +62,8 @@ window.Starlight.Sprites = (() => {
     char_popo:   { src: 'assets/sprites/run/char_popo_run.png',   cols: 3, rows: 1, frames: 3, steps: 1 },
     char_volt:   { src: 'assets/sprites/run/char_volt_run.png',   cols: 3, rows: 1, frames: 3, steps: 1 },
     char_nabi:   { src: 'assets/sprites/run/char_nabi_run.png',   cols: 2, rows: 2, frames: 4, steps: 2 },
-    char_snow:   { src: 'assets/sprites/run/char_snow_run.png',   cols: 3, rows: 1, frames: 3, steps: 1 }
+    char_snow:   { src: 'assets/sprites/run/char_snow_run.png',   cols: 3, rows: 1, frames: 3, steps: 1 },
+    char_luna:   { src: 'assets/sprites/run/char_luna_run.png',   cols: 3, rows: 1, frames: 3, steps: 1 }
   };
 
   // 달리며 쏘기 시트: 공격 그림의 윗몸 + 달리기 그림의 다리. 컷 순서와 나눔은 RUN_MAP과 같다
@@ -80,13 +83,17 @@ window.Starlight.Sprites = (() => {
   };
 
   const images = {};
+  const mapPending = {};
   const flashMasks = {};
   const sheetImages = {};
+  const sheetPending = {};
   const sheetFlashMasks = {};
   const runSheets = {}; // key -> { img, flash, cols, rows, frames, steps }
+  const runPending = {};
   let tileSheetVersion = 0;
 
   function buildFlashMask(img) {
+    if (!img || !img.naturalWidth) return null;
     try {
       const c = document.createElement('canvas');
       c.width = img.naturalWidth || 256;
@@ -102,39 +109,72 @@ window.Starlight.Sprites = (() => {
     }
   }
 
-  function preloadAll() {
+  function ensureMap(key) {
+    if (images[key]) return images[key];
+    if (!MAP[key] || mapPending[key] || typeof Image === 'undefined') return null;
+    mapPending[key] = true;
+    const img = new Image();
+    img.onload = () => {
+      images[key] = img;
+      delete mapPending[key];
+      if (key.endsWith('_tiles')) tileSheetVersion++;
+    };
+    img.onerror = () => { delete mapPending[key]; };
+    img.src = MAP[key];
+    return null;
+  }
+
+  function ensureSheet(key) {
+    if (sheetImages[key]) return sheetImages[key];
+    if (!SHEET_MAP[key] || sheetPending[key] || typeof Image === 'undefined') return null;
+    sheetPending[key] = true;
+    const img = new Image();
+    img.onload = () => {
+      sheetImages[key] = img;
+      delete sheetPending[key];
+    };
+    img.onerror = () => { delete sheetPending[key]; };
+    img.src = SHEET_MAP[key];
+    return null;
+  }
+
+  function ensureRun(key) {
+    if (runSheets[key]) return runSheets[key];
+    if (!RUN_MAP[key] || runPending[key] || typeof Image === 'undefined') return null;
+    runPending[key] = true;
+    const img = new Image();
+    img.onload = () => {
+      runSheets[key] = Object.assign({ img, flash: null }, RUN_MAP[key]);
+      delete runPending[key];
+    };
+    img.onerror = () => { delete runPending[key]; };
+    img.src = RUN_MAP[key].src;
+    return null;
+  }
+
+  // 초기 접속 시 51개 PNG 동시 폭주 방지: 대기실 초상화 8종 + VFX 시트만 먼저 받고, 나머지는 경기 시작/사용 시점에 지연 로드!
+  function preloadInitial() {
     if (typeof Image === 'undefined') return;
     Object.keys(MAP).forEach((key) => {
-      const img = new Image();
-      img.onload = () => {
-        images[key] = img;
-        if (key.startsWith('char_') || key.startsWith('boss_') || key.startsWith('robot_')) {
-          flashMasks[key] = buildFlashMask(img);
-        }
-        if (key.endsWith('_tiles')) {
-          tileSheetVersion++;
-        }
-      };
-      img.src = MAP[key];
-    });
-    Object.keys(SHEET_MAP).forEach((key) => {
-      const img = new Image();
-      img.onload = () => {
-        sheetImages[key] = img;
-        sheetFlashMasks[key] = buildFlashMask(img);
-      };
-      img.src = SHEET_MAP[key];
-    });
-    Object.keys(RUN_MAP).forEach((key) => {
-      const img = new Image();
-      img.onload = () => {
-        runSheets[key] = Object.assign({ img, flash: buildFlashMask(img) }, RUN_MAP[key]);
-      };
-      img.src = RUN_MAP[key].src;
+      if (key.startsWith('char_') || key === 'vfx_sheet') ensureMap(key);
     });
   }
 
-  preloadAll();
+  // 경기 시작 시 실제로 등장하는 캐릭터·보스·타일·이펙트만 선행 로드
+  function preloadBattle(charIds = [], stageNum = 1) {
+    ensureMap('robot_nut');
+    ensureMap(`stage${((Math.max(1, Math.floor(stageNum || 1)) - 1) % 5) + 1}_tiles`);
+    ['pfx_hit', 'pfx_crit', 'pfx_pick', 'pfx_poof', 'pfx_beam', 'pfx_bloom'].forEach(ensureMap);
+    (charIds || []).forEach((cid) => {
+      const k = `char_${cid}`;
+      ensureMap(k);
+      ensureSheet(k);
+      ensureRun(k);
+      ensureRun(`${k}_shoot`);
+    });
+  }
+
+  preloadInitial();
 
   // 2×2 타일 시트에서 각 셀 안쪽 8% 패딩을 보정해 크롭·렌더링!
   function drawTileCell(ctx, sheetImg, cellCol, cellRow, dx, dy, dw, dh, padRatio = 0.08) {
@@ -194,9 +234,11 @@ window.Starlight.Sprites = (() => {
     return true;
   }
 
-  // 달리기 시트에서 걸음 위상(walkPhase)에 맞는 컷 하나를 그린다. flash가 true면 흰색 피격 마스크를 그린다.
+  // 달리기 시트에서 걸음 위상(walkPhase)에 맞는 컷 하나를 그린다. flash가 true면 흰색 피격 마스크를 필요 시 생성해 그린다.
   function drawRunFrame(ctx, run, walkPhase, dx, dy, dw, dh, flash = false) {
-    const src = run && (flash ? run.flash : run.img);
+    if (!run) return false;
+    if (flash && !run.flash && run.img) run.flash = buildFlashMask(run.img);
+    const src = flash ? run.flash : run.img;
     if (!src || !src.width || !src.height) return false;
     const cycle = (((walkPhase || 0) / Math.PI / run.steps) % 1 + 1) % 1;
     const idx = Math.min(run.frames - 1, Math.floor(cycle * run.frames));
@@ -206,14 +248,15 @@ window.Starlight.Sprites = (() => {
     return true;
   }
 
-  // 나비의 낚싯대와 눈꽃의 눈집게는 길어서, 공격과 필살기 그림의 몸이 칸 가운데보다 왼쪽에 있다. 그만큼(그림 크기에 대한 비율) 옮겨 그린다
-  const POSE_SHIFT = { nabi: 37 / 256, snow: 10 / 256 };
+  // 나비의 낚싯대와 눈꽃의 눈집게, 루나의 총은 길어서, 공격과 필살기 그림의 몸이 칸 가운데보다 왼쪽에 있다. 그만큼(그림 크기에 대한 비율) 옮겨 그린다
+  const POSE_SHIFT = { nabi: 37 / 256, snow: 10 / 256, luna: 12 / 256 };
   function poseShift(charId, animState) {
     return animState >= 2 ? POSE_SHIFT[charId] || 0 : 0;
   }
 
   return {
     poseShift,
+    preloadBattle,
     getPath(key) {
       return MAP[key] || '';
     },
@@ -228,51 +271,60 @@ window.Starlight.Sprites = (() => {
       return MAP[k];
     },
     getChar(charId) {
-      return images[`char_${charId}`] || null;
+      return ensureMap(`char_${charId}`);
     },
     getCharFlash(charId) {
-      return flashMasks[`char_${charId}`] || null;
+      const k = `char_${charId}`;
+      if (!flashMasks[k]) {
+        const img = ensureMap(k);
+        if (img) flashMasks[k] = buildFlashMask(img);
+      }
+      return flashMasks[k] || null;
     },
     getCharSheet(charId) {
-      return sheetImages[`char_${charId}`] || null;
+      return ensureSheet(`char_${charId}`);
     },
     getCharSheetFlash(charId) {
-      return sheetFlashMasks[`char_${charId}`] || null;
+      const k = `char_${charId}`;
+      if (!sheetFlashMasks[k]) {
+        const img = ensureSheet(k);
+        if (img) sheetFlashMasks[k] = buildFlashMask(img);
+      }
+      return sheetFlashMasks[k] || null;
     },
     // 지금 써야 할 달리기 시트: 이동 중이면 달리기, 이동하며 공격 중이면 달리며 쏘기, 그 밖에는 null(기본 포즈)
     getMoveSheet(charId, animState, legsRun) {
-      if (animState === 1) return runSheets[`char_${charId}`] || null;
-      if (animState === 2 && legsRun) return runSheets[`char_${charId}_shoot`] || null;
+      if (animState === 1) return ensureRun(`char_${charId}`);
+      if (animState === 2 && legsRun) return ensureRun(`char_${charId}_shoot`);
       return null;
     },
     getRobot(flash = false) {
-      return (flash ? flashMasks.robot_nut : images.robot_nut) || null;
+      const img = ensureMap('robot_nut');
+      if (!flash) return img;
+      if (!flashMasks.robot_nut && img) flashMasks.robot_nut = buildFlashMask(img);
+      return flashMasks.robot_nut || null;
     },
     getBoss(bossId) {
       const k = BOSS_ID_TO_KEY[bossId] || 'boss_slime';
-      return images[k] || null;
+      return ensureMap(k);
     },
     getBossFlash(bossId) {
       const k = BOSS_ID_TO_KEY[bossId] || 'boss_slime';
+      if (!flashMasks[k]) {
+        const img = ensureMap(k);
+        if (img) flashMasks[k] = buildFlashMask(img);
+      }
       return flashMasks[k] || null;
-    },
-    getBossSheet(bossId) {
-      const k = BOSS_ID_TO_KEY[bossId] || 'boss_slime';
-      return sheetImages[k] || null;
-    },
-    getBossSheetFlash(bossId) {
-      const k = BOSS_ID_TO_KEY[bossId] || 'boss_slime';
-      return sheetFlashMasks[k] || null;
     },
     getStageTiles(stageNum = 1) {
       const idx = ((Math.max(1, Math.floor(stageNum)) - 1) % 5) + 1;
-      return images[`stage${idx}_tiles`] || null;
+      return ensureMap(`stage${idx}_tiles`);
     },
     getPixelFx(key) {
-      return images[`pfx_${key}`] || null;
+      return ensureMap(`pfx_${key}`);
     },
     getVfxSheet() {
-      return images.vfx_sheet || null;
+      return ensureMap('vfx_sheet');
     },
     getTileSheetVersion() {
       return tileSheetVersion;
