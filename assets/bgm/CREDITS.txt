@@ -1,24 +1,13 @@
 Starlight Arena (별빛 아레나) — Background Music (BGM) Credits
 
-All 4 background music tracks in this directory are composed by Kevin MacLeod (incompetech.com)
-and licensed under Creative Commons: By Attribution 4.0 License:
-http://creativecommons.org/licenses/by/4.0/
+현재 게임에서 사용하는 배경 음악 6곡:
+- ace_lobby.mp3   (대기실)
+- ace_battle.mp3  (보스 레이드 전투)
+- ace_final.mp3   (쇼다운·팀전·격노 페이즈)
+- ace_quiz.mp3    (승리 후 퀴즈·투표)
+- ace_clear.mp3   (스테이지 클리어 팡파르)
+- ace_victory.mp3 (경기 승리 팡파르)
 
-Included Tracks:
-1. bgm_lobby.mp3 — "Adventures in Adventureland" Kevin MacLeod (incompetech.com)
-   Licensed under Creative Commons: By Attribution 4.0 License
-2. bgm_battle.mp3 — "Call to Adventure" Kevin MacLeod (incompetech.com)
-   Licensed under Creative Commons: By Attribution 4.0 License
-3. bgm_royale.mp3 — "Funk Game Loop" Kevin MacLeod (incompetech.com)
-   Licensed under Creative Commons: By Attribution 4.0 License
-4. bgm_intense.mp3 — "Clash Defiant" Kevin MacLeod (incompetech.com)
-   Licensed under Creative Commons: By Attribution 4.0 License
-
---------------------------------------------------
-2026-12-23: 게임에서 지금 쓰는 배경 음악은 아래 세 곡입니다.
-ace_lobby.mp3, ace_battle.mp3, ace_final.mp3
-ACE Music V1 Flash로 이 게임을 위해 직접 만든 곡입니다.
-위의 bgm_*.mp3 네 곡은 게임에서 더 이상 재생하지 않습니다.
-
-2026-12-26: 보스 격파 ace_clear.mp3, 경기 승리 ace_victory.mp3, 승리 뒤 퀴즈와 투표 ace_quiz.mp3도
-ACE Music V1 Flash로 이 게임을 위해 직접 만든 곡입니다.
+출처: ACE Music V1 Flash로 이 게임을 위해 직접 생성한 음원입니다.
+(참고: 공개 저장소 재배포 또는 상업적 이용 시 ACE Music 서비스의 이용약관·라이선스 범위를 확인하세요.
+ 기존에 포함되어 있던 미사용 Kevin MacLeod bgm_*.mp3 4곡은 용량 최적화 및 라이선스 정리를 위해 삭제되었습니다.)
