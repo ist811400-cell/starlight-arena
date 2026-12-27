@@ -8,7 +8,9 @@
   <link rel="stylesheet" href="css/mp.css" />
   <link rel="stylesheet" href="css/lobby.css" />
   <link rel="stylesheet" href="css/battle.css" />
+  <link rel="stylesheet" href="css/cards.css" />
   <link rel="stylesheet" href="css/font.css" />
+  <link rel="stylesheet" href="css/boss_intro.css" />
   <link rel="preload" href="assets/fonts/jua-korean-400-normal.woff2" as="font" type="font/woff2" crossorigin />
 </head>
 <body>
@@ -29,7 +31,7 @@
     <symbol id="i-clock" viewBox="0 0 32 32"><circle cx="16" cy="17" r="12.5" fill="#fff6dc" stroke="#2a2136" stroke-width="2.8"/><path d="M16 9.5V17l5 3.5" fill="none" stroke="#2a2136" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M12.5 2.5h7" stroke="#f2ab2e" stroke-width="4" stroke-linecap="round"/></symbol>
     <symbol id="i-people" viewBox="0 0 32 32"><g stroke="#2a2136" stroke-width="2.4" stroke-linejoin="round"><path d="M15 28c0-7 3-10 8-10s8 3 8 10Z" fill="#43d79a"/><circle cx="23" cy="11.5" r="5" fill="#ffe0bd"/><path d="M1 29c0-8 3.5-11 9.5-11S20 21 20 29Z" fill="#4aa8f5"/><circle cx="10.5" cy="10.5" r="6" fill="#ffe0bd"/></g></symbol>
     <symbol id="i-ko" viewBox="0 0 32 32"><path d="M4 3h6l14 16 3-2 2 2.5-4 3.5 4 4-2.5 2.5-4.5-4L18.5 29 16 27l2-3L4 9.5Z" fill="#dfe9f5" stroke="#2a2136" stroke-width="2.4" stroke-linejoin="round"/><path d="M28 3h-6L8 19l-3-2-2 2.5L7 23l-4 4 2.5 2.5 4.5-4 3.5 3.5 2.5-2-2-3L28 9.5Z" fill="#ffb347" stroke="#2a2136" stroke-width="2.4" stroke-linejoin="round"/></symbol>
-    <symbol id="i-gas" viewBox="0 0 32 32"><path d="M8 27c-5 0-7-3.5-6-7 .7-2.6 3-4 5-4 0-6 4-10 9.5-10 5 0 8.5 3 9 7.5 3.5.2 5.5 3 5 7-.6 4-3.5 6.5-7.5 6.5Z" fill="#a7e84b" stroke="#2a2136" stroke-width="2.6" stroke-linejoin="round"/><circle cx="12" cy="18" r="2.4" fill="#2a2136"/><circle cx="20" cy="18" r="2.4" fill="#2a2136"/><path d="M13 23.5h6" stroke="#2a2136" stroke-width="2.4" stroke-linecap="round"/></symbol>
+    <symbol id="i-gas" viewBox="0 0 32 32"><path d="M8 27c-5 0-7-3.5-6-7 .7-2.6 3-4 5-4 0-6 4-10 9.5-10 5 0 8.5 3 9 7.5 3.5.2 5.5 3 5 7-.6 4-3.5 6.5-7.5 6.5Z" fill="#b57bee" stroke="#2a2136" stroke-width="2.6" stroke-linejoin="round"/><circle cx="12" cy="18" r="2.4" fill="#2a2136"/><circle cx="20" cy="18" r="2.4" fill="#2a2136"/><path d="M13 23.5h6" stroke="#2a2136" stroke-width="2.4" stroke-linecap="round"/></symbol>
     <symbol id="i-shield" viewBox="0 0 32 32"><path d="M16 2.5 28 7v8c0 7.5-5 12-12 15C9 27 4 22.5 4 15V7Z" fill="#ffc83a" stroke="#2a2136" stroke-width="2.6" stroke-linejoin="round"/><path d="M16 7.5 23.5 10v5.5c0 4.5-3 7.5-7.5 9.7Z" fill="#fff3c0"/></symbol>
     <symbol id="i-book" viewBox="0 0 32 32"><path d="M16 8C12 4.5 7 4 2.5 5v20c4.5-1 9.5-.5 13.5 3 4-3.5 9-4 13.5-3V5C25 4 20 4.5 16 8Z" fill="#fff6dc" stroke="#2a2136" stroke-width="2.6" stroke-linejoin="round"/><path d="M16 8v20" stroke="#2a2136" stroke-width="2.4"/><path d="M6 11c2.5-.3 4.5 0 6.5 1M6 16c2.5-.3 4.5 0 6.5 1M26 11c-2.5-.3-4.5 0-6.5 1M26 16c-2.5-.3-4.5 0-6.5 1" stroke="#3a9fe0" stroke-width="2.4" stroke-linecap="round" fill="none"/></symbol>
     <symbol id="i-auto" viewBox="0 0 32 32"><g stroke="#2a2136" stroke-width="2.4" stroke-linejoin="round"><path d="M12 5h9c4 0 7 2 8 4.5C28 12 25 14 21 14h-9Z" fill="#ffc83a"/><path d="M12 18h9c4 0 7 2 8 4.5-1 2.5-4 4.5-8 4.5h-9Z" fill="#ff8a2a"/></g><path d="M2 7h6M4 12h4M2 20h6M4 25h4" stroke="#fff" stroke-width="2.8" stroke-linecap="round"/></symbol>
@@ -63,6 +65,7 @@
     </div>
 
     <div class="sl-tools">
+      <button id="btn-cards" class="sl-round cs-open hidden" aria-label="내 강화 카드"><svg class="sl-ico" aria-hidden="true"><use href="#c-card"/></svg><b></b></button>
       <button id="btn-bgm-student" class="sl-round off" aria-label="배경 음악 켜기" title="배경 음악"><svg class="sl-ico"><use href="#i-music"/></svg></button>
       <button id="btn-sound-student" class="sl-round" aria-label="효과음 끄기" title="효과음"><svg class="sl-ico"><use href="#i-sound"/></svg></button>
     </div>
@@ -91,6 +94,7 @@
         </svg>
         <div class="sl-beam" aria-hidden="true"></div>
         <div id="stu-hero" class="sl-hero"><img alt="" /></div>
+        <div id="stu-pas-mini" class="sl-pas-mini" role="group" aria-label="패시브 고르기"></div>
         <label class="sl-plate" title="내 번호와 이름을 써요"><input id="stu-name" type="text" maxlength="12" placeholder="번호와 이름" aria-label="내 번호와 이름" autocomplete="off" spellcheck="false" /><svg class="sl-ico sl-pen" aria-hidden="true"><use href="#i-pen"/></svg></label>
       </div>
     </section>
@@ -137,7 +141,7 @@
           <div class="bt-main">
             <div class="bt-row">
               <span id="stu-stage-badge" class="bt-stage">1단계</span>
-              <span id="stu-boss-title" class="nm">보스 준비 중</span>
+              <span id="stu-boss-title" class="nm">보스 준비 중</span><span id="stu-boss-phase" class="bt-phase" data-n="1" title="보스가 화난 정도"><i></i><i></i><i></i></span>
               <span class="bt-it"><svg class="sl-ico" aria-hidden="true"><use href="#i-people"/></svg><span id="stu-alive">0/0</span></span>
               <span class="bt-it bt-time"><svg class="sl-ico" aria-hidden="true"><use href="#i-clock"/></svg><span id="stu-timer">01:45</span></span>
             </div>
@@ -193,6 +197,7 @@
               <div class="ammo-slot"><div id="stu-ammo-0" class="ammo-fill"></div></div>
               <div class="ammo-slot"><div id="stu-ammo-1" class="ammo-fill"></div></div>
               <div class="ammo-slot"><div id="stu-ammo-2" class="ammo-fill"></div></div>
+              <div class="ammo-slot hidden"><div id="stu-ammo-3" class="ammo-fill"></div></div>
             </div>
           </div>
         </div>
@@ -204,8 +209,14 @@
 
         <button id="btn-stu-quiz" class="bt-gauge bt-quiz" aria-label="개인 퀴즈">
           <span class="g-ring"><svg class="sl-ico" aria-hidden="true"><use href="#i-book"/></svg><b id="stu-quiz-cd" class="g-val sl-ink">준비 중</b></span>
-          <span class="g-name sl-ink">퀴즈 <kbd class="g-key">Q</kbd></span>
+          <span class="g-name sl-ink"><span id="stu-quiz-name">퀴즈</span> <kbd class="g-key">Q</kbd></span>
         </button>
+      </div>
+
+      <!-- 쇼다운에서 탈락한 뒤: 우승할 친구 맞히기 -->
+      <div id="stu-guess" class="guess-box hidden" role="group" aria-labelledby="stu-guess-title">
+        <p class="guess-head sl-ink"><svg class="sl-ico" aria-hidden="true"><use href="#i-star"/></svg><span id="stu-guess-title"></span><b id="stu-guess-sec"></b></p>
+        <div id="stu-guess-list" class="guess-list"></div>
       </div>
 
       <div id="stu-spectate-bar" class="spectate-bar hidden">
@@ -223,6 +234,7 @@
   <!-- 2-B. K.O.!! 0.9초 중앙 펀치-인 배너 오버레이 -->
   <div id="ko-banner-overlay" class="ko-banner-overlay hidden">
     <img src="assets/ui/ko_banner.png" alt="K.O.!!" class="ko-banner-img" />
+    <div class="ko-line"></div>
   </div>
 
   <!-- 3. 개인 퀴즈 모달 (전투 중 무적 공부 보호막 가동!) -->
@@ -231,7 +243,8 @@
       <div class="study-bubble-banner"><span class="qbi qbi-sm qbi-shield" aria-hidden="true"></span> 무적 공부 보호막 가동 중! 문제를 푸는 동안에는 공격받지 않아요!</div>
       <div class="quiz-top-row">
         <span id="pq-subject" class="quiz-subject-pill">수학</span>
-        <span class="quiz-reward-pill"><span class="qbi qbi-sm qbi-boost" aria-hidden="true"></span> 궁극기 100% + <span class="qbi qbi-sm qbi-potion" aria-hidden="true"></span> 회복 & 구출!</span>
+        <span id="pq-chance" class="quiz-chance-tag hidden">맞히면 역전! 모두 풀려나고 보스가 멈춰요</span>
+        <span id="pq-reward" class="quiz-reward-pill"><span class="qbi qbi-sm qbi-boost" aria-hidden="true"></span> 궁극기 100% + <span class="qbi qbi-sm qbi-potion" aria-hidden="true"></span> 회복 & 구출!</span>
       </div>
       <div class="quiz-timer-track"><div id="pq-timer-fill" class="quiz-timer-fill"></div></div>
       <h2 id="pq-question" class="quiz-question"></h2>
@@ -270,7 +283,7 @@
       <div class="upgrade-grid">
         <button class="upgrade-card" data-vote="power">
           <div class="up-icon"><span class="qbi qbi-lg qbi-boost" aria-hidden="true"></span></div>
-          <div class="up-title">별빛 화력 +16%</div>
+          <div class="up-title">별빛 화력 +35%</div>
           <div class="up-desc">팀 전체 공격력 영구 상승 + 체력 45% 회복</div>
           <div id="vc-power" class="vote-count-badge">0표</div>
         </button>
@@ -282,8 +295,8 @@
         </button>
         <button class="upgrade-card" data-vote="time_super">
           <div class="up-icon"><span class="qbi qbi-lg qbi-crown" aria-hidden="true"></span></div>
-          <div class="up-title">황금 왕관 +30초</div>
-          <div class="up-desc">다음 단계 +30초 & 전원 궁극기 100%</div>
+          <div class="up-title">궁극기 폭발 +50%</div>
+          <div class="up-desc">궁극기 피해 영구 상승 (블룸은 회복 +25%) & 전원 궁극기 100%</div>
           <div id="vc-time_super" class="vote-count-badge">0표</div>
         </button>
       </div>
@@ -310,24 +323,44 @@
       <div id="stu-res-pill" class="res-pill"></div>
       <p id="stu-res-sub" class="res-sub"></p>
       <div id="stu-res-mine" class="res-mine"></div>
+      <div id="stu-res-shard" class="res-shard" role="status"></div>
       <div id="stu-res-badges" class="res-badges"></div>
     </div>
-    <p class="res-note sl-ink">선생님이 다음 판을 시작하면 바로 이어져요!</p>
+    <div class="res-foot">
+      <button id="stu-res-cards" class="cs-strip" aria-label="내 강화 카드 보기"></button>
+      <button id="stu-res-pick" class="cs-btn cs-go sl-ink hidden"><svg class="sl-ico" aria-hidden="true"><use href="#c-card"/></svg><span>강화 카드 고르기</span></button>
+      <p id="stu-res-note" class="res-note sl-ink">선생님이 다음 판을 시작하면 바로 이어져요!</p>
+    </div>
   </div>
 
   <!-- 8. 보스전 시작 전 패턴 그림 요약 인트로 모달 -->
   <div id="boss-intro-modal" class="modal-backdrop hidden">
-    <div id="boss-intro-card" class="modal-card boss-intro-card"></div>
+    <div id="boss-intro-card" class="boss-scene"></div>
   </div>
 
   <script src="js/config.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/sprites.js"></script>
+  <script src="js/boss_art.js"></script>
+  <script src="js/boss_impact.js"></script>
+  <script src="js/arena_look.js"></script>
+  <script src="js/arena_outside.js"></script>
+  <script src="js/terrain.js"></script>
+  <script src="js/floor_attacks.js"></script>
+  <script src="js/boss_charge.js"></script>
+  <script src="js/boss_moves.js"></script>
+  <script src="js/boss_finale.js"></script>
+  <script src="js/supers.js"></script>
+  <script src="js/power_cards.js"></script>
+  <script src="js/passives.js"></script>
+  <script src="js/terrain_art.js"></script>
+  <script src="js/zone_art.js"></script>
   <script src="js/fx_shapes.js"></script>
   <script src="js/boss_intro.js"></script>
   <script src="js/characters.js"></script>
   <script src="js/mp_renderer.js"></script>
   <script src="js/scene_wipe.js"></script>
+  <script src="js/card_scene.js"></script>
   <script src="js/mp_client.js"></script>
 </body>
 </html>

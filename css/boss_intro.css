@@ -1,0 +1,85 @@
+/* 별빛 아레나 — 보스 소개 장면 (혼자 하기·함께하기·교사 화면 공용). 그림과 움직임은 js/boss_intro.js */
+@font-face {
+  font-family: 'Starlight Jua'; font-style: normal; font-weight: 100 900; font-display: swap; size-adjust: 108%;
+  src: url('../assets/fonts/jua-korean-400-normal.woff2') format('woff2');
+  unicode-range: U+1100-11FF, U+3130-318F, U+AC00-D7A3;
+}
+@font-face {
+  font-family: 'Starlight Jua'; font-style: normal; font-weight: 100 900; font-display: swap; size-adjust: 108%;
+  src: url('../assets/fonts/jua-latin-400-normal.woff2') format('woff2');
+  unicode-range: U+0020-002B, U+002D-007E;
+}
+#boss-intro-modal { padding: 0; background: #120c2c; overflow: hidden; }
+.boss-scene {
+  --u: min(100vw / 1366, var(--vh, 100vh) / 650);
+  --ink: #1b1430; --gold1: #ffe08a; --gold2: #f2ab2e; --gold3: #a8641a;
+  position: absolute; inset: 0; overflow: hidden; color: #fff;
+  display: grid; grid-template-columns: calc(424 * var(--u)) calc(866 * var(--u)); justify-content: center; align-content: center; gap: calc(26 * var(--u));
+  font-family: 'Starlight Jua', 'Pretendard', 'Malgun Gothic', 'Noto Sans KR', system-ui, sans-serif; font-weight: 400; text-align: center; word-break: keep-all;
+}
+.boss-scene * { box-sizing: border-box; }
+.bs-ground { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* 무대 조명: 바닥은 어둡게, 보스가 선 왼쪽만 보스의 색으로 밝힌다 */
+.bs-light { position: absolute; inset: 0; background:
+  radial-gradient(ellipse 34% 26% at 19% 74%, color-mix(in srgb, var(--light) 55%, transparent), transparent 100%),
+  radial-gradient(ellipse 62% 100% at 19% 58%, transparent 22%, rgba(18, 12, 44, 0.86) 78%), linear-gradient(180deg, rgba(18, 12, 44, 0.78), rgba(18, 12, 44, 0.42) 55%, rgba(18, 12, 44, 0.72)); }
+
+.bs-left, .bs-right { position: relative; min-width: 0; }
+.bs-left { display: flex; flex-direction: column; align-items: center; height: calc(622 * var(--u)); }
+.bs-left > *, .bs-show b, .bs-show p, .bs-wait { text-shadow: 0 0 calc(3 * var(--u)) var(--ink), 0 calc(2.5 * var(--u)) 0 var(--ink), calc(1.5 * var(--u)) 0 0 var(--ink), calc(-1.5 * var(--u)) 0 0 var(--ink), 0 calc(-1.5 * var(--u)) 0 var(--ink); }
+.bs-crest { padding: calc(4 * var(--u)) calc(34 * var(--u)) calc(6 * var(--u)); font-size: calc(21 * var(--u)); background: linear-gradient(180deg, #e8506a, #8f1c46); clip-path: polygon(0 0, 100% 0, calc(100% - 13 * var(--u)) 50%, 100% 100%, 0 100%, calc(13 * var(--u)) 50%); }
+.bs-name { margin: calc(4 * var(--u)) 0 0; font-size: calc(45 * var(--u)); font-weight: 400; line-height: 1.1; color: var(--gold1); text-wrap: balance; animation: bs-slam 0.42s cubic-bezier(0.2, 1.4, 0.4, 1) 0.3s backwards; }
+.bs-hero { flex: 1; min-height: 0; width: calc(100% + 72 * var(--u)); margin: calc(-96 * var(--u)) calc(-36 * var(--u)) 0; display: block; }
+.bs-crest, .bs-name { position: relative; z-index: 1; }
+.bs-skulls { display: flex; gap: calc(5 * var(--u)); margin-top: calc(2 * var(--u)); --hot: #ffc93c; }
+.bs-skulls.lv3, .bs-skulls.lv4 { --hot: #ff9440; }
+.bs-skulls.lv5, .bs-skulls.lv6 { --hot: #ff5a70; }
+.bs-skulls svg { width: calc(34 * var(--u)); height: calc(34 * var(--u)); overflow: visible; fill: #4b4470; stroke: var(--ink); stroke-width: 2.4; paint-order: stroke; }
+.bs-skulls .bs-eye { fill: var(--ink); stroke: var(--ink); }
+.bs-skulls .bs-eye circle, .bs-skulls .bs-eye path:first-of-type { stroke: none; }
+.bs-skulls svg.on { fill: var(--hot); animation: bs-pop 0.3s ease-out backwards; animation-delay: calc(0.7s + var(--i) * 0.1s); }
+.bs-news { margin: calc(5 * var(--u)) 0 calc(9 * var(--u)); font-size: calc(19 * var(--u)); line-height: 1.25; }
+/* 땅에 꽂힌 나무 팻말: 이 단계의 바닥 규칙 */
+.bs-sign { position: relative; width: calc(396 * var(--u)); padding: calc(7 * var(--u)) calc(16 * var(--u)) calc(9 * var(--u)); color: #3b2210; text-shadow: none !important; line-height: 1.25; font-size: calc(17.5 * var(--u)); text-wrap: balance;
+  background: repeating-linear-gradient(2deg, transparent 0 calc(9 * var(--u)), rgba(90, 48, 16, 0.22) calc(9 * var(--u)) calc(10.5 * var(--u))), linear-gradient(180deg, #e2ae6c, #bd7f41);
+  border: calc(3.5 * var(--u)) solid var(--ink); border-radius: calc(9 * var(--u)) calc(6 * var(--u)) calc(11 * var(--u)) calc(7 * var(--u)); transform: rotate(-1.2deg); box-shadow: inset 0 calc(3 * var(--u)) 0 rgba(255, 233, 184, 0.7), 0 calc(5 * var(--u)) 0 var(--ink); }
+.bs-sign b { display: block; font-weight: 400; font-size: calc(22 * var(--u)); color: #7a1f12; }
+
+/* 공격마다 작은 경기장 하나 */
+.bs-right { display: flex; flex-direction: column; height: calc(622 * var(--u)); }
+.bs-shows { display: grid; grid-template-columns: 1fr 1fr; gap: calc(10 * var(--u)) calc(20 * var(--u)); }
+.bs-show { position: relative; animation: bs-in 0.4s cubic-bezier(0.2, 1.2, 0.4, 1) backwards; animation-delay: calc(0.5s + var(--i) * 0.13s); }
+.bs-win { position: relative; height: calc(208 * var(--u)); border: calc(3 * var(--u)) solid var(--ink); border-radius: calc(9 * var(--u)); background: var(--ink); box-shadow: 0 0 0 calc(4 * var(--u)) var(--gold2), 0 0 0 calc(7 * var(--u)) var(--ink), 0 calc(5 * var(--u)) 0 calc(6 * var(--u)) var(--ink); margin: calc(7 * var(--u)) calc(7 * var(--u)) 0; }
+.bs-win canvas { display: block; width: 100%; height: 100%; border-radius: calc(5 * var(--u)); }
+.bs-win i { position: absolute; width: calc(17 * var(--u)); height: calc(17 * var(--u)); transform: rotate(45deg); border: calc(3 * var(--u)) solid var(--ink); background: linear-gradient(135deg, #d6f7ff 0 35%, #58c8f3 36% 66%, #2c83cf 67%); }
+.bs-win i:nth-of-type(1) { left: calc(-13 * var(--u)); top: calc(-13 * var(--u)); }
+.bs-win i:nth-of-type(2) { right: calc(-13 * var(--u)); top: calc(-13 * var(--u)); }
+.bs-win i:nth-of-type(3) { left: calc(-13 * var(--u)); bottom: calc(-13 * var(--u)); }
+.bs-win i:nth-of-type(4) { right: calc(-13 * var(--u)); bottom: calc(-13 * var(--u)); }
+.bs-show b { position: relative; display: block; width: fit-content; margin: calc(-17 * var(--u)) auto 0; padding: calc(2 * var(--u)) calc(30 * var(--u)) calc(4 * var(--u)); font-weight: 400; font-size: calc(23 * var(--u)); line-height: 1.2; background: linear-gradient(180deg, #7a4bd0, #43217f); clip-path: polygon(0 0, 100% 0, calc(100% - 11 * var(--u)) 50%, 100% 100%, 0 100%, calc(11 * var(--u)) 50%); }
+.bs-show p { margin: calc(3 * var(--u)) 0 0; font-size: calc(19 * var(--u)); line-height: 1.22; }
+.bs-shows.n3 .bs-show:last-child { grid-column: 1 / -1; }
+
+.bs-foot { flex: 1; display: flex; align-items: center; justify-content: center; gap: calc(22 * var(--u)); }
+.bs-wait { font-size: calc(24 * var(--u)); color: var(--gold1); }
+.bs-wait:empty { display: none; }
+.bs-go { display: inline-flex; align-items: center; gap: calc(8 * var(--u)); padding: calc(9 * var(--u)) calc(44 * var(--u)) calc(12 * var(--u)); font: 400 calc(28 * var(--u)) / 1.2 'Starlight Jua', 'Malgun Gothic', sans-serif; color: #fff; text-shadow: 0 calc(2.5 * var(--u)) 0 var(--ink); cursor: pointer;
+  background: linear-gradient(180deg, #ffb347, #ff7a18 48%, #d9480f 49%, #f76707); border: calc(3.5 * var(--u)) solid var(--ink); border-radius: calc(12 * var(--u)); box-shadow: inset 0 0 0 calc(3 * var(--u)) var(--gold1), 0 calc(6 * var(--u)) 0 var(--ink); }
+.bs-go:hover { filter: brightness(1.08); }
+.bs-go:active { transform: translateY(calc(5 * var(--u))); box-shadow: inset 0 0 0 calc(3 * var(--u)) var(--gold1), 0 calc(1 * var(--u)) 0 var(--ink); }
+.bs-go .sl-ico { font-size: calc(26 * var(--u)); flex: none; }
+
+@keyframes bs-slam { from { transform: scale(1.9); opacity: 0; } }
+@keyframes bs-pop { from { transform: scale(0); } 70% { transform: scale(1.35); } }
+@keyframes bs-in { from { transform: translateY(calc(40 * var(--u))) scale(0.9); opacity: 0; } }
+
+/* 세로로 긴 화면: 보스가 위, 공격이 아래 */
+@media (max-aspect-ratio: 1/1) {
+  .boss-scene { --u: min(100vw / 640, var(--vh, 100vh) / 1120); grid-template-columns: calc(610 * var(--u)); gap: calc(8 * var(--u)); }
+  .bs-left { height: calc(490 * var(--u)); }
+  .bs-right { height: calc(600 * var(--u)); }
+  .bs-win { height: calc(150 * var(--u)); }
+  .bs-shows { gap: calc(8 * var(--u)) calc(12 * var(--u)); }
+  .bs-light { background: linear-gradient(180deg, rgba(18, 12, 44, 0.35), rgba(18, 12, 44, 0.8) 60%); }
+}
+@media (prefers-reduced-motion: reduce) { .boss-scene * { animation: none !important; } }

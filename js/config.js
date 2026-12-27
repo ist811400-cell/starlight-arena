@@ -102,14 +102,14 @@ window.Starlight.CONFIG = {
     }
   },
 
-  // 협력 모드: 가파른 난이도 곡선 & 고유 시그니처 패턴·대필살기 보유 보스 5종 (+무한)
+  // 협력 모드: 가파른 난이도 곡선 & 고유 시그니처 패턴·대필살기 보유 보스 6종 (+무한)
   BOSS_STAGES: [
     {
       stage: 1,
       id: 'slime',
       name: '몽실 먹구름 슬라임',
       emoji: '☁️',
-      subtitle: '1단계 · 점프 돌진 & 점액 지대',
+      subtitle: '1단계 · 통통 점프 & 물결 고리',
       ultimateName: '거대 슬라임 대지진',
       ultimateChargeSec: 15,
       baseHp: 52000,
@@ -134,7 +134,7 @@ window.Starlight.CONFIG = {
       id: 'storm_king',
       name: '번개 먹구름 대왕',
       emoji: '🌩️',
-      subtitle: '2단계 · 십자(+) 번개 레인 & 번개 돌진',
+      subtitle: '2단계 · 번개 줄무늬 & 지그재그 돌진',
       ultimateName: '초대형 천둥 대벼락',
       ultimateChargeSec: 14,
       baseHp: 76000,
@@ -157,9 +157,9 @@ window.Starlight.CONFIG = {
     {
       stage: 3,
       id: 'lava_golem',
-      name: '화산 마그마 용왕',
+      name: '화산 거북 대왕',
       emoji: '🔥',
-      subtitle: '3단계 · 마그마 오라 각성 & 연쇄 화산 운석',
+      subtitle: '3단계 · 마그마 오라 각성 · 넓은 돌진 & 등딱지 벌집',
       ultimateName: '화산 대폭발 운석우',
       ultimateChargeSec: 13,
       baseHp: 108000,
@@ -186,7 +186,7 @@ window.Starlight.CONFIG = {
       id: 'frost_yeti',
       name: '절대영도 빙하 황제',
       emoji: '❄️',
-      subtitle: '4단계 · 서리 오라 · 2연속 돌진 & X/+ 교차 빙결 광선',
+      subtitle: '4단계 · 서리 오라 · 휘어지는 2연속 돌진 & 얼음 부채꼴',
       ultimateName: '절대영도 빙하 폭풍',
       ultimateChargeSec: 12,
       baseHp: 148000,
@@ -213,7 +213,7 @@ window.Starlight.CONFIG = {
       id: 'star_dragon',
       name: '암흑 별빛 대황제',
       emoji: '🐉',
-      subtitle: '5단계 · 성운 폭주 오라 · 8방향 광선 · 2연속 급습 & 낙뢰',
+      subtitle: '5단계 · 성운 폭주 오라 · 은하 소용돌이 · 한 바퀴 돌진 & 낙뢰',
       ultimateName: '별빛 소멸 초신성',
       ultimateChargeSec: 11,
       baseHp: 198000,
@@ -234,6 +234,33 @@ window.Starlight.CONFIG = {
       phase2TempoMult: 0.68,
       phase2Aura: { outer: 'rgba(168, 85, 247, 0.36)', inner: 'rgba(250, 204, 21, 0.24)', ring: 'rgba(244, 114, 182, 0.82)' },
       floorColors: ['#1e1b4b', '#311042']
+    },
+    {
+      stage: 6,
+      id: 'thunder_giant',
+      name: '천둥 거신',
+      emoji: '🔨',
+      subtitle: '6단계 · 천둥 호령 · 교차 번개 · 회전 번개 & 대도약',
+      ultimateName: '하늘 가르는 대번개',
+      ultimateChargeSec: 11,
+      baseHp: 280000,
+      stageTime: 155,
+      radius: 70,
+      speed: 78,
+      baseDamage: 1040,
+      heavyDamage: 2060,
+      bodyColor: '#475569',
+      strokeColor: '#7dd3fc',
+      eyeColor: '#fde047',
+      attackColor: '#60a5fa',
+      attackGlow: '#fef3c7',
+      hazardColor: '#2563eb',
+      shieldThresholds: [0.78, 0.52, 0.24],
+      minionMax: 5,
+      patternStyle: 'giant',
+      phase2TempoMult: 0.7,
+      phase2Aura: { outer: 'rgba(56, 189, 248, 0.34)', inner: 'rgba(253, 224, 71, 0.26)', ring: 'rgba(253, 224, 71, 0.85)' },
+      floorColors: ['#2b3350', '#242b45']
     }
   ],
 
@@ -247,22 +274,23 @@ window.Starlight.CONFIG = {
     AUTO_HEAL_RATE_RAID: 0.06,     // 보스전은 다 같이 싸우므로 절반 속도로 회복한다
     RESPAWN_TIME: 4.5,
     SPAWN_SHIELD_TIME: 2.5,
-    // 쇼다운에서만 곱하는 캐릭터별 공격력 배율. 함께하기는 server/raid_sim.js의 ROYALE_POWER를 함께 바꾼다
-    ROYALE_POWER: { splash: 0.82, spark: 1.35, bloom: 1.65, dash: 0.86, popo: 1.30, volt: 1.45 },
+    // 쇼다운에서만 곱하는 캐릭터별 공격력 배율. 함께하기는 패시브가 있어 server/raid_sim.js의 ROYALE_POWER를 따로 쓴다
+    ROYALE_POWER: { splash: 0.82, spark: 1.15, bloom: 1.65, dash: 0.86, popo: 1.30, volt: 1.45, nabi: 1.05, snow: 1.55 },
     // 볼트의 궁극기로 세우는 로봇 '너트': 체력, 서 있는 시간(초), 사거리, 쏘는 간격(초), 한 발의 공격력.
     // 함께하기는 server/raid_sim.js의 ROBOT 값을 함께 바꾼다
-    ROBOT: { hp: 2600, radius: 20, sec: 10, secRaid: 12, range: 340, fireSec: 0.5, damage: 260 },
+    ROBOT: { hp: 2600, radius: 20, sec: 8, secRaid: 12, range: 340, fireSec: 0.5, damage: 260 },
     // 별빛 난사(대박 아이템): 이 시간(초) 동안 탄이 줄지 않고 아주 빠르게 쏜다. gap은 캐릭터별 쏘는 간격(초).
     // 함께하기는 server/raid_sim.js의 같은 이름 값을 함께 바꾼다
     BLITZ: {
       sec: 5, chance: 0.10, quizChance: 0.10,
-      gap: { splash: 0.16, spark: 0.19, bloom: 0.19, dash: 0.16, popo: 0.22, volt: 0.26 }
+      gap: { splash: 0.16, spark: 0.19, bloom: 0.19, dash: 0.16, popo: 0.22, volt: 0.26, nabi: 0.24, snow: 0.25 }
     },
     // 피버 별: 경기마다 한 번 가운데로 떨어진다. 팀전은 잡은 팀 모두, 쇼다운은 잡은 한 명이 별빛 난사를 한다 (초)
     // 앞선 팀이 잡으면 sec, 뒤진 팀이 잡으면 secBehind 동안 이어진다. 자리도 가운데에서 뒤진 팀 쪽으로 shift만큼 옮겨진다. 함께하기는 server/raid_sim.js의 같은 이름 값을 함께 바꾼다
     FEVER: { at: 45, warn: 5, sec: 5, secBehind: 7, shift: 250, atRoyale: 20, secRoyale: 3, life: 25 },
     // 보스전에서만 필살기에 곱하는 배율. 함께하기는 server/raid_sim.js의 같은 이름 값을 함께 바꾼다
     RAID_SUPER_BOOST: 1.6,
+    RAID_POWER: { popo: 1.5, nabi: 1.2, snow: 1.8 }, // 보스전에서만 곱하는 캐릭터별 공격력
     // 보스전 블룸 꽃밭: 자주 못 쓰는 대신 하나하나가 오래가고 많이 회복시킨다 (초, 회복 배율).
     // 함께하기는 server/raid_sim.js의 같은 이름 값을 함께 바꾼다
     RAID_GARDEN_SEC: 8,
@@ -277,8 +305,10 @@ window.Starlight.CONFIG = {
     RESCUE_TIME: 2.0,
     RESCUE_RADIUS: 88,
     QUIZ_COOLDOWN_STAR: 20.0,
-    QUIZ_COOLDOWN_RAID: 14.0,
+    QUIZ_COOLDOWN_RAID: 45.0,   // 보스전과 쇼다운은 자주 풀 수 없다 (함께하기는 server/raid_sim.js의 QUIZ_WAIT)
+    QUIZ_COOLDOWN_ROYALE: 45.0,
     QUIZ_INITIAL_WAIT: 4.0,
+    QUIZ_FIRST_WAIT: 20.0,      // 보스전 단계와 쇼다운을 시작할 때
     QUIZ_BUFF_DURATION: 5.5,
     SHIELD_DAMAGE_REDUCTION: 0.18,
     SHIELD_BREAK_STUN: 3.5,
@@ -322,8 +352,8 @@ window.Starlight.getBossStageSpec = function (stageNum) {
     name: `각성한 ${base.name} Lv.${stageNum}`,
     subtitle: `${stageNum}단계 · 전설의 무한 도전!`,
     ultimateChargeSec: 11,
-    baseHp: Math.round(188000 * Math.pow(1.3, extra)),
-    stageTime: 125,
+    baseHp: Math.round(230000 * Math.pow(1.3, extra)),
+    stageTime: 145,
     speed: Math.min(96, base.speed + extra * 4),
     baseDamage: Math.round(base.baseDamage * (1 + extra * 0.12)),
     heavyDamage: Math.round(base.heavyDamage * (1 + extra * 0.12)),

@@ -58,6 +58,8 @@
     btnTeamPick: document.getElementById('t-btn-teampick'),
     btnAddBots: document.getElementById('t-btn-add-bots'),
     btnClearBots: document.getElementById('t-btn-clear-bots'),
+    btnResetCards: document.getElementById('t-btn-reset-cards'),
+    resCards: document.getElementById('t-res-cards'),
 
     spBossBoard: document.getElementById('sp-boss-board'),
     spRoyaleBoard: document.getElementById('sp-royale-board'),
@@ -72,6 +74,7 @@
     spStage: document.getElementById('sp-stage-badge'),
     spBossImg: document.getElementById('sp-boss-img'),
     spBossTitle: document.getElementById('sp-boss-title'),
+    spBossPhase: document.getElementById('sp-boss-phase'),
     spTimer: document.getElementById('sp-timer'),
     spAlive: document.getElementById('sp-alive'),
     spHpFill: document.getElementById('sp-boss-hp-fill'),
@@ -141,12 +144,14 @@
 
     resModal: document.getElementById('t-result-modal'),
     resIcon: document.getElementById('t-res-icon'),
+    resToday: document.getElementById('t-res-today'),
     resHeroes: document.getElementById('t-res-heroes'),
     resTitle: document.getElementById('t-res-title'),
     resSub: document.getElementById('t-res-sub'),
     resPill: document.getElementById('t-res-pill'),
     resBadges: document.getElementById('t-res-badges'),
     btnAgain: document.getElementById('t-btn-again'),
+    btnRetry: document.getElementById('t-btn-retry'),
     btnResLobby: document.getElementById('t-btn-res-lobby'),
 
     bossIntroModal: document.getElementById('boss-intro-modal'),
@@ -277,9 +282,15 @@
 
   // 들어온 학생 이름표. 팀전에서는 두 팀으로 나누어 보여 주고, 이름을 누르면 다른 팀으로 옮긴다
   let rosterHtml = '';
+  // 강화 카드: 이름 옆에 모은 장수, 마우스를 올리면 무슨 카드인지
+  const PowerCards = window.Starlight.PowerCards;
+  const cardCount = (p) => Object.values(p.cards || {}).reduce((a, b) => a + b, 0);
+  const cardList = (p) => PowerCards.LIST.filter((c) => p.cards && p.cards[c.id])
+    .map((c) => (c.type === 'legend' ? c.name : `${c.name} ${p.cards[c.id]}`)).join(', ');
+  const cardBadge = (p) => (cardCount(p) ? `<em class="cd" title="강화 카드: ${cardList(p)}">${cardCount(p)}</em>` : '');
   function renderRoster(roster, isTeam) {
     const n = roster.length;
-    const face = (p) => `<img src="assets/sprites/char_${esc(p.charId || 'spark')}.png" alt="" style="--c:${esc(p.color || '#4aa8f5')}" /><span>${esc(p.name)}</span>`;
+    const face = (p) => `<img src="assets/sprites/char_${esc(p.charId || 'spark')}.png" alt="" style="--c:${esc(p.color || '#4aa8f5')}" /><span>${esc(p.name)}</span>${p.today ? '<i class="td" title="오늘의 별"><svg class="sl-ico" aria-hidden="true"><use href="#i-star"/></svg></i>' : ''}${cardBadge(p)}`;
     const kick = '<button data-act="kick" title="내보내기" aria-label="내보내기">✕</button>';
     const teamChip = (p, to) => `<div class="th-chip" data-id="${esc(p.id)}"><button class="mv" data-act="move" data-to="${to}" title="${esc(p.name)} · ${to === 'red' ? '빨강' : '파랑'} 팀으로 옮기기">${face(p)}</button>${p.seatLock ? `<button class="lk" data-act="unlock" title="고정 풀기" aria-label="고정 풀기">${icon('lock')}</button>` : ''}${kick}</div>`;
     const teamBox = (side, to, label) => {
@@ -311,8 +322,14 @@
     [el.btnModeRaid, el.btnModeRoyale, el.btnModeStar, el.btnModeKill].forEach((b) => {
       b.classList.toggle('active', b.dataset.gmode === currentSettings.gameMode);
     });
+    const startStage = currentSettings.startStage || 1;
     el.bossLineup.classList.toggle('hidden', isBR || isTeam);
-    el.btnStart.querySelector('b').textContent = isTeam ? '팀전 시작!' : (isBR ? '쇼다운 시작!' : '레이드 시작!');
+    el.btnStart.querySelector('b').textContent = isTeam ? '팀전 시작!' : (isBR ? '쇼다운 시작!' : (startStage > 1 ? `${startStage}단계부터 시작!` : '레이드 시작!'));
+    el.bossLineup.querySelectorAll('button').forEach((b) => {
+      const on = Number(b.dataset.stage) === startStage;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
     el.modeLabel.textContent = { battle_royale: '16인 별빛 쇼다운', team_star: '별 모으기 팀전', team_kill: '처치 대결 팀전' }[currentSettings.gameMode] || '학급 협동 레이드';
 
     const teamRule = currentSettings.gameMode === 'team_star'
@@ -323,7 +340,7 @@
       : isBR
       ? '마지막까지 남는 한 명이 이겨요. 16명보다 적으면 빈자리는 봇이 채워요.'
       : (n > 0
-        ? `${n}명에 맞춘 1단계 보스 체력은 ${(lobby.firstBossHp || 0).toLocaleString()}, 협동 퀴즈는 ${Math.max(1, Math.ceil(n * (currentSettings.coopPassRate / 100)))}명이 맞히면 통과해요.`
+        ? `${n}명에 맞춘 ${startStage}단계 보스 체력은 ${(lobby.firstBossHp || 0).toLocaleString()}, 협동 퀴즈는 ${Math.max(1, Math.ceil(n * (currentSettings.coopPassRate / 100)))}명이 맞히면 통과해요.${startStage > 1 ? ' 앞 단계 투표 보상을 받고 시작하고, 최고 기록에는 남지 않아요.' : ' 아래 보스를 누르면 그 단계부터 시작해요.'}`
         : '인원수에 맞춰 보스 체력과 패턴이 저절로 맞춰져요.');
 
     if (lobby.bestRecord && lobby.bestRecord.clearedStages > 0) {
@@ -350,6 +367,10 @@
     el.btnTeamPick.setAttribute('aria-pressed', String(teamPick));
     el.btnTeamPick.querySelector('span').textContent = `학생이 고르기 ${teamPick ? '켬' : '끔'}`;
     renderRoster(roster, isTeam);
+    el.btnResetCards.classList.toggle('hidden', !lobby.cardRound);
+    const people = roster.filter((p) => !p.isBot);
+    const picking = people.filter((p) => p.cardsLeft > 0).length;
+    el.resCards.textContent = !lobby.cardRound || !people.length ? '' : (picking ? `강화 카드 고르는 중 · ${people.length - picking}/${people.length}명 완료` : '모두 강화 카드를 골랐어요!');
 
     const inMatch = lobby.state === 'boss_intro' || lobby.state === 'playing' || lobby.state === 'paused' || lobby.state === 'global_quiz' || lobby.state === 'stage_clear';
     if (inMatch) goScene('match');
@@ -470,11 +491,10 @@
         goScene('match');
         el.gqModal.classList.add('hidden');
         el.voteModal.classList.add('hidden');
-        Audio.unduckBgm('stage_clear');
         Audio.unduckBgm('ko');
         Audio.unduckBgm('quiz');
+        Audio.startBgm('battle');
         window.Starlight.BossIntro.renderInto(el.bossIntroCard, { ...msg, allowSkip: true });
-        el.bossIntroCard.querySelectorAll('.bi-stage-tag, .bi-section-label, .bi-leg, .bi-countdown-text').forEach((n) => { n.textContent = plain(n.textContent); });
         Audio.playBossIntro();
         bossIntroDur = msg.manualHold ? 0 : (msg.duration || 10);
         bossIntroTimeLeft = bossIntroDur;
@@ -482,8 +502,7 @@
         whenSceneReady(() => { if (bossIntroOn) el.bossIntroModal.classList.remove('hidden'); });
         const skipBtn = el.bossIntroCard.querySelector('#btn-bi-skip');
         if (skipBtn) {
-          skipBtn.removeAttribute('style');
-          skipBtn.innerHTML = `${icon('play')}다 봤어요, 전투 시작!`;
+          skipBtn.innerHTML = `${icon('play')}전투 시작!`;
           skipBtn.addEventListener('click', () => {
             Audio.playClick();
             sendHost('skip_boss_intro');
@@ -526,8 +545,8 @@
     }
 
     if (msg.type === 'global_quiz_start') {
-      Audio.playShieldUp();
-      Audio.duckBgm('quiz');
+      if (msg.kind === 'stage_bonus') { Audio.unduckBgm('ko'); Audio.startCeremony(); }
+      else { Audio.playShieldUp(); Audio.duckBgm('quiz'); }
       gqEndAt = performance.now() + msg.timeLimit * 1000;
       el.tgqSubject.textContent = msg.subject;
       el.tgqTag.innerHTML = msg.kind === 'ultimate'
@@ -587,7 +606,7 @@
       el.gqModal.classList.add('hidden');
       Audio.unduckBgm('quiz');
       Audio.unduckBgm('ko');
-      Audio.duckBgm('stage_clear');
+      Audio.startCeremony();
       syncTeacherKoBanner(false);
       el.tvSub.textContent = plain(`${msg.clearedStage}단계 클리어! 다음 보스는 ${msg.nextBossName}`);
       el.tvcPower.textContent = '0표';
@@ -613,7 +632,6 @@
     }
     if (msg.type === 'stage_vote_done') {
       el.voteModal.classList.add('hidden');
-      Audio.unduckBgm('stage_clear');
       return;
     }
 
@@ -649,9 +667,18 @@
         const ic = BADGE_ICONS[b.icon];
         return `<div class="badge-card"><div class="badge-icon">${ic ? icon(ic) : esc(b.icon)}</div><div class="badge-title">${esc(b.title)}</div><div class="badge-winner">${esc(b.winner)}</div><div class="badge-detail">${esc(b.detail)}</div></div>`;
       }).join('');
+      el.resToday.innerHTML = r.today ? `<img src="assets/sprites/char_${esc(r.today.charId)}.png" alt="" />${icon('star')}<div><small>오늘의 별</small><b class="sl-ink">${esc(r.today.name)}</b></div><p>다음 판에<br />별을 달아요</p>` : '';
       el.resHeroes.innerHTML = resultHeroes(r).map((p, i) => `<div class="th-hero h${i + 1}"><img src="assets/sprites/char_${esc(p.ch)}.png" alt="" /><b class="sl-ink">${esc(p.n)}</b></div>`).join('');
       el.resIcon.setAttribute('href', `#i-${resIcon}`);
       el.resModal.classList.toggle('win', win);
+      // 도전하던 단계가 처음 시작한 단계와 다르면, 그 단계부터 다시 할 수 있는 단추를 함께 보여 준다
+      const first = currentSettings.startStage || 1;
+      const canRetry = !!r.retryStage && r.retryStage !== first;
+      el.btnRetry.classList.toggle('hidden', !canRetry);
+      el.btnRetry.querySelector('span').textContent = `${r.retryStage}단계 ${r.retryStage > r.reachedStage ? '이어서' : '다시'} 도전`;
+      el.btnAgain.classList.toggle('btn-primary', !canRetry);
+      el.btnAgain.classList.toggle('btn-secondary', canRetry);
+      el.btnAgain.querySelector('span').textContent = canRetry ? `${first}단계부터 하기` : '바로 다시 하기';
       goScene('result');
     }
   }
@@ -682,13 +709,15 @@
       if (ev.k !== 'sfx') continue;
       if (ev.n.startsWith('shoot_')) Audio.playShoot(ev.n.slice(6));
       else if (ev.n === 'robot_break') Audio.playRobotEnd(true);
+      else if (ev.n === 'igloo_break') Audio.playIglooEnd(true);
       else if (ev.n === 'player_hurt') Audio.playPlayerHurt();
       else if (ev.n.startsWith('bs_')) {
         const parts = ev.n.split('_');
         Audio.playBossSkill(parts[1] || 'slime', parts[2] || 'slam');
       } else if (ev.n.startsWith('boss_warn_')) Audio.playBossWarning(ev.n.slice(10));
       else if (ev.n.startsWith('charge_warn_')) Audio.playChargeWarn(ev.n.slice(12));
-      else if (ev.n === 'boss_defeat_finale') Audio.playBossDefeatFinale();
+      else if (ev.n === 'boss_defeat_finale') { Audio.hushBgm(); Audio.playBossDefeatFinale(); }
+      else if (ev.n === 'boss_defeat_gather') Audio.playBossDefeatGather(window.Starlight.BossFinale.KO_AT - window.Starlight.BossFinale.GATHER);
       else if (ev.n.startsWith('boss_defeat_')) {
         if (!playedBoom) { Audio.playBossDefeatBoom(Number(ev.n.slice(12)) || 0); playedBoom = true; }
       } else if (ev.n.startsWith('pickup_')) Audio.playPickup(ev.n.slice(7));
@@ -706,6 +735,7 @@
       else if (ev.n === 'match_start') Audio.playMatchStart();
       else if (ev.n === 'power_star') Audio.playPowerStar(2);
       else if (ev.n.startsWith('fever_')) Audio.playFever(ev.n.slice(6));
+      else if (ev.n.startsWith('chance_')) Audio.playChance(ev.n.slice(7));
       else if (ev.n.startsWith('buff_') && Audio.playBuffPickup) Audio.playBuffPickup(ev.n.slice(5));
       else if (ev.n === 'kill_chime') Audio.playKillChime(2);
       else if (ev.n === 'gas_warn' && Audio.playGasWarn) Audio.playGasWarn();
@@ -724,7 +754,7 @@
   function setTHud(k, node, v) { if (teacherHudCache[k] !== v) { teacherHudCache[k] = v; node.textContent = v; } }
 
   let teacherKoBannerShown = false;
-  function syncTeacherKoBanner(active) {
+  function syncTeacherKoBanner(active, bossName) {
     if (active === teacherKoBannerShown) return;
     teacherKoBannerShown = active;
     if (active) {
@@ -734,6 +764,7 @@
         void img.offsetWidth;
         img.style.animation = '';
       }
+      el.koBannerOverlay.querySelector('.ko-line').textContent = bossName ? `${bossName} 격파!` : '';
       el.koBannerOverlay.classList.remove('hidden');
     } else {
       el.koBannerOverlay.classList.add('hidden');
@@ -742,7 +773,7 @@
 
   // 교사 전자칠판 HUD도 최대 10Hz(100ms) + 변경 감지 쓰로틀링!
   function updateSpectateHud(snap, force = false) {
-    syncTeacherKoBanner(!!snap.ko);
+    syncTeacherKoBanner(!!snap.ko, snap.b && snap.b.spec && snap.b.spec.name);
     Audio.setBgmDuck(!!(snap.df > 0 || snap.ko), 'ko');
     const now = performance.now();
     if (!force && now - lastTeacherHudTs < 100) return;
@@ -783,7 +814,8 @@
       Audio.setBgmIntensity(hot ? 'intense' : 'royale');
     } else if (snap.b) {
       setTHud('stg', el.spStage, `${snap.stg}단계`);
-      setTHud('bt', el.spBossTitle, `${snap.b.spec.name} · ${snap.b.ph}페이즈`);
+      setTHud('bt', el.spBossTitle, snap.b.spec.name);
+      if (teacherHudCache.ph !== snap.b.ph) { teacherHudCache.ph = snap.b.ph; el.spBossPhase.dataset.n = snap.b.ph; }
       const bossSrc = window.Starlight.Sprites.getBossPath(snap.b.spec.id);
       if (teacherHudCache.bossSrc !== bossSrc) { teacherHudCache.bossSrc = bossSrc; el.spBossImg.src = bossSrc; }
       const s = Math.max(0, Math.ceil(snap.tl));
@@ -835,8 +867,8 @@
       const html = bd.br
         ? stat(quiz) + sec('star', '파워 스타', bd.stars, (v) => `${v}개`) + sec('ko', '처치', bd.kills, (v) => `${v}명`) + sec('power', '피해량', bd.dmg, num)
         : bd.team
-        ? stat(quiz) + (bd.team === 'star' ? sec('star', '별 모으기', bd.stars, (v) => `${v}개`) : '') + sec('ko', '처치', bd.kills, (v) => `${v}번`) + sec('power', '피해량', bd.dmg, num) + sec('support', '회복량', bd.heal, num)
-        : stat(`<span class="${bd.tr > 0 ? 'warn' : ''}">${icon('bubble')}갇힌 친구 ${bd.tr}명</span>${quiz}`) + sec('power', '피해량', bd.dmg, num) + sec('hand', '친구 구출', bd.rsc, (v) => `${v}회`) + sec('book', '퀴즈 박사', bd.qz, (v) => `${v}문제`);
+        ? stat(quiz) + (bd.team === 'star' ? sec('star', '별 모으기', bd.stars, (v) => `${v}개`) : '') + sec('ko', '처치', bd.kills, (v) => `${v}번`) + sec('power', '피해량', bd.dmg, num) + sec('support', '치료량', bd.heal, num)
+        : stat(`<span class="${bd.tr > 0 ? 'warn' : ''}">${icon('bubble')}갇힌 친구 ${bd.tr}명</span>${quiz}`) + sec('power', '피해량', bd.dmg, num) + sec('support', '치료량', bd.heal, num) + sec('hand', '친구 구출', bd.rsc, (v) => `${v}회`) + sec('book', '퀴즈 박사', bd.qz, (v) => `${v}문제`);
       if (teacherHudCache.boardHtml !== html) {
         teacherHudCache.boardHtml = html;
         el.boardBody.innerHTML = html;
@@ -854,8 +886,16 @@
     sendHost('update_settings', { settings: { gameMode: b.dataset.gmode } });
   }));
 
+  el.bossLineup.addEventListener('click', (e) => { // 보스를 누르면 그 단계부터 시작한다
+    const b = e.target.closest('button[data-stage]');
+    if (!b) return;
+    Audio.unlock(); Audio.playClick();
+    sendHost('update_settings', { settings: { startStage: Number(b.dataset.stage) } });
+  });
+
   el.btnStart.addEventListener('click', () => { Audio.unlock(); Audio.playClick(); sendHost('start_match'); });
   el.btnAgain.addEventListener('click', () => { Audio.playClick(); sendHost('start_match'); });
+  el.btnRetry.addEventListener('click', () => { Audio.playClick(); sendHost('retry_stage'); });
   el.btnPause.addEventListener('click', () => { Audio.playClick(); sendHost('toggle_pause'); });
   el.btnResume.addEventListener('click', () => { Audio.playClick(); sendHost('toggle_pause'); });
   el.btnFinish.addEventListener('click', () => { Audio.playClick(); sendHost('finish_match'); });
@@ -880,6 +920,10 @@
     sendHost('update_settings', { settings: { teamPick: currentSettings.teamPick === false } });
   });
   el.btnAddBots.addEventListener('click', () => { Audio.playClick(); sendHost('add_bots', { count: 5 }); });
+  el.btnResetCards.addEventListener('click', () => {
+    Audio.playClick();
+    if (confirm('모든 학생의 강화 카드를 비울까요? 되돌릴 수 없어요.')) sendHost('reset_cards');
+  });
   el.btnClearBots.addEventListener('click', () => { Audio.playClick(); sendHost('clear_bots'); });
 
   el.btnSound.addEventListener('click', () => {
@@ -1059,9 +1103,7 @@
       bossIntroTimeLeft = Math.max(0, bossIntroTimeLeft - dt);
       if (ts - lastIntroDomTs >= 100) {
         lastIntroDomTs = ts;
-        const fill = el.bossIntroCard.querySelector('#bi-timer-fill');
         const txt = el.bossIntroCard.querySelector('#bi-countdown-text');
-        if (fill) fill.style.width = `${Math.round(Math.max(0, (bossIntroTimeLeft / Math.max(0.1, bossIntroDur)) * 100))}%`;
         if (txt) txt.textContent = `${Math.max(1, Math.ceil(bossIntroTimeLeft))}초 후 전투 시작!`;
       }
     }

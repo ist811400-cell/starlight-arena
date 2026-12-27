@@ -38,7 +38,11 @@
 .bt-ring img { width: 100%; height: 100%; object-fit: contain; padding: calc(8 * var(--u)); display: block; }
 .bt-main { flex: 1; min-width: 0; }
 .bt-row { display: flex; align-items: center; gap: calc(10 * var(--u)); font-size: calc(16 * var(--u)); font-weight: 900; margin-bottom: calc(5 * var(--u)); white-space: nowrap; }
-.bt-row .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.bt-row .nm { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* 보스가 화난 정도: 보석이 하나씩 붉게 켜진다 */
+.bt-phase { display: inline-flex; gap: calc(5 * var(--u)); margin-right: auto; flex: none; }
+.bt-phase i { width: calc(10 * var(--u)); height: calc(10 * var(--u)); transform: rotate(45deg); border: calc(2 * var(--u)) solid var(--ink); background: #4a4a86; }
+.bt-phase i:first-child, .bt-phase[data-n='2'] i:nth-child(2), .bt-phase[data-n='3'] i { background: linear-gradient(135deg, #ffb09a, #ff3d4d 60%); box-shadow: 0 0 calc(6 * var(--u)) #ff5a5f; }
 .bt-stage { padding: calc(2 * var(--u)) calc(15 * var(--u)) calc(3 * var(--u)); font-size: calc(14 * var(--u)); background: linear-gradient(180deg, #c35bf0, #5b1f9c); clip-path: polygon(0 0, 100% 0, calc(100% - 7 * var(--u)) 50%, 100% 100%, 0 100%, calc(7 * var(--u)) 50%); }
 .bt-it { display: inline-flex; align-items: center; gap: calc(5 * var(--u)); white-space: nowrap; }
 .bt-it .sl-ico { font-size: calc(20 * var(--u)); flex: none; }
@@ -67,14 +71,27 @@
 
 /* 양옆 순위판과 팀전 공헌도 판 */
 .hud .rank-side { gap: calc(8 * var(--u)); }
-.hud .rank-left { left: calc(14 * var(--u)); top: calc(100 * var(--u)); width: calc(172 * var(--u)); }
-.hud .rank-right { right: calc(14 * var(--u)); top: calc(var(--mm, 204px) + 9 * var(--u)); width: calc(156 * var(--u)); }
+.hud .rank-left { left: calc(14 * var(--u)); top: calc(100 * var(--u)); width: calc(188 * var(--u)); }
+.hud .rank-right { right: calc(14 * var(--u)); top: calc(var(--mm, 204px) + 9 * var(--u)); width: calc(188 * var(--u)); }
 .rank-card { padding: calc(6 * var(--u)) calc(7 * var(--u)) calc(7 * var(--u)); border-radius: calc(10 * var(--u)); color: #fff; background: linear-gradient(180deg, rgba(59, 63, 134, 0.94), rgba(36, 37, 82, 0.94)); border: calc(2.5 * var(--u)) solid var(--ink); box-shadow: inset 0 0 0 calc(2 * var(--u)) var(--gold2); }
 .rank-title { display: flex; align-items: center; gap: calc(5 * var(--u)); font-size: calc(13.5 * var(--u)); color: var(--gold1); margin: 0 calc(3 * var(--u)) calc(3 * var(--u)); }
 .rank-title .sl-ico { font-size: calc(17 * var(--u)); }
-.hud .rank-row { font-size: calc(12.5 * var(--u)); gap: calc(5 * var(--u)); padding: calc(1.5 * var(--u)) calc(5 * var(--u)); border-radius: calc(5 * var(--u)); line-height: 1.3; }
-.rank-row.me { background: var(--gold1); color: #3a2558; }
-.rank-no { width: calc(14 * var(--u)); }
+.hud .rank-row { font-size: calc(12.5 * var(--u)); gap: calc(4 * var(--u)); padding: calc(1.5 * var(--u)) calc(4 * var(--u)); border-radius: calc(5 * var(--u)); line-height: 1.3; }
+.hud .rank-row { margin-top: calc(2 * var(--u)); background: rgba(16, 16, 48, 0.34); }
+.hud .rank-row.me { background: linear-gradient(180deg, #ffe58a, #ffbe3d); color: #3a2558; box-shadow: 0 0 0 calc(2 * var(--u)) var(--ink), 0 0 0 calc(3.5 * var(--u)) #fff3c4; margin-block: calc(5 * var(--u)) calc(4 * var(--u)); }
+.rank-no { width: calc(18 * var(--u)); height: calc(18 * var(--u)); line-height: calc(18 * var(--u)); font-size: calc(11.5 * var(--u)); border-radius: 50%; }
+/* 터치 기기는 오른쪽 아래에 공격 단추가 있어 줄을 낮춘다 */
+.hud.touch .rank-right .rank-row { margin-top: calc(1 * var(--u)); padding-block: 0; }
+.hud.touch .rank-right .rank-row.me { margin-block: calc(3 * var(--u)); }
+.hud.touch .rank-right .rank-no { transform: scale(0.86); }
+.hud.touch .rank-right .rank-face { width: calc(18 * var(--u)); height: calc(18 * var(--u)); }
+/* 1~3등 메달 */
+.rank-no.m1, .rank-no.m2, .rank-no.m3 { color: #3a2558; box-shadow: 0 0 0 calc(1.5 * var(--u)) var(--ink), inset 0 calc(-2 * var(--u)) 0 rgba(58, 37, 88, 0.28), inset 0 calc(1.5 * var(--u)) 0 rgba(255, 255, 255, 0.75); }
+.rank-no.m1 { background: #ffd23f; }
+.rank-no.m2 { background: #d3dbea; }
+.rank-no.m3 { background: #e79a5c; }
+.rank-face { flex: none; width: calc(24 * var(--u)); height: calc(24 * var(--u)); border-radius: 50%; overflow: hidden; background: radial-gradient(circle at 50% 35%, #8ecbff, #3b62c4 80%); box-shadow: 0 0 0 calc(1.5 * var(--u)) var(--ink); }
+.rank-face img { display: block; width: 150%; margin: 4% 0 0 -25%; }
 .rank-empty { font-size: calc(12 * var(--u)); padding: 0 calc(5 * var(--u)); color: #d5d3f5; }
 .tc-sum { display: grid; gap: calc(3 * var(--u)); }
 .tc-line { display: grid; grid-template-columns: 1fr calc(17 * var(--u)) 1fr; align-items: center; column-gap: calc(5 * var(--u)); font-size: calc(12.5 * var(--u)); font-weight: 900; line-height: 1.25; }
@@ -85,6 +102,10 @@
 .tc-bar i { display: block; height: 100%; background: #4aa8f5; border-right: calc(1.5 * var(--u)) solid var(--ink); }
 .tc-card .rank-title { margin-top: calc(5 * var(--u)); }
 .tc-card .rank-title:first-child { margin-top: 0; }
+
+/* 보스가 말하며 오른쪽에서 등장하는 동안에는 순위판(교사 화면은 중계판)을 숨긴다 */
+.rank-right, .th-live { transition: opacity 0.15s; }
+.boss-say .rank-right, .boss-say .th-live { opacity: 0; }
 
 /* 아래쪽: 내 상태와 둥근 게이지 단추 */
 .hud-bottom { gap: calc(14 * var(--u)); }
@@ -116,6 +137,13 @@
 .bt-gauge:not(:disabled):active .g-ring { animation: none; transform: translateY(calc(3 * var(--u))); box-shadow: 0 0 0 calc(3 * var(--u)) var(--gold2), 0 0 0 calc(5.5 * var(--u)) var(--ink), 0 calc(1.5 * var(--u)) 0 calc(5 * var(--u)) var(--ink); }
 .bt-gauge:disabled { cursor: default; }
 @keyframes bt-ready { to { transform: scale(1.07); } }
+/* 보스전 역전 찬스: 퀴즈 단추가 커지고 금빛으로 뛴다 */
+.bt-quiz.chance .g-ring { --g: #ff5a4f; }
+.bt-quiz.chance.ready { z-index: 3; }
+.bt-quiz.chance.ready .g-ring { transform-origin: 50% 100%; animation: bt-chance 0.42s ease-in-out infinite alternate; }
+.bt-quiz.chance.ready .g-ring::before { background: radial-gradient(circle at 50% 32%, #ffd257, #e0361f 72%); }
+.bt-quiz.chance .g-name { color: #ffe27a; }
+@keyframes bt-chance { from { transform: scale(1.12); } to { transform: scale(1.34); } }
 
 .hud .hud-buff-bar { gap: calc(8 * var(--u)); bottom: calc(100% + 12 * var(--u)); }
 .hud .buff-pill { gap: calc(5 * var(--u)); padding: calc(4 * var(--u)) calc(11 * var(--u)); font-size: calc(14 * var(--u)); color: #fff; border: calc(2.5 * var(--u)) solid var(--ink); border-radius: calc(8 * var(--u)); box-shadow: 0 calc(3 * var(--u)) 0 var(--ink); }
@@ -131,6 +159,22 @@
 .hud .spectate-text { font-size: calc(16 * var(--u)); color: #fff; }
 .hud .bt-next { padding: calc(6 * var(--u)) calc(16 * var(--u)) calc(7 * var(--u)); font-size: calc(16 * var(--u)); color: #fff; background: linear-gradient(180deg, #ffb347, #f76707); border: calc(3 * var(--u)) solid var(--ink); border-radius: calc(9 * var(--u)); box-shadow: inset 0 calc(2 * var(--u)) 0 rgba(255, 255, 255, 0.55), 0 calc(4 * var(--u)) 0 var(--ink); }
 .hud .bt-next:active { transform: translateY(calc(3 * var(--u))); box-shadow: inset 0 calc(2 * var(--u)) 0 rgba(255, 255, 255, 0.55), 0 calc(1 * var(--u)) 0 var(--ink); }
+
+/* 쇼다운 탈락 뒤 우승할 친구 맞히기 */
+.guess-box { padding: calc(9 * var(--u)) calc(14 * var(--u)) calc(12 * var(--u)); max-width: 96vw; border-radius: calc(12 * var(--u)); background: linear-gradient(180deg, var(--slate1), var(--slate2)); border: calc(3 * var(--u)) solid var(--ink); box-shadow: inset 0 0 0 calc(2.5 * var(--u)) var(--gold2), 0 calc(4 * var(--u)) 0 var(--ink); pointer-events: auto; }
+.guess-box.hidden { display: none; }
+.guess-head { display: flex; align-items: center; justify-content: center; gap: calc(7 * var(--u)); margin: 0 0 calc(7 * var(--u)); font-size: calc(19 * var(--u)); color: #fff; }
+.guess-head .sl-ico { font-size: calc(23 * var(--u)); }
+.guess-head b { color: #ffd84a; font-weight: 400; min-width: calc(40 * var(--u)); }
+.guess-list { display: grid; grid-auto-flow: column; justify-content: center; gap: calc(7 * var(--u)); }
+.guess-list[data-n="two"] { grid-template-rows: auto auto; }
+.guess-one { position: relative; width: calc(82 * var(--u)); padding: calc(4 * var(--u)) calc(3 * var(--u)) calc(5 * var(--u)); display: flex; flex-direction: column; align-items: center; color: #fff; font-family: inherit; cursor: pointer; background: linear-gradient(180deg, #565a92, #35386a); border: calc(2.5 * var(--u)) solid var(--ink); border-radius: calc(9 * var(--u)); box-shadow: inset 0 calc(2 * var(--u)) 0 rgba(255, 255, 255, 0.3), 0 calc(3 * var(--u)) 0 var(--ink); }
+.guess-one img { height: calc(42 * var(--u)); width: calc(52 * var(--u)); object-fit: contain; }
+.guess-one span { width: 100%; font-size: calc(13.5 * var(--u)); line-height: 1.25; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.guess-one em { position: absolute; top: calc(3 * var(--u)); right: calc(4 * var(--u)); font-style: normal; font-size: calc(12.5 * var(--u)); color: #ffe08a; text-shadow: 0 1px 0 var(--ink), 0 0 3px var(--ink); }
+.guess-one:hover:not(:disabled), .guess-one:focus-visible { background: linear-gradient(180deg, #ffb347, #f76707); outline: 0; }
+.guess-one:active:not(:disabled) { transform: translateY(calc(2 * var(--u))); }
+.guess-one:disabled { opacity: 0.45; filter: grayscale(0.8); cursor: default; }
 
 /* 터치 단추 */
 .hud .touch-joystick-zone { left: calc(24 * var(--u)); bottom: calc(24 * var(--u)); width: max(118px, calc(130 * var(--u))); height: max(118px, calc(130 * var(--u))); }
@@ -169,6 +213,8 @@
 .study-bubble-banner { gap: calc(8 * var(--u)); padding: 0 0 calc(9 * var(--u)); margin: 0; background: none; border: 0; box-shadow: none; color: #bfe6ff; font-size: calc(15 * var(--u)); }
 .quiz-top-row { margin-bottom: calc(10 * var(--u)); }
 .quiz-subject-pill { border: 0; box-shadow: none; border-radius: 0; color: #fff; font-size: calc(16 * var(--u)); padding: calc(4 * var(--u)) calc(24 * var(--u)) calc(5 * var(--u)); background: linear-gradient(180deg, #c35bf0, #5b1f9c); clip-path: polygon(0 0, 100% 0, calc(100% - 10 * var(--u)) 50%, 100% 100%, 0 100%, calc(10 * var(--u)) 50%); }
+.quiz-chance-tag { color: #fff; font-family: var(--font-game); font-size: calc(18 * var(--u)); padding: calc(4 * var(--u)) calc(16 * var(--u)) calc(5 * var(--u)); background: linear-gradient(180deg, #ff8a3a, #c22a1c); border: calc(2.5 * var(--u)) solid var(--ink); border-radius: calc(8 * var(--u)); box-shadow: 0 0 0 calc(2 * var(--u)) var(--gold2); }
+.comeback .quiz-timer-fill { background: linear-gradient(180deg, #fff0b0, #ffb13b 45%, #f0471a); }
 .quiz-reward-pill { background: none; border: 0; padding: 0; font-size: calc(15 * var(--u)); color: var(--gold1); }
 .quiz-timer-track, .coop-progress-track { height: calc(17 * var(--u)); margin-bottom: calc(14 * var(--u)); border: calc(3 * var(--u)) solid var(--ink); border-radius: calc(6 * var(--u)); background: #171a3f; box-shadow: 0 0 0 calc(2 * var(--u)) var(--gold2); }
 .quiz-timer-track.urgent-3s { border-color: var(--ink); box-shadow: 0 0 0 calc(2 * var(--u)) #ff6a74; }
@@ -204,10 +250,6 @@
 .modal-backdrop .up-desc { color: #5c4526; font-size: calc(14 * var(--u)); font-weight: 700; word-break: keep-all; }
 .modal-backdrop .vote-count-badge { background: #3a2f7a; border: calc(2.5 * var(--u)) solid var(--ink); border-radius: calc(7 * var(--u)); color: #fff; font-size: calc(16 * var(--u)); }
 
-.modal-backdrop .boss-intro-card { max-width: calc(820 * var(--u)); }
-.boss-intro-card .bi-pat-card { background: rgba(23, 26, 63, 0.75); border: calc(2.5 * var(--u)) solid var(--ink); border-radius: calc(10 * var(--u)); box-shadow: inset 0 0 0 calc(2 * var(--u)) rgba(242, 171, 46, 0.7); }
-.boss-intro-card .bi-boss-portrait { border: calc(3 * var(--u)) solid var(--ink); box-shadow: 0 0 0 calc(3 * var(--u)) var(--gold2), 0 0 0 calc(5.5 * var(--u)) var(--ink); }
-.boss-intro-card .bi-timer-track { height: calc(16 * var(--u)); border: calc(3 * var(--u)) solid var(--ink); border-radius: calc(6 * var(--u)); background: #171a3f; box-shadow: 0 0 0 calc(2 * var(--u)) var(--gold2); }
 .modal-backdrop .pause-card { max-width: calc(520 * var(--u)); }
 .pause-emoji { font-size: calc(74 * var(--u)); display: grid; place-items: center; }
 .pause-card h2 { margin: 0; font-size: calc(26 * var(--u)); word-break: keep-all; }
@@ -278,4 +320,14 @@
 
 @media (prefers-reduced-motion: reduce) {
   .hud *, .modal-backdrop *, .res-scene * { animation-duration: 0.01s !important; animation-iteration-count: 1 !important; transition: none !important; }
+}
+
+/* 가로 화면에서 칭찬 배지가 다섯 개 이상이면 설명 줄을 빼서 별 조각 칸과 함께 돌판 안에 들어가게 한다 */
+@media (min-aspect-ratio: 1/1) {
+  .res-badges:has(.badge-card:nth-child(5)) .badge-detail { display: none; }
+  .res-badges:has(.badge-card:nth-child(5)) .badge-card { padding-block: calc(3 * var(--u)); }
+  #stu-res-badges:has(.badge-card:nth-child(5)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #stu-res-badges:has(.badge-card:nth-child(5)) .badge-card { padding-inline: calc(6 * var(--u)); column-gap: calc(5 * var(--u)); }
+  #stu-res-badges:has(.badge-card:nth-child(5)) .badge-icon { font-size: calc(23 * var(--u)); }
+  .res-tablet:has(.badge-card:nth-child(5)) .res-sub { display: none; }
 }

@@ -24,6 +24,7 @@ class WSClient extends EventEmitter {
 
   _onData(chunk) {
     if (this.closed) return;
+    this.alive = true; // 무엇이든 보내오면 살아 있는 것이다
     this.buffer = Buffer.concat([this.buffer, chunk]);
     this._parseFrames();
   }
@@ -132,6 +133,11 @@ class WSClient extends EventEmitter {
     }
   }
 
+  // 아직 이 기기로 나가지 못하고 쌓여 있는 양(바이트)
+  get backlog() {
+    return this.socket.writableLength || 0;
+  }
+
   send(data) {
     const text = typeof data === 'string' ? data : JSON.stringify(data);
     this._sendRaw(0x1, Buffer.from(text, 'utf8'));
@@ -188,17 +194,18 @@ class MiniWSServer extends EventEmitter {
       if (head && head.length > 0) client._onData(head);
     });
 
-    // 20초 하트비트로 Render 프록시 유휴 타임아웃 방지 및 끊긴 탭 정리
+    // 6초마다 확인해 두 번 이어서 답이 없는 기기는 끊긴 것으로 본다 (Render 프록시 유휴 타임아웃 방지도 겸한다)
     this.heartbeat = setInterval(() => {
       for (const c of this.clients) {
-        if (!c.alive) {
+        c.missed = c.alive ? 0 : (c.missed || 0) + 1;
+        if (c.missed >= 2) {
           c.close();
           continue;
         }
         c.alive = false;
         c.ping();
       }
-    }, 20000);
+    }, 6000);
     this.heartbeat.unref();
   }
 

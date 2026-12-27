@@ -1,6 +1,6 @@
 // 별빛 아레나 — 학생용 16인+ 멀티플레이 클라이언트 컨트롤러
 (() => {
-  const { CHARACTERS, getCharacterById, Audio, MPRenderer } = window.Starlight;
+  const { CHARACTERS, getCharacterById, Audio, MPRenderer, CardScene } = window.Starlight;
 
   const canvas = document.getElementById('game-canvas');
   const renderer = new MPRenderer(canvas, { spectateMode: false });
@@ -12,6 +12,7 @@
   let joined = false;
   let selectedCharId = 'spark';
   let autoAim = false;
+  let aimPicked = false; // 학생이 조준 단추로 직접 골랐으면 다음 경기에도 그대로 둔다
   let autoFire = false;
   let soundOn = true;
   let bgmOn = false; // 교실 에코 방지: 학생 기본값 BGM OFF + 내 효과음만 ON
@@ -20,14 +21,16 @@
   let quizEnabled = true;
   let currentGameMode = 'boss_raid';
   let myPlacement = 0;
+  let watchOnly = false; // 쇼다운이 한창일 때 처음 들어와 구경만 하는 중
 
   const keys = {};
   const input = {
     mx: 0, my: 0,
     mouseX: window.innerWidth / 2, mouseY: window.innerHeight / 2,
     aimAngle: 0, aimDist: 280,
-    fire: false, superReq: false,
-    touchX: 0, touchY: 0, usingTouch: false
+    fire: false, superReq: false, superAt: false, // superAt: 오른쪽 클릭으로 마우스 자리에 쓴다
+    touchX: 0, touchY: 0, usingTouch: false,
+    byTouch: false // 방금 손가락 단추로 공격했다 (겨눌 커서가 없으므로 그동안은 자동으로 겨눈다)
   };
 
   let activePQ = null;
@@ -58,6 +61,7 @@
     teamNote: document.getElementById('stu-team-note'),
     charGrid: document.getElementById('stu-char-grid'),
     charDetail: document.getElementById('stu-char-detail'),
+    pasMini: document.getElementById('stu-pas-mini'),
     btnBgmLobby: document.getElementById('btn-bgm-student'),
     btnBgmHud: document.getElementById('btn-stu-bgm'),
     btnSoundLobby: document.getElementById('btn-sound-student'),
@@ -85,11 +89,16 @@
     rankLeft: document.getElementById('stu-rank-left'),
     rankRight: document.getElementById('stu-rank-right'),
     playerDock: document.getElementById('stu-player-dock'),
+    guessBox: document.getElementById('stu-guess'),
+    guessTitle: document.getElementById('stu-guess-title'),
+    guessSec: document.getElementById('stu-guess-sec'),
+    guessList: document.getElementById('stu-guess-list'),
     spectateBar: document.getElementById('stu-spectate-bar'),
     spectateText: document.getElementById('stu-spectate-text'),
     btnSpectateNext: document.getElementById('btn-spectate-next'),
     stageBadge: document.getElementById('stu-stage-badge'),
     bossTitle: document.getElementById('stu-boss-title'),
+    bossPhase: document.getElementById('stu-boss-phase'),
     timer: document.getElementById('stu-timer'),
     alive: document.getElementById('stu-alive'),
     bossHpFill: document.getElementById('stu-boss-hp-fill'),
@@ -103,8 +112,13 @@
     ammo: [
       document.getElementById('stu-ammo-0'),
       document.getElementById('stu-ammo-1'),
-      document.getElementById('stu-ammo-2')
+      document.getElementById('stu-ammo-2'),
+      document.getElementById('stu-ammo-3')
     ],
+    btnCards: document.getElementById('btn-cards'),
+    resCards: document.getElementById('stu-res-cards'),
+    resPick: document.getElementById('stu-res-pick'),
+    resNote: document.getElementById('stu-res-note'),
     btnSuper: document.getElementById('btn-stu-super'),
     superPct: document.getElementById('stu-super-pct'),
     btnQuiz: document.getElementById('btn-stu-quiz'),
@@ -118,6 +132,9 @@
 
     pqModal: document.getElementById('personal-quiz-modal'),
     pqSubject: document.getElementById('pq-subject'),
+    pqReward: document.getElementById('pq-reward'),
+    pqChance: document.getElementById('pq-chance'),
+    quizName: document.getElementById('stu-quiz-name'),
     pqTimerFill: document.getElementById('pq-timer-fill'),
     pqQuestion: document.getElementById('pq-question'),
     pqChoices: document.getElementById('pq-choices'),
@@ -150,6 +167,7 @@
     resHero: document.getElementById('stu-res-hero'),
     resName: document.getElementById('stu-res-name'),
     resMine: document.getElementById('stu-res-mine'),
+    resShard: document.getElementById('stu-res-shard'),
     resTitle: document.getElementById('stu-res-title'),
     resSub: document.getElementById('stu-res-sub'),
     resPill: document.getElementById('stu-res-pill'),
@@ -175,6 +193,8 @@
       sessionStorage.setItem(STU_SESSION_KEY, JSON.stringify({
         name: el.nameInput.value.trim() || '학생',
         charId: selectedCharId,
+        picks,
+        key: myKey,
         joined: !!isJoined
       }));
     } catch (e) { /* ignore */ }
@@ -188,7 +208,14 @@
     return null;
   }
 
+  const Passives = window.Starlight.Passives;
+  const picks = {}; // 캐릭터마다 고른 패시브 {캐릭터: 0 | 1}. 캐릭터를 바꿨다가 돌아와도 남아 있다
+  const pickOf = (id) => Passives.clean(picks[id]);
+
   const savedSess = loadStudentSession();
+  // 이 화면의 열쇠. 새로 고침하거나 와이파이가 끊겼다 돌아와도 서버가 같은 학생으로 알아보고 하던 경기를 이어 준다
+  const myKey = (savedSess && savedSess.key) || Array.from({ length: 3 }, () => Math.random().toString(36).slice(2, 10)).join('');
+  if (savedSess && savedSess.picks) Object.assign(picks, savedSess.picks);
   if (savedSess && savedSess.name) {
     el.nameInput.value = savedSess.name;
     if (savedSess.charId) selectedCharId = savedSess.charId;
@@ -204,7 +231,7 @@
 
   function sendJoin() {
     sentName = el.nameInput.value.trim() || '학생';
-    send({ type: 'join_student', name: sentName, charId: selectedCharId });
+    send({ type: 'join_student', name: sentName, charId: selectedCharId, pick: pickOf(selectedCharId), key: myKey });
   }
 
   // 무대 위 캐릭터에게 짧은 동작을 시킨다: 'swap'(새로 등장) | 'ready'(입장하며 폴짝)
@@ -268,7 +295,31 @@
       ${STAT_ROWS.map(([ic, label, key]) => `<div class="sl-stat" aria-label="${label} 5칸 중 ${c.stats[key]}칸">${icon(ic)}<span>${label}</span>${gems(c.stats[key])}</div>`).join('')}
       <div class="sl-skill">${icon('shot')}<div><small>공격</small>${c.attackName}</div></div>
       <div class="sl-skill">${icon('super')}<div><small>궁극기</small>${c.superName}</div></div>
+      <div class="sl-pas" role="group" aria-label="패시브 고르기"><h3>패시브 고르기</h3><div class="sl-pas-row"></div><p></p></div>
     `;
+    renderPassives();
+  }
+
+  // 패시브 두 가지 중 하나. 넓은 화면은 돌판에, 휴대폰은 이름표 위에 보인다
+  function renderPassives() {
+    const list = Passives.LIST[selectedCharId] || [];
+    const now = pickOf(selectedCharId);
+    const both = !!CardScene.state.lv.second; // 두 번째 패시브 카드: 둘 다 켜져 있다
+    const row = el.charDetail.querySelector('.sl-pas-row');
+    [row, el.pasMini].forEach((box) => {
+      box.innerHTML = list.map((ps, i) => `<button class="sl-pas-btn${i === now || both ? ' on' : ''}" aria-pressed="${i === now}" title="${ps.text}">${icon(ps.icon)}<b>${ps.name}</b></button>`).join('');
+      box.querySelectorAll('button').forEach((btn, i) => btn.addEventListener('click', () => {
+        if (i === pickOf(selectedCharId)) return;
+        Audio.unlock(); Audio.playClick();
+        picks[selectedCharId] = i;
+        renderPassives();
+        if (joined) {
+          sendJoin();
+          saveStudentSession(true);
+        }
+      }));
+    });
+    el.charDetail.querySelector('.sl-pas p').textContent = both ? '두 번째 패시브 카드로 둘 다 켜져 있어요' : (list[now] ? list[now].text : '');
   }
 
   const isTeamGame = (mode) => mode === 'team_star' || mode === 'team_kill';
@@ -290,7 +341,7 @@
     const list = Object.entries(lastRanks)
       .filter(([id, v]) => v[idx] > 0 && people.has(id) && (!only || only(people.get(id))))
       .sort((a, b) => b[1][idx] - a[1][idx]);
-    const row = ([id, v], i) => `<div class="rank-row${id === myId ? ' me' : ''}"><span class="rank-no">${i + 1}</span><span class="rank-name">${esc(people.get(id).n)}</span><span class="rank-val">${v[idx].toLocaleString()}${unit}</span></div>`;
+    const row = ([id, v], i) => `<div class="rank-row${id === myId ? ' me' : ''}"><span class="rank-no${i < 3 ? ` m${i + 1}` : ''}">${i + 1}</span><span class="rank-face"><img src="${window.Starlight.Sprites.getCharPath(people.get(id).ch)}" alt="" /></span><span class="rank-name">${esc(people.get(id).n)}</span><span class="rank-val">${v[idx].toLocaleString()}${unit}</span></div>`;
     const html = list.slice(0, topN).map(row);
     const mine = list.findIndex(([id]) => id === myId);
     if (mine >= topN) html.push(row(list[mine], mine));
@@ -320,15 +371,67 @@
       + `<div class="rank-card tc-card">${rankTitle('power', '우리 팀 딜')}${rankRows(0, top, '', ours)}${rankTitle('support', '우리 팀 힐')}${rankRows(1, top, '', ours)}${rankTitle('ko', '우리 팀 처치')}${rankRows(2, top, '번', ours)}</div>`;
   }
 
+  // 달라진 글자와 그림만 바꾼다. 통째로 다시 만들면 얼굴 그림이 깜빡일 수 있다
+  function patchHtml(node, html) {
+    const t = document.createElement('template');
+    t.innerHTML = html;
+    const sync = (cur, next) => {
+      if (cur.childNodes.length !== next.childNodes.length || [...cur.childNodes].some((c, i) => c.nodeName !== next.childNodes[i].nodeName)) {
+        cur.replaceChildren(...next.childNodes);
+        return;
+      }
+      cur.childNodes.forEach((c, i) => {
+        const n = next.childNodes[i];
+        if (c.nodeType === 3) { if (c.data !== n.data) c.data = n.data; return; }
+        for (const a of n.attributes) if (c.getAttribute(a.name) !== a.value) c.setAttribute(a.name, a.value);
+        sync(c, n);
+      });
+    };
+    sync(node, t.content);
+  }
+
   let lastRanks = {};
   function renderRanks() {
     if (latestSnap.gm === 'team') {
-      el.rankRight.innerHTML = teamBoardHtml();
+      patchHtml(el.rankRight, teamBoardHtml());
       return;
     }
-    el.rankLeft.innerHTML = rankCard('power', '딜 순위', 0, 5, '');
-    el.rankRight.innerHTML = rankCard('support', '힐 순위', 1, 3, '') + rankCard('hand', '구조 순위', 2, 3, '번');
+    patchHtml(el.rankLeft, rankCard('power', '딜 순위', 0, 5, ''));
+    patchHtml(el.rankRight, rankCard('support', '힐 순위', 1, 3, '') + rankCard('hand', '구조 순위', 2, 3, '번'));
   }
+
+  // ===== 강화 카드 =====
+  // 결과 화면이나 대기실에 있을 때만 카드를 펼친다
+  const cardsWelcome = () => joined && !sceneJob && (el.lobby.classList.contains('active') || !el.resModal.classList.contains('hidden'));
+  CardScene.init({
+    send,
+    sound(kind) {
+      Audio.unlock();
+      if (!soundOn) return;
+      if (kind === 'click') Audio.playClick();
+      else if (kind === 'deal') Audio.playPickup('heal_berry');
+      else if (kind === 'legend') Audio.playBuffPickup('star_blitz');
+      else Audio.playPowerStar(3);
+    },
+    onChange(st) {
+      const owned = Object.values(st.lv).reduce((a, b) => a + b, 0);
+      const waiting = !!st.offer;
+      el.btnCards.classList.toggle('hidden', !owned && !waiting);
+      el.btnCards.classList.toggle('call', waiting);
+      renderPassives(); // 두 번째 패시브 카드를 받으면 둘 다 켜진 모습으로
+      el.btnCards.querySelector('b').textContent = waiting ? '!' : String(owned);
+      el.btnCards.setAttribute('aria-label', waiting ? '강화 카드 고르기' : `내 강화 카드 ${owned}장`);
+      el.resCards.innerHTML = CardScene.strip();
+      const shard = CardScene.shardHtml();
+      if (el.resShard.dataset.html !== shard) { el.resShard.dataset.html = shard; el.resShard.innerHTML = shard; } // 카드를 고를 때 다시 튀어 오르지 않게
+      el.resShard.classList.toggle('card', !!(st.gain && st.gain.card));
+      el.resPick.classList.toggle('hidden', !waiting);
+      el.resNote.classList.toggle('hidden', waiting);
+    }
+  });
+  el.btnCards.addEventListener('click', () => { Audio.unlock(); Audio.playClick(); CardScene.open(); });
+  el.resCards.addEventListener('click', () => { Audio.playClick(); CardScene.open('view'); });
+  el.resPick.addEventListener('click', () => { Audio.playClick(); CardScene.open('pick'); });
 
   // ===== 별 장면 전환: 화면이 별로 덮인 순간에 apply()로 장면을 바꾼다 =====
   let sceneJob = null;
@@ -355,22 +458,27 @@
   }
 
   function setupGameUI() {
+    CardScene.close();
     el.lobby.classList.add('hidden');
     el.lobby.classList.remove('active');
     el.resModal.classList.add('hidden');
     el.hud.classList.remove('hidden');
     el.spectateBar.classList.add('hidden');
+    el.guessBox.classList.add('hidden');
+    guessSent = 0;
     el.playerDock.classList.remove('hidden');
     myPlacement = 0;
+    watchOnly = false;
     renderer.spectateTargetId = null;
     showBoards(currentGameMode === 'battle_royale' ? 'br' : (isTeamGame(currentGameMode) ? 'team' : 'raid'));
     el.hudEmoji.innerHTML = `<img src="assets/sprites/char_${selectedCharId}.png" alt="hero" />`;
     el.btnQuiz.classList.toggle('hidden', !quizEnabled);
+    renderer.quizOn = quizEnabled;
     Audio.startBgm(bgmFor(currentGameMode));
 
     if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
       input.usingTouch = true;
-      autoAim = true;
+      if (!aimPicked) autoAim = true;
       el.hud.classList.add('touch');
       el.touchJoy.classList.remove('hidden');
       el.touchActions.classList.remove('hidden');
@@ -404,7 +512,10 @@
     el.lobby.classList.add('active');
     el.spectateBar.classList.add('hidden');
     el.playerDock.classList.remove('hidden');
+    CardScene.autoOpen(900, cardsWelcome); // 결과 화면에서 고르지 못했으면 여기서 고른다
   }
+
+  const aimsItself = () => autoAim || input.byTouch;
 
   function updateAutoAimBtn() {
     el.aimLabel.textContent = autoAim ? '자동 조준' : '마우스 조준';
@@ -417,16 +528,19 @@
   }
 
   // ===== WebSocket 연결 =====
+  let replaced = false; // 같은 학생이 다른 창에서 이어 하고 있으면 이 창은 다시 연결하지 않는다
   function connect() {
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    ws = new WebSocket(`${proto}//${location.host}`);
+    const sock = new WebSocket(`${proto}//${location.host}`);
+    ws = sock;
 
     ws.addEventListener('open', () => {
       connected = true;
       const sess = loadStudentSession();
       if (sess && sess.joined && sess.name) {
         sentName = sess.name;
-        send({ type: 'join_student', name: sess.name, charId: sess.charId || selectedCharId });
+        const ch = sess.charId || selectedCharId;
+        send({ type: 'join_student', name: sess.name, charId: ch, pick: pickOf(ch), key: myKey });
       }
       updateJoinUi();
     });
@@ -435,13 +549,13 @@
       connected = false;
       joined = false;
       updateJoinUi();
-      setTimeout(connect, 2000);
+      if (!replaced) setTimeout(connect, 1500);
     });
 
     ws.addEventListener('message', (ev) => {
       let msg;
       try { msg = JSON.parse(ev.data); } catch (e) { return; }
-      handleServerMsg(msg);
+      if (ws === sock) handleServerMsg(msg);
     });
   }
 
@@ -465,7 +579,8 @@
       el.touchJoy.classList.add('hidden');
       el.touchActions.classList.add('hidden');
       el.spectateBar.classList.remove('hidden');
-      el.spectateText.textContent = `${msg.placement}위로 탈락! (${esc(msg.killerName || '독구름')}) · 친구 경기 관전 중`;
+      watchOnly = !msg.placement;
+      el.spectateText.textContent = watchOnly ? '지금은 구경해요 · 다음 판부터 함께해요' : `${msg.placement}위로 탈락!${msg.back ? '' : ` (${msg.killerName || '독구름'})`} · 친구 경기 관전 중`;
       return;
     }
 
@@ -477,9 +592,10 @@
     if (msg.type === 'joined_ok') {
       if (!joined) heroMove('ready');
       joined = true;
+      if (msg.charId) selectedCharId = msg.charId; // 경기 중에 돌아왔으면 하던 캐릭터 그대로
       saveStudentSession(true);
       updateJoinUi();
-      if (msg.state === 'boss_intro' || msg.state === 'playing' || msg.state === 'paused' || msg.state === 'global_quiz') {
+      if (msg.state === 'boss_intro' || msg.state === 'playing' || msg.state === 'paused' || msg.state === 'global_quiz' || msg.state === 'stage_clear') {
         enterGameUI();
       }
       return;
@@ -498,9 +614,9 @@
     if (msg.type === 'boss_intro') {
       if (joined && window.Starlight.BossIntro) {
         enterGameUI();
-        Audio.unduckBgm('stage_clear');
         Audio.unduckBgm('ko');
-        window.Starlight.BossIntro.renderInto(el.bossIntroCard, { ...msg, allowSkip: false });
+        Audio.startBgm('battle');
+        window.Starlight.BossIntro.renderInto(el.bossIntroCard, { ...msg, allowSkip: false, hero: selectedCharId });
         bossIntroDur = msg.manualHold ? 0 : (msg.duration || 10);
         bossIntroTimeLeft = bossIntroDur;
         const no = ++bossIntroNo;
@@ -514,6 +630,12 @@
       return;
     }
 
+    if (msg.type === 'card_state') {
+      CardScene.onState(msg);
+      if (el.lobby.classList.contains('active')) CardScene.autoOpen(900, cardsWelcome); // 늦게 들어온 학생
+      return;
+    }
+
     if (msg.type === 'return_lobby') {
       enterLobbyUI();
       return;
@@ -523,6 +645,14 @@
       el.pauseModal.classList.toggle('hidden', !msg.paused);
       if (msg.paused) Audio.stopBgm();
       else Audio.startBgm(bgmFor(currentGameMode));
+      return;
+    }
+
+    if (msg.type === 'replaced') {
+      replaced = true;
+      el.pauseTitle.textContent = '다른 창에서 하고 있어요';
+      el.pauseSub.textContent = '이 창은 닫아도 괜찮아요.';
+      el.pauseModal.classList.remove('hidden');
       return;
     }
 
@@ -575,8 +705,26 @@
         });
         el.pqChoices.appendChild(b);
       });
+      setQuizChance(msg.chance > 0);
       el.pqModal.classList.remove('hidden');
       Audio.duckBgm('personal_quiz');
+      return;
+    }
+
+    // 다른 친구가 먼저 맞혀 역전했을 때: 풀던 문제를 닫고 바로 싸우러 간다
+    if (msg.type === 'personal_quiz_close') {
+      if (!activePQ) return;
+      activePQ = null;
+      el.pqChoices.querySelectorAll('.quiz-choice-btn').forEach((b) => { b.disabled = true; });
+      el.pqFeedback.classList.remove('hidden');
+      el.pqFeedback.style.background = 'rgba(16,185,129,0.25)';
+      el.pqFeedback.style.color = '#a7f3d0';
+      el.pqFeedback.textContent = msg.feedback;
+      setTimeout(() => {
+        if (activePQ) return; // 그 사이 새 문제를 열었으면 그대로 둔다
+        el.pqModal.classList.add('hidden');
+        Audio.unduckBgm('personal_quiz');
+      }, 700);
       return;
     }
 
@@ -610,7 +758,8 @@
     if (msg.type === 'global_quiz_start') {
       el.pqModal.classList.add('hidden');
       Audio.unduckBgm('personal_quiz');
-      Audio.duckBgm('global_quiz');
+      if (msg.kind === 'stage_bonus') Audio.startCeremony();
+      else Audio.duckBgm('global_quiz');
       activePQ = null;
       activeGQ = msg;
       gqAnswered = false;
@@ -697,7 +846,7 @@
       el.gqModal.classList.add('hidden');
       Audio.unduckBgm('global_quiz');
       Audio.unduckBgm('ko');
-      Audio.duckBgm('stage_clear');
+      Audio.startCeremony();
       syncStuKoBanner(false);
       myVote = null;
       el.voteSub.textContent = `${msg.clearedStage}단계 클리어! · 다음 보스: ${msg.nextBossName} (${msg.timeLeft}초 투표)`;
@@ -718,7 +867,6 @@
 
     if (msg.type === 'stage_vote_done') {
       el.voteModal.classList.add('hidden');
-      Audio.unduckBgm('stage_clear');
       return;
     }
 
@@ -733,8 +881,9 @@
       const r = msg.result;
       const isBR = r.gameMode === 'battle_royale';
       el.spectateBar.classList.add('hidden');
-      const wonBR = isBR && (myPlacement === 0 || myPlacement === 1);
-      let resIcon = isBR ? (myPlacement <= 3 ? 'trophy' : 'star') : (r.victory ? 'trophy' : 'star');
+      el.guessBox.classList.add('hidden');
+      const wonBR = isBR && !watchOnly && (myPlacement === 0 || myPlacement === 1);
+      let resIcon = isBR ? (!watchOnly && myPlacement <= 3 ? 'trophy' : 'star') : (r.victory ? 'trophy' : 'star');
       let win = isBR ? wonBR : !!r.victory;
       el.resTitle.textContent = isBR
         ? `${r.championName || '우승자'} 최종 우승!`
@@ -743,7 +892,7 @@
       el.resPill.textContent = isBR
         ? (myPlacement > 0
           ? `내 순위 ${myPlacement}위 / ${r.playerCount}명 · 우승자 파워 스타 ${r.championStars || 0}개`
-          : `최후의 1인 우승! · 참여 ${r.playerCount}명 · 파워 스타 ${r.championStars || 0}개`)
+          : `${watchOnly ? '이번 판은 구경했어요' : '최후의 1인 우승!'} · 참여 ${r.playerCount}명 · 파워 스타 ${r.championStars || 0}개`)
         : `참여 ${r.playerCount}명 · 대필살기 저지 ${r.bossShieldBreaks}회 · 최고 기록 ${r.bestRecord.clearedStages}단계 클리어`;
       const myRow = ((latestSnap && latestSnap.pl) || []).find((p) => p.id === myId);
       const myName = myRow ? myRow.n : sentName;
@@ -779,7 +928,10 @@
         // 대기실의 돌 무대를 그대로 빌려 쓴다 (겹치지 않게 이름표만 바꾼다)
         el.resStage.insertAdjacentHTML('afterbegin', document.querySelector('#student-lobby .sl-floor').outerHTML.replace(/fl-/g, 'fr-'));
       }
-      changeScene(() => el.resModal.classList.remove('hidden'));
+      changeScene(() => {
+        el.resModal.classList.remove('hidden');
+        CardScene.autoOpen(5000, cardsWelcome); // 별 조각을 받은 까닭까지 읽은 뒤 카드가 펼쳐진다
+      });
     }
   }
 
@@ -796,7 +948,7 @@
     const mineFirst = [...list].sort((a, b) => (b.id === myId) - (a.id === myId));
     const row = (r) => {
       const c = getCharacterById(r.charId);
-      return `<div class="sl-f${r.id === myId ? ' me' : ''}"><img src="assets/sprites/char_${c.id}.png" alt="${c.name}" style="--c:${c.color}" /><span>${esc(r.name)}</span></div>`;
+      return `<div class="sl-f${r.id === myId ? ' me' : ''}"><img src="assets/sprites/char_${c.id}.png" alt="${c.name}" style="--c:${c.color}" /><span>${esc(r.name)}</span>${r.today ? icon('star') : ''}</div>`;
     };
     el.rosterPills.classList.toggle('hidden', !!teamLabel);
     el.teams.classList.toggle('hidden', !teamLabel);
@@ -858,6 +1010,10 @@
         if (ev.sp) Audio.playSuperHit();
         continue;
       }
+      if (ev.k === 'ig_hit') {
+        if (ev.pid === myId || ev.to === myId) Audio.playIglooHit();
+        continue;
+      }
       if (ev.k !== 'sfx') continue;
       const isMine = (ev.to && ev.to === myId) || (ev.ow && ev.ow === myId);
       if (ev.n.startsWith('shoot_')) {
@@ -867,6 +1023,10 @@
         if (isMine) Audio.playSuperCast(ev.n.slice(6));
       } else if (ev.n.startsWith('sup_imp_')) {
         if (isMine) Audio.playSuperImpact(ev.n.slice(8));
+      } else if (ev.n.startsWith('robot_tick')) {
+        if (ev.to === myId) Audio.playRobotTick(Number(ev.n.slice(10)));
+      } else if (ev.n === 'igloo_break' || ev.n === 'igloo_melt') {
+        if (isMine) Audio.playIglooEnd(ev.n === 'igloo_break');
       } else if (ev.n === 'robot_break' || ev.n === 'robot_leave') {
         if (isMine) Audio.playRobotEnd(ev.n === 'robot_break');
       } else if (ev.n === 'player_hurt') {
@@ -879,6 +1039,8 @@
         Audio.playMatchStart();
       } else if (ev.n === 'power_star') {
         if (ev.to === myId) Audio.playPowerStar(2);
+      } else if (ev.n.startsWith('chance_')) {
+        Audio.playChance(ev.n.slice(7));
       } else if (ev.n.startsWith('fever_')) {
         Audio.playFever(ev.n.slice(6));
       } else if (ev.n.startsWith('buff_')) {
@@ -910,7 +1072,7 @@
   function setStuWidth(k, node, v) { if (stuHudCache[k] !== v) { stuHudCache[k] = v; node.style.width = v; } }
 
   let stuKoBannerShown = false;
-  function syncStuKoBanner(active) {
+  function syncStuKoBanner(active, bossName) {
     if (active === stuKoBannerShown) return;
     stuKoBannerShown = active;
     if (active) {
@@ -920,6 +1082,7 @@
         void img.offsetWidth;
         img.style.animation = '';
       }
+      el.koBannerOverlay.querySelector('.ko-line').textContent = bossName ? `${bossName} 격파!` : '';
       el.koBannerOverlay.classList.remove('hidden');
     } else {
       el.koBannerOverlay.classList.add('hidden');
@@ -927,8 +1090,52 @@
   }
 
   // 최대 10Hz(100ms) 쓰로틀링 + 변경 감지 DOM HUD 업데이트!
+  // 역전 찬스 동안에는 문제 창의 보상 안내가 바뀐다. 이미 풀던 문제도 역전으로 인정된다
+  function setQuizChance(on) {
+    el.pqModal.classList.toggle('comeback', on);
+    el.pqReward.classList.toggle('hidden', on);
+    el.pqChance.classList.toggle('hidden', !on);
+  }
+
+  // 쇼다운에서 탈락한 뒤 우승할 친구 고르기. 쓰러지는 모습이 끝나면 열리고, 고르거나 시간이 다 되면 닫힌다
+  let guessSent = 0;
+  function updateGuess(me, pl) {
+    const open = !!(me && me.el && me.gq) && !(renderer.myFallHold > 0) && performance.now() - guessSent > 1500;
+    if (open !== !el.guessBox.classList.contains('hidden')) {
+      el.guessBox.classList.toggle('hidden', !open);
+      if (open) el.guessList.textContent = '';
+    }
+    if (me && me.el) el.spectateBar.classList.toggle('hidden', open);
+    if (!open) return;
+    const st = CardScene.state;
+    const full = st && st.bonus >= window.Starlight.PowerCards.SHARD.maxBonus;
+    el.guessTitle.textContent = full ? '누가 우승할까요?' : '누가 우승할까요? 맞히면 별 조각 1개!';
+    el.guessSec.textContent = `${me.gq}초`;
+    const alive = pl.filter((p) => !p.el);
+    if (!el.guessList.children.length) {
+      el.guessList.innerHTML = alive.map((p) => `<button class="guess-one" data-id="${esc(p.id)}"><img src="${window.Starlight.Sprites.getCharPath(p.ch)}" alt="" /><span>${esc(p.n)}</span><em></em></button>`).join('');
+      el.guessList.dataset.n = alive.length > 8 ? 'two' : 'one';
+    }
+    for (const b of el.guessList.children) {
+      const p = alive.find((o) => o.id === b.dataset.id);
+      b.disabled = !p;
+      const stars = p ? `★${p.ps || 0}` : '탈락';
+      if (b.lastElementChild.textContent !== stars) b.lastElementChild.textContent = stars;
+    }
+  }
+  el.guessList.addEventListener('click', (e) => {
+    const b = e.target.closest('.guess-one');
+    if (!b || b.disabled) return;
+    Audio.playClick();
+    guessSent = performance.now();
+    send({ type: 'guess_winner', id: b.dataset.id });
+    renderer.spectateTargetId = b.dataset.id;
+    el.guessBox.classList.add('hidden');
+    el.spectateBar.classList.remove('hidden');
+  });
+
   function updateHudFromSnap(snap, force = false) {
-    syncStuKoBanner(!!snap.ko);
+    syncStuKoBanner(!!snap.ko, snap.b && snap.b.spec && snap.b.spec.name);
     Audio.setBgmDuck(!!(snap.df > 0 || snap.ko), 'ko');
     const now = performance.now();
     if (!force && now - lastStuHudTs < 100) return;
@@ -965,11 +1172,15 @@
       Audio.setBgmIntensity(isFinal ? 'intense' : 'royale');
       if (me && me.el) {
         const watched = pl.find((p) => p.id === renderer.spectateTargetId && !p.el);
-        const label = watched
-          ? `${myPlacement || '?'}위 탈락 · [${watched.n}] 관전 중 (생존 ${snap.ra ?? alive}명)`
-          : `${myPlacement || '?'}위 탈락 · 친구 경기 관전 중 (생존 ${snap.ra ?? alive}명)`;
+        const left = `생존 ${snap.ra ?? alive}명`;
+        const pick = me.gu && pl.find((p) => p.id === me.gu);
+        const mine = watchOnly ? '다음 판부터 함께해요' : `${myPlacement || '?'}위 탈락`;
+        let label = watched ? `${mine} · [${watched.n}] 관전 중 (${left})` : `${mine} · 친구 경기 관전 중 (${left})`;
+        if (pick && pick.el) label = `응원하던 [${pick.n}] 탈락! 다음에 또 맞혀 봐요 (${left})`;
+        else if (pick) label = watched && watched.id !== pick.id ? `[${watched.n}] 관전 중 · 우승 예상 [${pick.n}] (${left})` : `[${pick.n}] 우승 예상! 끝까지 응원해요 (${left})`;
         setStuText('spTxt', el.spectateText, label);
       }
+      updateGuess(me, pl);
     } else if (snap.tw) {
       const tw = snap.tw;
       if (stuHudCache.twK !== tw.k) {
@@ -996,7 +1207,8 @@
       Audio.setBgmIntensity(hot ? 'intense' : 'royale');
     } else if (snap.b) {
       setStuText('stg', el.stageBadge, `${snap.stg}단계`);
-      setStuText('bt', el.bossTitle, `${snap.b.spec.name} · ${snap.b.ph}페이즈`);
+      setStuText('bt', el.bossTitle, snap.b.spec.name);
+      if (stuHudCache.ph !== snap.b.ph) { stuHudCache.ph = snap.b.ph; el.bossPhase.dataset.n = snap.b.ph; }
       const bossSrc = window.Starlight.Sprites.getBossPath(snap.b.spec.id);
       if (stuHudCache.bossSrc !== bossSrc) { stuHudCache.bossSrc = bossSrc; el.bossImg.src = bossSrc; }
       setStuText('tl', el.timer, formatTime(snap.tl));
@@ -1076,7 +1288,11 @@
         el.buffBar.innerHTML = buffHtml;
       }
     }
-    for (let i = 0; i < 3; i++) {
+    if (stuHudCache.am4 !== !!me.am4) {
+      stuHudCache.am4 = !!me.am4;
+      el.ammo[3].parentElement.classList.toggle('hidden', !me.am4);
+    }
+    for (let i = 0; i < (me.am4 ? 4 : 3); i++) {
       setStuWidth(`am${i}`, el.ammo[i], `${Math.round(Math.max(0, Math.min(1, ammoVal - i)) * 100)}%`);
     }
     const superReady = me.sp >= 100 && !me.tr && !me.sb && !me.el;
@@ -1106,6 +1322,13 @@
       stuHudCache.qR = qReady;
       el.btnQuiz.disabled = !qReady;
       el.btnQuiz.classList.toggle('ready', qReady);
+    }
+    const chance = snap.rq > 0;
+    if (stuHudCache.rq !== chance) {
+      stuHudCache.rq = chance;
+      el.btnQuiz.classList.toggle('chance', chance);
+      setStuText('qNm', el.quizName, chance ? '역전 찬스!' : '퀴즈');
+      if (activePQ) setQuizChance(chance);
     }
     setStuText('qCd', el.quizCd, brFinalLock ? '결승전' : (holding ? '별 보유 중' : me.sb ? '풀이 중' : (qReady ? '열기!' : (me.el ? '잠시 뒤' : `${me.qc}초`))));
   }
@@ -1167,6 +1390,8 @@
   el.btnAutoAim.addEventListener('click', () => {
     Audio.playClick();
     autoAim = !autoAim;
+    aimPicked = true;
+    input.byTouch = false;
     updateAutoAimBtn();
   });
 
@@ -1206,6 +1431,7 @@
       el.gqChoices.querySelectorAll('.quiz-choice-btn')[idx]?.click();
       return;
     }
+    if (CardScene.isOpen) return;
     if (e.code === 'Space') { e.preventDefault(); input.superReq = true; }
     else if (e.code === 'KeyF') { toggleAutoFire(); }
     else if (e.code === 'KeyQ') { send({ type: 'open_personal_quiz' }); }
@@ -1216,11 +1442,12 @@
     if (wasMove) sendInput();
   });
 
-  canvas.addEventListener('mousemove', (e) => { input.mouseX = e.clientX; input.mouseY = e.clientY; });
+  canvas.addEventListener('mousemove', (e) => { input.mouseX = e.clientX; input.mouseY = e.clientY; input.byTouch = false; });
   canvas.addEventListener('mousedown', (e) => {
     Audio.unlock();
+    input.byTouch = false;
     if (e.button === 0) input.fire = true;
-    else if (e.button === 2) input.superReq = true;
+    else if (e.button === 2) input.superReq = input.superAt = true;
   });
   window.addEventListener('mouseup', (e) => { if (e.button === 0) input.fire = false; });
   // 오른쪽 클릭 메뉴와 그림 끌기는 게임 화면에서 막는다 (이름 칸은 그대로)
@@ -1249,9 +1476,9 @@
     input.touchX = dx / maxR; input.touchY = dy / maxR;
     el.joyKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
   }
-  el.btnTouchFire.addEventListener('touchstart', (e) => { e.preventDefault(); Audio.unlock(); input.fire = true; }, { passive: false });
+  el.btnTouchFire.addEventListener('touchstart', (e) => { e.preventDefault(); Audio.unlock(); input.byTouch = true; input.fire = true; }, { passive: false });
   el.btnTouchFire.addEventListener('touchend', () => { input.fire = false; });
-  el.btnTouchSuper.addEventListener('touchstart', (e) => { e.preventDefault(); Audio.unlock(); input.superReq = true; }, { passive: false });
+  el.btnTouchSuper.addEventListener('touchstart', (e) => { e.preventDefault(); Audio.unlock(); input.byTouch = true; input.superReq = true; }, { passive: false });
 
   window.addEventListener('resize', () => {
     renderer.resize();
@@ -1292,10 +1519,11 @@
       aimDist: Math.round(input.aimDist),
       fire: input.fire,
       superReq: input.superReq,
-      autoAim: autoAim || input.usingTouch,
+      superAt: input.superAt || undefined,
+      autoAim: aimsItself(),
       autoFire
     });
-    input.superReq = false;
+    input.superReq = input.superAt = false;
   }
   setInterval(sendInput, 60);
 
@@ -1327,15 +1555,13 @@
     if (bossIntroTimeLeft > 0) {
       bossIntroTimeLeft = Math.max(0, bossIntroTimeLeft - dt);
       if (canDom) {
-        const fill = el.bossIntroCard.querySelector('#bi-timer-fill');
         const txt = el.bossIntroCard.querySelector('#bi-countdown-text');
-        if (fill) fill.style.width = `${Math.round(Math.max(0, (bossIntroTimeLeft / Math.max(0.1, bossIntroDur)) * 100))}%`;
         if (txt) txt.textContent = `${Math.max(1, Math.ceil(bossIntroTimeLeft))}초 후 전투 시작!`;
       }
     }
     if (canDom) tickGqTimer();
     if (canDom && (activePQ || gqEndAt || bossIntroTimeLeft > 0)) lastTimerDomTs = ts;
-    renderer.render(latestSnap, dt, { angle: input.aimAngle, dist: input.aimDist, auto: autoAim || input.usingTouch });
+    renderer.render(latestSnap, dt, { angle: input.aimAngle, dist: input.aimDist, auto: aimsItself() });
     requestAnimationFrame(frame);
   }
 

@@ -23,10 +23,6 @@ window.Starlight.Renderer = class GameRenderer {
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
   }
 
-  getStageNum(engine) {
-    return engine.mode === window.Starlight.CONFIG.MODES.BOSS_RAID ? (engine.bossStage || 1) : 1;
-  }
-
   // 스테이지 시작·테마 변경·타일 시트 로드 완료 시 바닥 타일 + 고정 벽을 OffscreenCanvas에 1회만 미리 그려 캐싱!
   ensureStaticLayer(engine, theme) {
     if (!engine.map) return null;
@@ -34,7 +30,7 @@ window.Starlight.Renderer = class GameRenderer {
     const w = engine.map.cols * TILE_SIZE;
     const h = engine.map.rows * TILE_SIZE;
     const tv = window.Starlight.Sprites ? window.Starlight.Sprites.getTileSheetVersion() : 0;
-    const key = `${theme.id}:${engine.mode}:${engine.bossStage}:${tv}:${w}x${h}`;
+    const key = `${theme.id}:${engine.mode}:${engine.bossStage}:${engine.boss ? 1 : 0}:${tv}:${w}x${h}`;
     if (this.staticCache && this.staticCacheKey === key) return this.staticCache;
 
     let off = null;
@@ -50,6 +46,7 @@ window.Starlight.Renderer = class GameRenderer {
     if (!octx) return null;
 
     this.drawFloor(octx, engine, theme);
+    if (engine.boss) window.Starlight.TerrainArt.drawBase(octx, engine.terrain);
     this.drawFixedWalls(octx, engine, theme);
     this.staticCache = off;
     this.staticCacheKey = key;
@@ -154,6 +151,12 @@ window.Starlight.Renderer = class GameRenderer {
         floor: ['#1e1142', '#170d36'],
         wallFront: '#311042', wallTop: '#6b21a8', wallTrim: '#facc15',
         bushDark: '#1e3a8a', bushMid: '#3b82f6', bushLight: '#93c5fd'
+      },
+      giant: {
+        id: 'giant', outerBg: '#141a30',
+        floor: ['#2b3350', '#242b45'],
+        wallFront: '#6b5a36', wallTop: '#c9b183', wallTrim: '#fde68a',
+        bushDark: '#1f3f5c', bushMid: '#3f7396', bushLight: '#9cc7e0'
       }
     };
     return themes[style] || themes.slime;
@@ -180,6 +183,7 @@ window.Starlight.Renderer = class GameRenderer {
     }
 
     // 정적 바닥 타일 + 고정 벽 OffscreenCanvas 캐시 1회 drawImage() 복사!
+    window.Starlight.ArenaOutside.draw(ctx, engine.mode, engine.bossStage, engine.map.cols * window.Starlight.CONFIG.TILE_SIZE, engine.map.rows * window.Starlight.CONFIG.TILE_SIZE);
     const staticLayer = this.ensureStaticLayer(engine, theme);
     if (staticLayer) {
       ctx.drawImage(staticLayer, 0, 0);
@@ -187,13 +191,25 @@ window.Starlight.Renderer = class GameRenderer {
       this.drawFloor(ctx, engine, theme);
       this.drawFixedWalls(ctx, engine, theme);
     }
+    if (engine.boss) window.Starlight.TerrainArt.drawLive(ctx, engine.terrain, engine.time);
     this.drawDecals(ctx, engine);
     this.drawZones(ctx, engine);
+    this.drawFloorAttack(ctx, engine);
+    this.drawBossCharge(ctx, engine);
     this.drawSlams(ctx, engine);
     this.drawTelegraphs(ctx, engine);
-    this.drawBeamTelegraphs(ctx, engine);
-    this.drawBossChargeTelegraph(ctx, engine);
+    for (const ig of engine.igloos) window.Starlight.FX.drawIglooFloor(ctx, ig);
+    for (const rb of engine.robots) {
+      if (rb.dead || rb.timer > window.Starlight.Supers.NUT.count) continue;
+      const foe = !engine.player || rb.team !== engine.player.team;
+      window.Starlight.FX.drawRobotWarning(ctx, { x: rb.x, y: rb.y, t: rb.timer, foe, alpha: foe || rb.owner.isPlayer ? 1 : 0.4 }, engine.time);
+    }
     if (engine.mode === window.Starlight.CONFIG.MODES.STAR_GRAB) this.drawGemMine(ctx, engine);
+    for (const a of engine.actors) {
+      if (!a.hook || a.dead || a.hook.phase !== 0) continue;
+      const foe = !engine.player || a.team !== engine.player.team;
+      window.Starlight.FX.drawHookLane(ctx, { x: a.x, y: a.y, tx: a.hook.x, ty: a.hook.y, angle: a.hook.angle, foe, alpha: foe || a.isPlayer ? 1 : 0.5 }, engine.time);
+    }
     this.drawCrates(ctx, engine);
     this.drawAimPreview(ctx, engine, input);
     this.drawLeapLandingTargets(ctx, engine);
@@ -220,7 +236,9 @@ window.Starlight.Renderer = class GameRenderer {
     }
     const showDefeatingBoss = engine.boss && engine.bossDefeatTimer > 0 && !engine.bossDefeatClimaxDone;
     if (engine.boss && (!engine.boss.dead || showDefeatingBoss)) {
-      drawables.push({ y: engine.boss.y, fn: () => this.drawBoss(ctx, engine.boss, engine) });
+      const b = engine.boss, me = engine.player && !engine.player.dead ? engine.player : null;
+      this.bossAlpha = window.Starlight.BossArt.seeThrough(this.bossAlpha ?? 1, b.spec.id, b.x, b.y, b.radius, showDefeatingBoss ? null : me);
+      drawables.push({ y: b.y, fn: () => { ctx.globalAlpha = this.bossAlpha; this.drawBoss(ctx, b, engine); ctx.globalAlpha = 1; } });
     }
     for (const m of engine.minions) {
       if (!m.dead) drawables.push({ y: m.y, fn: () => this.drawMinion(ctx, m) });
@@ -228,9 +246,16 @@ window.Starlight.Renderer = class GameRenderer {
     for (const rb of engine.robots) {
       const mine = rb.owner.isPlayer;
       const ring = mine ? '#22d3ee' : rb.team === viewerTeam ? '#38bdf8' : '#ff5a5f';
-      drawables.push({ y: rb.y, fn: () => window.Starlight.FX.drawRobot(ctx, { x: rb.x, y: rb.y, left: rb.left, fire: rb.fire, flash: rb.flash, age: rb.age, hp: rb.hp / rb.maxHp, life: rb.timer / rb.maxTimer, ring, mine }, engine.time) });
+      drawables.push({ y: rb.y, fn: () => window.Starlight.FX.drawRobot(ctx, { x: rb.x, y: rb.y, left: rb.left, fire: rb.fire, flash: rb.flash, age: rb.age, hp: rb.hp / rb.maxHp, life: rb.timer / rb.maxTimer, boom: rb.timer <= window.Starlight.Supers.NUT.count ? rb.timer : 0, ring, mine }, engine.time) });
+    }
+    for (const ig of engine.igloos) {
+      // 안에 있는 캐릭터를 덮도록 앞쪽 끝을 기준으로 순서를 정한다
+      drawables.push({ y: ig.y + window.Starlight.Supers.SNOW.radius * 0.7, fn: () => window.Starlight.FX.drawIgloo(ctx, { x: ig.x, y: ig.y, age: ig.age, flash: ig.flash, hp: ig.hp / ig.maxHp, left: ig.timer, foe: ig.team !== viewerTeam, mine: ig.owner.isPlayer }, engine.time) });
     }
     drawables.sort((a, b) => a.y - b.y);
+    const finale = engine.boss && engine.bossDefeatTimer > 0
+      ? { x: engine.boss.x, y: engine.boss.y, r: engine.boss.radius, style: engine.boss.spec.patternStyle, t: window.Starlight.BossFinale.TOTAL - engine.bossDefeatTimer } : null;
+    if (finale) window.Starlight.BossFinale.drawBack(ctx, finale);
     for (const d of drawables) d.fn();
 
     this.drawProjectiles(ctx, engine);
@@ -240,6 +265,7 @@ window.Starlight.Renderer = class GameRenderer {
     this.drawDebris(ctx, engine);
     this.drawParticles(ctx, engine);
     this.drawSuperEffects(ctx, engine);
+    if (finale) window.Starlight.BossFinale.drawFront(ctx, finale);
     this.drawShockwaves(ctx, engine);
     this.drawImpactSparks(ctx, engine);
     this.drawLightningFx(ctx, engine);
@@ -290,7 +316,9 @@ window.Starlight.Renderer = class GameRenderer {
       ctx.restore();
     }
     if (engine.superCallout && window.Starlight.FX) {
-      window.Starlight.FX.drawSuperCallout(ctx, this.width, this.height, engine.superCallout);
+      const o = this.screenToWorld(0, 0, engine);
+      const k = this.screenToWorld(1, 0, engine).x - o.x;
+      window.Starlight.FX.drawSuperCallout(ctx, this.width, this.height, engine.superCallout, engine.player && { x: (engine.player.x - o.x) / k, y: (engine.player.y - o.y) / k });
     }
     if (engine.superTotal && window.Starlight.FX) {
       window.Starlight.FX.drawSuperTotal(ctx, this.width, this.height, engine.superTotal);
@@ -326,7 +354,7 @@ window.Starlight.Renderer = class GameRenderer {
     const { TILE_SIZE } = window.Starlight.CONFIG;
     const { rows, cols } = engine.map;
     const Sprites = window.Starlight.Sprites;
-    const sheet = Sprites ? Sprites.getStageTiles(this.getStageNum(engine)) : null;
+    const sheet = window.Starlight.ArenaLook.getTiles(engine.mode, engine.bossStage);
 
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
@@ -367,6 +395,7 @@ window.Starlight.Renderer = class GameRenderer {
       }
     }
 
+    if (sheet) window.Starlight.ArenaLook.drawDeco(ctx, engine.mode, { tileSize: TILE_SIZE, cols, rows, grid: engine.map.grid }, engine.bossStage);
     const cx = (cols * TILE_SIZE) / 2;
     const cy = (rows * TILE_SIZE) / 2;
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
@@ -380,10 +409,10 @@ window.Starlight.Renderer = class GameRenderer {
     ctx.stroke();
   }
 
-  // 보스가 내려찍은 자리: 장판보다 위, 경고 표시와 캐릭터보다 아래
+  // 보스 공격이 바닥에 닿은 자리(js/boss_impact.js): 장판보다 위, 경고 표시와 캐릭터보다 아래
   drawSlams(ctx, engine) {
     for (const dc of engine.decals || []) {
-      if (dc.slam) window.Starlight.FX.drawGroundSlam(ctx, dc.x, dc.y, dc.slam, dc.maxLife - dc.life);
+      if (dc.slam) window.Starlight.BossImpact.draw(ctx, dc.boss, dc.x, dc.y, dc.slam, dc.maxLife - dc.life);
     }
   }
 
@@ -443,20 +472,14 @@ window.Starlight.Renderer = class GameRenderer {
   drawFixedWalls(ctx, engine, theme) {
     const { TILE, TILE_SIZE } = window.Starlight.CONFIG;
     const { rows, cols, grid } = engine.map;
-    const Sprites = window.Starlight.Sprites;
-    const sheet = Sprites ? Sprites.getStageTiles(this.getStageNum(engine)) : null;
+    const sheet = window.Starlight.ArenaLook.getTiles(engine.mode, engine.bossStage);
+    if (sheet) { window.Starlight.ArenaLook.drawWalls(ctx, sheet, { tileSize: TILE_SIZE, rows, cols, grid }); return; }
 
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
         if (grid[r][c] !== TILE.WALL) continue;
         const x = c * TILE_SIZE;
         const y = r * TILE_SIZE;
-        if (sheet) {
-          ctx.fillStyle = 'rgba(4, 9, 20, 0.42)';
-          ctx.fillRect(x + 3, y + 7, TILE_SIZE - 4, TILE_SIZE - 2);
-          Sprites.drawTileCell(ctx, sheet, 0, 1, x, y, TILE_SIZE, TILE_SIZE, 0.08);
-          continue;
-        }
         ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
         this.roundRect(ctx, x + 3, y + 12, TILE_SIZE - 2, TILE_SIZE - 4, 9);
         ctx.fill();
@@ -488,7 +511,7 @@ window.Starlight.Renderer = class GameRenderer {
     const { TILE, TILE_SIZE, MODES } = window.Starlight.CONFIG;
     const { rows, cols, grid } = engine.map;
     const Sprites = window.Starlight.Sprites;
-    const sheet = Sprites ? Sprites.getStageTiles(this.getStageNum(engine)) : null;
+    const sheet = window.Starlight.ArenaLook.getTiles(engine.mode, engine.bossStage);
     const isBR = engine.mode === MODES.BATTLE_ROYALE;
 
     for (let r = 0; r < rows; r++) {
@@ -563,7 +586,7 @@ window.Starlight.Renderer = class GameRenderer {
     const ambientSway = Math.sin(engine.time * 2.2) * 1.6;
     const p = engine.player;
     const Sprites = window.Starlight.Sprites;
-    const sheet = Sprites ? Sprites.getStageTiles(this.getStageNum(engine)) : null;
+    const sheet = window.Starlight.ArenaLook.getTiles(engine.mode, engine.bossStage);
 
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
@@ -625,7 +648,8 @@ window.Starlight.Renderer = class GameRenderer {
         team: z.team || 'blue',
         color: z.color,
         icon: z.icon || '',
-        alpha: Math.min(1, z.timer / 0.6),
+        alpha: z.kind === 'heal_garden' ? 1 : Math.min(1, z.timer / 0.6),
+        bud: z.kind === 'heal_garden' ? 1 - z.timer / window.Starlight.Supers.GARDEN.warn : 0,
         simplified: isAllyOther
       }, engine.time);
     }
@@ -661,98 +685,21 @@ window.Starlight.Renderer = class GameRenderer {
     }
   }
 
-  drawBeamTelegraphs(ctx, engine) {
-    for (const bt of engine.beamTelegraphs) {
-      ctx.save();
-      ctx.translate(bt.x, bt.y);
-      const prog = Math.min(1, bt.elapsed / bt.duration);
-      for (const ang of bt.angles) {
-        ctx.save();
-        ctx.rotate(ang);
-        if (!bt.fired) {
-          if (window.Starlight.FX && window.Starlight.FX.drawBossBeamLaneTelegraph) {
-            window.Starlight.FX.drawBossBeamLaneTelegraph(ctx, bt.length, bt.width, prog, bt.style || 'storm', engine.time);
-          }
-        } else {
-          const alpha = Math.max(0, bt.flashTimer / 0.4);
-          const style = bt.style || 'storm';
-          ctx.globalAlpha = alpha;
-          if (style === 'storm') {
-            // ⚡ 번개 대왕: 강렬한 전기 외광 + 지그재그 번개 줄기 + 전기 스파크!
-            ctx.fillStyle = 'rgba(56, 189, 248, 0.42)';
-            ctx.fillRect(10, -bt.width * 0.65, bt.length, bt.width * 1.3);
-            const drawBolt = (col, lw, amp, seed) => {
-              ctx.strokeStyle = col;
-              ctx.lineWidth = lw;
-              ctx.lineJoin = 'round';
-              ctx.beginPath();
-              ctx.moveTo(10, 0);
-              const steps = 16;
-              for (let s = 1; s < steps; s++) {
-                const bx = 10 + (bt.length * s) / steps;
-                const jitter = Math.sin(s * 2.9 + seed + engine.time * 48) * amp;
-                ctx.lineTo(bx, jitter);
-              }
-              ctx.lineTo(10 + bt.length, 0);
-              ctx.stroke();
-            };
-            drawBolt('#38bdf8', bt.width * 0.42, bt.width * 0.28, 1.1);
-            drawBolt('#fde047', bt.width * 0.22, bt.width * 0.22, 3.7);
-            drawBolt('#ffffff', bt.width * 0.12, bt.width * 0.14, 6.2);
-          } else if (style === 'frost') {
-            // ❄️ 눈보라 예티: 결정체 얼음 광선 + 서리 다이아몬드 파편!
-            ctx.fillStyle = 'rgba(34, 211, 238, 0.5)';
-            ctx.fillRect(10, -bt.width * 0.58, bt.length, bt.width * 1.16);
-            ctx.fillStyle = '#e0f2fe';
-            ctx.fillRect(10, -bt.width * 0.22, bt.length, bt.width * 0.44);
-            ctx.fillStyle = '#ffffff';
-            for (let x = 40; x < bt.length; x += 56) {
-              const s = 12 + (x % 3) * 4;
-              ctx.beginPath();
-              ctx.moveTo(x + s, 0); ctx.lineTo(x, -s * 0.7);
-              ctx.lineTo(x - s, 0); ctx.lineTo(x, s * 0.7);
-              ctx.closePath(); ctx.fill();
-            }
-          } else if (style === 'dragon') {
-            // 🐉 암흑 별빛 드래곤: 우주 보라-황금 별빛 코어 광선!
-            ctx.fillStyle = 'rgba(168, 85, 247, 0.55)';
-            ctx.fillRect(10, -bt.width * 0.66, bt.length, bt.width * 1.32);
-            ctx.fillStyle = '#facc15';
-            ctx.fillRect(10, -bt.width * 0.34, bt.length, bt.width * 0.68);
-            ctx.fillStyle = '#ffffff';
-            ctx.fillRect(10, -bt.width * 0.15, bt.length, bt.width * 0.3);
-            ctx.fillStyle = '#fef08a';
-            for (let x = 55; x < bt.length; x += 82) {
-              this.drawStarShape(ctx, x, 0, 4, 15, 5);
-              ctx.fill();
-            }
-          } else {
-            ctx.fillStyle = bt.color || '#f43f5e';
-            ctx.fillRect(10, -bt.width * 0.6, bt.length, bt.width * 1.2);
-            ctx.fillStyle = '#ffffff';
-            ctx.fillRect(10, -bt.width * 0.28, bt.length, bt.width * 0.56);
-          }
-        }
-        ctx.restore();
-      }
-      ctx.restore();
-    }
+  // 보스별 바닥 공격 모양 (js/floor_attacks.js)
+  drawFloorAttack(ctx, engine) {
+    const atk = engine.floorAtk;
+    if (!atk) return;
+    const Floor = window.Starlight.FloorAttacks;
+    const area = Floor.areaOf(window.Starlight.CONFIG.TILE_SIZE, engine.getWorldWidth(), engine.getWorldHeight());
+    Floor.draw(ctx, { ...atk, prog: atk.elapsed / atk.duration }, area);
   }
 
-  drawBossChargeTelegraph(ctx, engine) {
+  // 보스별 돌진 길 (js/boss_charge.js)
+  drawBossCharge(ctx, engine) {
     const b = engine.boss;
-    if (!b || b.dead || !b.charge || b.charge.phase !== 'windup') return;
-    const ch = b.charge;
-    const len = Math.hypot(ch.targetX - ch.startX, ch.targetY - ch.startY);
-    const prog = 1 - Math.max(0, ch.timer / ch.maxTimer);
-
-    ctx.save();
-    ctx.translate(ch.startX, ch.startY);
-    ctx.rotate(ch.angle);
-    if (window.Starlight.FX && window.Starlight.FX.drawBossChargeLaneTelegraph) {
-      window.Starlight.FX.drawBossChargeLaneTelegraph(ctx, len, ch.width, prog, engine.time);
-    }
-    ctx.restore();
+    if (!b || b.dead || !b.charge) return;
+    const Charge = window.Starlight.BossCharge;
+    Charge.draw(ctx, Charge.pack(b.charge), 1 - Math.max(0, b.charge.timer / b.charge.maxTimer), engine.time);
   }
 
   // 브롤스타즈식 고품질 에임 인디케이터 (직선/부채꼴/포물선+착탄원)
@@ -766,9 +713,19 @@ window.Starlight.Renderer = class GameRenderer {
 
     ctx.save();
     ctx.translate(p.x, p.y);
-    ctx.fillStyle = superGlow ? 'rgba(253, 224, 71, 0.17)' : 'rgba(255, 255, 255, 0.15)';
-    ctx.strokeStyle = superGlow ? 'rgba(253, 224, 71, 0.58)' : 'rgba(255, 255, 255, 0.48)';
-    ctx.lineWidth = 2.5;
+    window.Starlight.FX.cutArt(ch.id); // 궁극기 얼굴 그림을 미리 불러 둔다
+    if (engine.superSpotAt) {
+      const s = this.superSpot || (this.superSpot = { x: engine.superSpotAt.x - p.x, y: engine.superSpotAt.y - p.y });
+      s.x += (engine.superSpotAt.x - p.x - s.x) * 0.2;
+      s.y += (engine.superSpotAt.y - p.y - s.y) * 0.2;
+      window.Starlight.FX.drawSuperSpot(ctx, ch.id, s.x, s.y, ch.superRadius, ch.color, engine.time);
+    } else this.superSpot = null;
+    ctx.fillStyle = 'rgba(16, 20, 52, 0.16)';
+    // 밝은 바닥에서도 보이도록 어두운 선 위에 밝은 선을 겹쳐 긋는다
+    const line = () => {
+      ctx.strokeStyle = 'rgba(16, 20, 52, 0.4)'; ctx.lineWidth = 5; ctx.stroke();
+      ctx.strokeStyle = superGlow ? 'rgba(253, 224, 71, 0.85)' : 'rgba(255, 255, 255, 0.8)'; ctx.lineWidth = 2.5; ctx.stroke();
+    };
 
     if (ch.aimType === 'cone') {
       ctx.beginPath();
@@ -776,12 +733,16 @@ window.Starlight.Renderer = class GameRenderer {
       ctx.arc(0, 0, ch.attackRange, angle - ch.aimSpread / 2, angle + ch.aimSpread / 2);
       ctx.closePath();
       ctx.fill();
-      ctx.stroke();
+      line();
       // 중간 사거리 호
       ctx.setLineDash([6, 6]);
       ctx.beginPath();
       ctx.arc(0, 0, ch.attackRange * 0.55, angle - ch.aimSpread / 2, angle + ch.aimSpread / 2);
-      ctx.stroke();
+      line();
+      if (ch.id === 'nabi' && superGlow && input && !engine.settings.autoAimMode && !input.usingTouch) {
+        // 궁극기가 준비되면 빨판이 날아갈 길을 함께 보여 준다
+        ctx.beginPath(); ctx.moveTo(Math.cos(angle) * ch.attackRange, Math.sin(angle) * ch.attackRange); ctx.lineTo(Math.cos(angle) * ch.superRange, Math.sin(angle) * ch.superRange); line();
+      }
       ctx.setLineDash([]);
     } else if (ch.aimType === 'lob') {
       const rawDist = input && !engine.settings.autoAimMode && !input.usingTouch
@@ -796,32 +757,25 @@ window.Starlight.Renderer = class GameRenderer {
       ctx.beginPath();
       ctx.moveTo(0, 0);
       ctx.quadraticCurveTo(tx * 0.5, ty * 0.5 - 52, tx, ty);
-      ctx.stroke();
+      line();
       ctx.setLineDash([]);
 
       // 착탄 원 + 십자 마크
-      ctx.beginPath(); ctx.arc(tx, ty, ch.aimRadius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.beginPath(); ctx.arc(tx, ty, 6, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(tx, ty, ch.aimRadius, 0, Math.PI * 2); ctx.fill(); line();
+      ctx.beginPath(); ctx.arc(tx, ty, 6, 0, Math.PI * 2); line();
     } else {
       ctx.rotate(angle);
       const w = ch.aimWidth || 24;
       this.roundRect(ctx, 22, -w / 2, ch.attackRange - 22, w, w / 2);
       ctx.fill();
-      ctx.stroke();
+      line();
       // 끝단 화살표 촉
       const tip = ch.attackRange - 4;
       ctx.beginPath();
       ctx.moveTo(tip - 12, -w * 0.35);
       ctx.lineTo(tip, 0);
       ctx.lineTo(tip - 12, w * 0.35);
-      ctx.stroke();
-      if (ch.id === 'volt' && superGlow && input && !engine.settings.autoAimMode && !input.usingTouch) {
-        // 궁극기가 준비되면 로봇이 설 자리를 함께 보여 준다
-        const d = Math.max(56, Math.min(ch.superRange, Math.hypot(input.aimWorldX - p.x, input.aimWorldY - p.y)));
-        ctx.setLineDash([6, 5]);
-        ctx.beginPath(); ctx.arc(d, 0, 24, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        ctx.setLineDash([]);
-      }
+      line();
     }
     ctx.restore();
   }
@@ -932,8 +886,11 @@ window.Starlight.Renderer = class GameRenderer {
     // 3. 절차적 모션 4종 (대기 0.96~1.04 호흡 / 이동 바운스·±4° 기울기·좌우반전 / 공격 6~10px 런지 / 0.08초 피격 플래시·찌그러짐)
     const pose = FX.computeProceduralPose(a, engine.time, { isBoss: false, phaseSeed: (a.id || 1) * 1.37 });
     // 달리는 중에는 다리가 움직이는 달리기 시트를 쓴다 (다리가 움직이므로 통통 튐은 줄이고 좌우 기울기는 뺀다)
-    const run = (animState === 1 && Sprites && Sprites.getCharRun) ? Sprites.getCharRun(a.char.id) : null;
+    const run = (Sprites && Sprites.getMoveSheet) ? Sprites.getMoveSheet(a.char.id, animState, a.legsRun) : null;
     if (run) { pose.walkBob *= 0.4; pose.walkTilt = 0; }
+    if (a.rodAt !== undefined) act.tiltAdd += FX.rodTilt(engine.time - a.rodAt) * (a.facingLeft ? -1 : 1) * (run ? 0.4 : 1);
+    const cell = animState === 3 && a.hook && a.hook.phase === 0 ? 2 : animState; // 나비가 겨누는 동안은 빨판이 아직 낚싯대에 달려 있다
+    const shiftX = Sprites && Sprites.poseShift ? Sprites.poseShift(a.char.id, animState) : 0;
     ctx.save();
     const airScale = a.z > 0 ? 1 + a.z / 220 : 1;
     const bodyOffX = (a.flinchX || 0) + pose.lungeX;
@@ -977,12 +934,12 @@ window.Starlight.Renderer = class GameRenderer {
       if (a.trapped) FX.applyDownPose(ctx, engine.time - (a.downAt || 0), a.fallDir, size, engine.time);
       else if (a.z === 0) ctx.rotate(pose.walkTilt + act.tiltAdd);
       ctx.scale(pose.scaleX * act.scaleXMult * airScale, pose.scaleY * act.scaleYMult * airScale);
-      if (run) Sprites.drawRunFrame(ctx, run, a.walkPhase, -size / 2, -size * 0.67, size, size);
-      else Sprites.drawPoseCell(ctx, sheet, animState, -size / 2, -size * 0.67, size, size);
+      if (run) Sprites.drawRunFrame(ctx, run, a.walkPhase, (shiftX - 0.5) * size, -size * 0.67, size, size);
+      else Sprites.drawPoseCell(ctx, sheet, cell, (shiftX - 0.5) * size, -size * 0.67, size, size);
       if (a.hitFlash > 0 && sheetFlash) {
         ctx.globalAlpha = 0.9;
-        if (run) Sprites.drawRunFrame(ctx, run, a.walkPhase, -size / 2, -size * 0.67, size, size, true);
-        else Sprites.drawPoseCell(ctx, sheetFlash, animState, -size / 2, -size * 0.67, size, size);
+        if (run) Sprites.drawRunFrame(ctx, run, a.walkPhase, (shiftX - 0.5) * size, -size * 0.67, size, size, true);
+        else Sprites.drawPoseCell(ctx, sheetFlash, cell, (shiftX - 0.5) * size, -size * 0.67, size, size);
       }
       ctx.restore();
     } else if (sprite) {
@@ -1035,12 +992,12 @@ window.Starlight.Renderer = class GameRenderer {
 
     // 4. 다이제틱 오버헤드 바 (주연: 선명·노란 ▼ 마커 / 동료 AI 조연: 이름표 축소·투명도 낮춤 · 수풀 반투명 유지!)
     const baseBushAlpha = a.bushFade ?? 1;
-    ctx.globalAlpha = baseBushAlpha * (isAllyOther ? 0.65 : 1);
+    ctx.globalAlpha = baseBushAlpha * (isAllyOther ? 0.92 : 1);
     if (!a.trapped) {
       const barW = a.isPlayer ? 60 : (isAllyOther ? 42 : 54);
       const barH = a.isPlayer ? 10 : (isAllyOther ? 6.5 : 9);
       const barY = -a.radius - 34 - a.z;
-      ctx.font = a.isPlayer ? '900 13.5px sans-serif' : (isAllyOther ? '600 9.5px sans-serif' : '700 11.5px sans-serif');
+      ctx.font = a.isPlayer ? '900 13.5px sans-serif' : (isAllyOther ? '700 12px sans-serif' : '700 11.5px sans-serif');
       ctx.textAlign = 'center';
       ctx.lineWidth = a.isPlayer ? 4 : 2.6;
       ctx.strokeStyle = 'rgba(15, 23, 42, 0.92)';
@@ -1069,7 +1026,7 @@ window.Starlight.Renderer = class GameRenderer {
       const hasOverheadBadge = (a.gems > 0) || ((a.powerStars || 0) > 0);
       if (a.isPlayer) {
         const bounce = Math.sin(engine.time * 6.5) * 4.5;
-        const myY = (hasOverheadBadge ? barY - 40 : barY - 25) + bounce;
+        const myY = (hasOverheadBadge ? barY - 53 : barY - 36) + bounce;
         ctx.fillStyle = '#facc15';
         ctx.strokeStyle = '#0f172a';
         ctx.lineWidth = 3;
@@ -1141,11 +1098,13 @@ window.Starlight.Renderer = class GameRenderer {
     ctx.restore();
   }
 
-  // 5종 커스텀 보스 4포즈(2×2) 시트·동작 동기화 + 코랄 레드 고대비 링 + 절차적 모션 4종!
+  // 6종 커스텀 보스 4포즈(2×2) 시트·동작 동기화 + 코랄 레드 고대비 링 + 절차적 모션 4종!
   drawBoss(ctx, b, engine) {
     const spec = b.spec;
     const Sprites = window.Starlight.Sprites;
     const FX = window.Starlight.FX;
+    const Art = window.Starlight.BossArt;
+    const art = Art ? Art.get(spec.id) : null; // 자세 그림 묶음 (불러오기 전에는 아래의 한 장 그림을 쓴다)
     const sheet = Sprites && Sprites.getBossSheet ? Sprites.getBossSheet(spec.id) : null;
     const sheetFlash = Sprites && Sprites.getBossSheetFlash ? Sprites.getBossSheetFlash(spec.id) : null;
     const sprite = Sprites ? Sprites.getBoss(spec.id) : null;
@@ -1155,9 +1114,12 @@ window.Starlight.Renderer = class GameRenderer {
     const act = FX && FX.computeActionPoseOverlay ? FX.computeActionPoseOverlay(animState, true, !!sheet, engine.time) : { scaleXMult: 1, scaleYMult: 1, offsetX: 0, offsetY: 0, tiltAdd: 0 };
 
     const isDefeating = engine.bossDefeatTimer > 0 && !engine.bossDefeatClimaxDone;
-    const defProg = isDefeating ? Math.min(1, Math.max(0, (engine.bossDefeatDuration - engine.bossDefeatTimer) / Math.max(0.2, engine.bossDefeatBuildSec || 1.45))) : 0;
-    const jx = (isDefeating ? (Math.random() - 0.5) * (10 + defProg * 24) : 0) + (b.flinchX || 0);
-    const jy = (isDefeating ? (Math.random() - 0.5) * (10 + defProg * 24) : 0) + (b.flinchY || 0);
+    const BF = window.Starlight.BossFinale;
+    const defT = BF.TOTAL - engine.bossDefeatTimer; // 쓰러뜨린 뒤 흐른 시간
+    const defProg = isDefeating ? BF.swell(defT) : 0;
+    const shiver = isDefeating ? BF.jitter(defT) : 0;
+    const jx = (Math.random() - 0.5) * shiver + (b.flinchX || 0);
+    const jy = (Math.random() - 0.5) * shiver + (b.flinchY || 0);
 
     ctx.save();
     ctx.translate(b.x + jx, b.y + jy);
@@ -1205,19 +1167,26 @@ window.Starlight.Renderer = class GameRenderer {
     // 3. 보스 본체 절차적 모션 4종 (대기 호흡 0.96~1.04 / 이동 좌우반전·바운스·±4° 기울기 / 공격 9px 런지 / 0.08초 피격 플래시·찌그러짐)
     const lungeX = isDefeating ? 0 : pose.lungeX;
     const lungeY = isDefeating ? 0 : pose.lungeY;
-    const walkBob = (isDefeating || b.stunTimer > 0) ? 0 : pose.walkBob;
-    ctx.translate(lungeX, lungeY - walkBob);
+    const walkBob = (art || isDefeating || b.stunTimer > 0) ? 0 : pose.walkBob;
+    const lift = b.charge && !isDefeating ? window.Starlight.BossCharge.liftAt(window.Starlight.BossCharge.pack(b.charge), b.x, b.y) : 0;
+    ctx.translate(lungeX, lungeY - walkBob - lift);
 
-    if (sheet) {
+    if (art) {
+      Art.draw(ctx, art, {
+        r: b.radius, x: b.x, y: b.y, time: engine.time, state: animState, walk: b.walkBlend || 0, left: pose.scaleX < 0,
+        stun: b.stunTimer > 0, dash: !!(b.charge && b.charge.phase === 'dash'), quiz: !!b.quizShieldActive, ult: engine.ultFlash > 0, lift,
+        defeat: isDefeating ? defProg : null, squash: isDefeating ? [1, 1] : [pose.hitScaleX, pose.hitScaleY],
+        flash: isDefeating ? BF.flash(defT) : (b.hitFlash > 0 ? 0.5 : 0) // 새 그림이 하얗게 덮이지 않게 반만
+      });
+    } else if (sheet) {
       const size = b.radius * 3.55 * (isDefeating ? (1 + defProg * 0.22) : 1);
       ctx.save();
       ctx.translate(isDefeating ? 0 : act.offsetX, isDefeating ? 0 : act.offsetY);
       if (!isDefeating && b.stunTimer <= 0) ctx.rotate(pose.walkTilt + act.tiltAdd);
       ctx.scale(pose.scaleX * (isDefeating ? 1 : act.scaleXMult), pose.scaleY * (isDefeating ? 1 : act.scaleYMult));
       Sprites.drawPoseCell(ctx, sheet, isDefeating ? 3 : animState, -size / 2, -size * 0.62, size, size);
-      const blinkFlash = isDefeating && Math.floor(engine.time * 24) % 2 === 0;
-      if ((b.hitFlash > 0 || blinkFlash) && sheetFlash) {
-        ctx.globalAlpha = isDefeating ? (0.45 + defProg * 0.5) : 0.9;
+      if ((b.hitFlash > 0 || isDefeating) && sheetFlash) {
+        ctx.globalAlpha = isDefeating ? BF.flash(defT) : 0.9;
         Sprites.drawPoseCell(ctx, sheetFlash, isDefeating ? 3 : animState, -size / 2, -size * 0.62, size, size);
       }
       ctx.restore();
@@ -1228,9 +1197,8 @@ window.Starlight.Renderer = class GameRenderer {
       if (!isDefeating && b.stunTimer <= 0) ctx.rotate(pose.walkTilt + act.tiltAdd);
       ctx.scale(pose.scaleX * (isDefeating ? 1 : act.scaleXMult), pose.scaleY * (isDefeating ? 1 : act.scaleYMult));
       ctx.drawImage(sprite, -size / 2, -size * 0.56, size, size);
-      const blinkFlash = isDefeating && Math.floor(engine.time * 24) % 2 === 0;
-      if ((b.hitFlash > 0 || blinkFlash) && flashMask) {
-        ctx.globalAlpha = isDefeating ? (0.45 + defProg * 0.5) : 0.9;
+      if ((b.hitFlash > 0 || isDefeating) && flashMask) {
+        ctx.globalAlpha = isDefeating ? BF.flash(defT) : 0.9;
         ctx.drawImage(flashMask, -size / 2, -size * 0.56, size, size);
       }
       ctx.restore();
@@ -1243,11 +1211,6 @@ window.Starlight.Renderer = class GameRenderer {
       ctx.lineWidth = 4.5;
       ctx.beginPath(); ctx.arc(0, 0, b.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.restore();
-    }
-
-    // 🎬 1막 보스 격파 빛줄기(God-Rays) + 균열 스파크!
-    if (isDefeating && window.Starlight.FX) {
-      window.Starlight.FX.drawBossDefeatRays(ctx, 0, 0, b.radius, defProg, spec.strokeColor, engine.time);
     }
 
     // 🛡️ 대필살기 퀴즈 보호막 & 카운트다운 링
@@ -1277,19 +1240,21 @@ window.Starlight.Renderer = class GameRenderer {
 
     // 💫 기절 별 회전 (초간결 타이머만 표시해 중앙 시야 방해 제거)
     if (b.stunTimer > 0) {
+      const starY = art ? Art.topOf(art, b.radius) + 14 : -b.radius - 24;
       for (let i = 0; i < 3; i++) {
         const a = engine.time * 4.5 + (Math.PI * 2 * i) / 3;
         ctx.fillStyle = '#fde047';
-        this.drawStarShape(ctx, Math.cos(a) * 48, -b.radius - 24 + Math.sin(a) * 12, 5, 10, 4.5);
+        this.drawStarShape(ctx, Math.cos(a) * 48, starY + Math.sin(a) * 12, 5, 10, 4.5);
         ctx.fill();
       }
       ctx.font = '900 14px sans-serif';
       ctx.textAlign = 'center';
       ctx.lineWidth = 4;
       ctx.strokeStyle = '#020617';
-      ctx.strokeText(`💫 기절 ${b.stunTimer.toFixed(1)}s`, 0, -b.radius - 44);
+      const stunY = art ? Art.topOf(art, b.radius) - 12 : -b.radius - 44;
+      ctx.strokeText(`💫 기절 ${b.stunTimer.toFixed(1)}s`, 0, stunY);
       ctx.fillStyle = '#4ade80';
-      ctx.fillText(`💫 기절 ${b.stunTimer.toFixed(1)}s`, 0, -b.radius - 44);
+      ctx.fillText(`💫 기절 ${b.stunTimer.toFixed(1)}s`, 0, stunY);
     }
 
     ctx.restore();
@@ -1327,6 +1292,22 @@ window.Starlight.Renderer = class GameRenderer {
   drawProjectiles(ctx, engine) {
     const FX = window.Starlight.FX;
     const isBR = engine.mode === window.Starlight.CONFIG.MODES.BATTLE_ROYALE;
+    for (const a of engine.actors) {
+      if (!a.beam) continue;
+      const foe = engine.player && a.team !== engine.player.team;
+      FX.drawBeam(ctx, {
+        x: a.x, y: a.y, angle: a.beam.angle, len: a.beam.len, age: a.beam.age, fade: Math.min(1, a.beam.left / 0.14),
+        isEnemy: foe, alpha: !a.isPlayer && !foe ? 0.4 : 1
+      }, engine.time);
+    }
+    for (const a of engine.actors) {
+      if (!a.hook || a.dead || a.hook.phase === 0) continue;
+      const h = a.hook;
+      const foe = engine.player && a.team !== engine.player.team;
+      const base = { x: a.x, y: a.y, r: a.radius, facingLeft: a.facingLeft, alpha: !a.isPlayer && !foe ? 0.6 : 1 };
+      if (h.friend && h.friend.knockback) FX.drawHookLine(ctx, Object.assign({}, base, { tx: h.friend.x, ty: h.friend.y, stuck: true }));
+      FX.drawHookLine(ctx, Object.assign({}, base, { tx: h.x, ty: h.y, angle: h.phase === 1 ? h.angle : undefined, stuck: h.phase === 2 }));
+    }
     for (const p of engine.projectiles) {
       const isAllyOther = !isBR && p.team === 'blue' && p.owner && !p.owner.isPlayer;
       const isEnemy = isBR ? !(p.owner && p.owner.isPlayer) : (p.team === 'red');
@@ -1350,7 +1331,7 @@ window.Starlight.Renderer = class GameRenderer {
       FX.drawStyledLobbed(ctx, {
         sx: lb.startX, sy: lb.startY, tx: lb.targetX, ty: lb.targetY,
         p: Math.min(1, lb.elapsed / lb.duration),
-        ah: lb.arcHeight, r: lb.radius, c: lb.color, k: lb.kind,
+        ah: lb.arcHeight, r: lb.radius, c: lb.color, k: lb.kind, king: lb.king,
         alphaMult: isAllyOther ? 0.42 : 1
       }, engine.time);
     }
@@ -1482,15 +1463,8 @@ window.Starlight.Renderer = class GameRenderer {
   drawLeapLandingTargets(ctx, engine) {
     for (const a of engine.actors) {
       if (!a.leap) continue;
-      const lp = a.leap;
-      const t = Math.min(1, lp.elapsed / lp.duration);
-      ctx.save();
-      ctx.fillStyle = 'rgba(14, 165, 233, 0.2)';
-      ctx.beginPath(); ctx.arc(lp.targetX, lp.targetY, lp.radius * t, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#7dd3fc'; ctx.lineWidth = 3.5; ctx.setLineDash([12, 8]);
-      ctx.beginPath(); ctx.arc(lp.targetX, lp.targetY, lp.radius, engine.time * 4, engine.time * 4 + Math.PI * 2); ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.restore();
+      const foe = !!engine.player && a.team !== engine.player.team;
+      window.Starlight.FX.drawLandingMark(ctx, { x: a.leap.targetX, y: a.leap.targetY, mine: a.isPlayer, foe }, engine.time);
     }
   }
 
@@ -1651,7 +1625,7 @@ window.Starlight.Renderer = class GameRenderer {
     const worldW = engine.map ? engine.map.cols * TILE_SIZE : window.Starlight.CONFIG.WORLD_WIDTH;
     const worldH = engine.map ? engine.map.rows * TILE_SIZE : window.Starlight.CONFIG.WORLD_HEIGHT;
     if (window.Starlight.FX && window.Starlight.FX.drawPoisonCloudBoundary) {
-      window.Starlight.FX.drawPoisonCloudBoundary(ctx, worldW, worldH, engine.stormInset, engine.time, TILE_SIZE);
+      window.Starlight.FX.drawPoisonCloudBoundary(ctx, worldW, worldH, engine.stormInset, engine.time, TILE_SIZE, engine.player && !engine.player.dead ? engine.player : null);
     }
   }
 
@@ -1675,19 +1649,8 @@ window.Starlight.Renderer = class GameRenderer {
     const hitA = engine.playerHitVignette || 0;
     const lowHp = p && !p.dead && !p.trapped && (p.hp / Math.max(1, p.maxHp)) <= 0.28;
     const lowA = lowHp ? (0.3 + 0.25 * Math.sin(engine.time * 8.5)) : 0;
-    const strength = Math.max(hitA * 0.65, lowA);
-    if (strength <= 0.02) return;
-
-    const grad = ctx.createRadialGradient(
-      this.width / 2, this.height / 2, Math.min(this.width, this.height) * 0.34,
-      this.width / 2, this.height / 2, Math.max(this.width, this.height) * 0.72
-    );
-    grad.addColorStop(0, 'rgba(220, 38, 38, 0)');
-    grad.addColorStop(1, `rgba(220, 38, 38, ${Math.min(0.62, strength)})`);
-    ctx.save();
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, this.width, this.height);
-    ctx.restore();
+    const strength = Math.max(hitA * 0.8, lowA);
+    if (strength > 0.02) window.Starlight.ArenaLook.drawHurtEdge(ctx, this.width, this.height, strength);
   }
 
   // 오프스크린 화면 가장자리 화살표 인디케이터 (보스 / 갇힌 아군 / 보석 샘)
@@ -1825,7 +1788,7 @@ window.Starlight.Renderer = class GameRenderer {
     // 독구름 수축 안전지대 미니맵 표시
     if (engine.stormInset > 8) {
       const ins = TILE_SIZE + engine.stormInset;
-      ctx.strokeStyle = 'rgba(163, 230, 53, 0.8)';
+      ctx.strokeStyle = 'rgba(200, 150, 255, 0.95)';
       ctx.lineWidth = 1.5;
       ctx.strokeRect(mx + ins * sx, my + ins * sy, Math.max(6, (worldW - ins * 2) * sx), Math.max(6, (worldH - ins * 2) * sy));
     }

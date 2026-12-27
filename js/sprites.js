@@ -3,21 +3,24 @@ window.Starlight = window.Starlight || {};
 
 window.Starlight.Sprites = (() => {
   const MAP = {
-    // 6종 스타 브롤러
+    // 8종 스타 브롤러
     char_splash: 'assets/sprites/char_splash.png',
     char_spark:  'assets/sprites/char_spark.png',
     char_bloom:  'assets/sprites/char_bloom.png',
     char_dash:   'assets/sprites/char_dash.png',
     char_popo:   'assets/sprites/char_popo.png',
     char_volt:   'assets/sprites/char_volt.png',
+    char_nabi:   'assets/sprites/char_nabi.png',
+    char_snow:   'assets/sprites/char_snow.png',
     // 볼트의 로봇 '너트' (한 칸 256px, 왼쪽: 서기 / 오른쪽: 쏘기)
     robot_nut:   'assets/sprites/robot_nut.png',
-    // 5종 단계별 보스 (3~5단계: 왕관 용왕 3부작!)
-    boss_slime:  'assets/sprites/boss_slime.png',
-    boss_storm:  'assets/sprites/boss_storm.png',
-    boss_lava:   'assets/sprites/boss_stage3.png',
-    boss_yeti:   'assets/sprites/boss_stage4.png',
-    boss_dragon: 'assets/sprites/boss_stage5.png',
+    // 6종 단계별 보스 얼굴 그림. 움직이는 그림은 js/boss_art.js
+    boss_slime:  'assets/sprites/boss/slime.png',
+    boss_storm:  'assets/sprites/boss/storm.png',
+    boss_lava:   'assets/sprites/boss/turtle.png',
+    boss_yeti:   'assets/sprites/boss/yeti.png',
+    boss_dragon: 'assets/sprites/boss/dragon.png',
+    boss_giant:  'assets/sprites/boss/giant.png',
     // 1~5단계 2×2 타일 시트 (TL=상자, TR=덤불, BL=벽, BR=바닥)
     stage1_tiles: 'assets/tiles/stage1_tiles.png',
     stage2_tiles: 'assets/tiles/stage2_tiles.png',
@@ -32,8 +35,7 @@ window.Starlight.Sprites = (() => {
     pfx_pick: 'assets/vfx/pixelfx/pick.png',
     pfx_poof: 'assets/vfx/pixelfx/poof.png',
     pfx_beam: 'assets/vfx/pixelfx/beam.png',
-    pfx_bloom: 'assets/vfx/pixelfx/bloom.png',
-    pfx_slam: 'assets/vfx/pixelfx/slam.png'
+    pfx_bloom: 'assets/vfx/pixelfx/bloom.png'
   };
 
   // 4포즈 2×2 모션 스프라이트 시트 (0:좌상 대기 / 1:우상 이동 / 2:좌하 공격·예고 / 3:우하 필살기·발동)
@@ -44,7 +46,8 @@ window.Starlight.Sprites = (() => {
     char_dash:   'assets/sprites/sheets/char_dash_sheet.png',
     char_popo:   'assets/sprites/sheets/char_popo_sheet.png',
     char_volt:   'assets/sprites/sheets/char_volt_sheet.png',
-    boss_lava:   'assets/sprites/sheets/boss_stage3_sheet.png'
+    char_nabi:   'assets/sprites/sheets/char_nabi_sheet.png',
+    char_snow:   'assets/sprites/sheets/char_snow_sheet.png'
   };
 
   // 달리기 전용 시트 (한 칸 256px, 왼쪽 위부터 순서대로 재생)
@@ -55,8 +58,15 @@ window.Starlight.Sprites = (() => {
     char_bloom:  { src: 'assets/sprites/run/char_bloom_run.png',  cols: 3, rows: 1, frames: 3, steps: 1 },
     char_dash:   { src: 'assets/sprites/run/char_dash_run.png',   cols: 3, rows: 1, frames: 3, steps: 1 },
     char_popo:   { src: 'assets/sprites/run/char_popo_run.png',   cols: 3, rows: 1, frames: 3, steps: 1 },
-    char_volt:   { src: 'assets/sprites/run/char_volt_run.png',   cols: 3, rows: 1, frames: 3, steps: 1 }
+    char_volt:   { src: 'assets/sprites/run/char_volt_run.png',   cols: 3, rows: 1, frames: 3, steps: 1 },
+    char_nabi:   { src: 'assets/sprites/run/char_nabi_run.png',   cols: 2, rows: 2, frames: 4, steps: 2 },
+    char_snow:   { src: 'assets/sprites/run/char_snow_run.png',   cols: 3, rows: 1, frames: 3, steps: 1 }
   };
+
+  // 달리며 쏘기 시트: 공격 그림의 윗몸 + 달리기 그림의 다리. 컷 순서와 나눔은 RUN_MAP과 같다
+  Object.keys(RUN_MAP).forEach((key) => {
+    RUN_MAP[`${key}_shoot`] = Object.assign({}, RUN_MAP[key], { src: `assets/sprites/run/${key}_runshoot.png` });
+  });
 
   const BOSS_ID_TO_KEY = {
     slime: 'boss_slime',
@@ -65,7 +75,8 @@ window.Starlight.Sprites = (() => {
     magma_king: 'boss_lava',
     frost_yeti: 'boss_yeti',
     frost_emperor: 'boss_yeti',
-    star_dragon: 'boss_dragon'
+    star_dragon: 'boss_dragon',
+    thunder_giant: 'boss_giant'
   };
 
   const images = {};
@@ -195,7 +206,14 @@ window.Starlight.Sprites = (() => {
     return true;
   }
 
+  // 나비의 낚싯대와 눈꽃의 눈집게는 길어서, 공격과 필살기 그림의 몸이 칸 가운데보다 왼쪽에 있다. 그만큼(그림 크기에 대한 비율) 옮겨 그린다
+  const POSE_SHIFT = { nabi: 37 / 256, snow: 10 / 256 };
+  function poseShift(charId, animState) {
+    return animState >= 2 ? POSE_SHIFT[charId] || 0 : 0;
+  }
+
   return {
+    poseShift,
     getPath(key) {
       return MAP[key] || '';
     },
@@ -221,8 +239,11 @@ window.Starlight.Sprites = (() => {
     getCharSheetFlash(charId) {
       return sheetFlashMasks[`char_${charId}`] || null;
     },
-    getCharRun(charId) {
-      return runSheets[`char_${charId}`] || null;
+    // 지금 써야 할 달리기 시트: 이동 중이면 달리기, 이동하며 공격 중이면 달리며 쏘기, 그 밖에는 null(기본 포즈)
+    getMoveSheet(charId, animState, legsRun) {
+      if (animState === 1) return runSheets[`char_${charId}`] || null;
+      if (animState === 2 && legsRun) return runSheets[`char_${charId}_shoot`] || null;
+      return null;
     },
     getRobot(flash = false) {
       return (flash ? flashMasks.robot_nut : images.robot_nut) || null;

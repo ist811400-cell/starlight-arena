@@ -19,3 +19,6 @@ Included Tracks:
 ace_lobby.mp3, ace_battle.mp3, ace_final.mp3
 ACE Music V1 Flash로 이 게임을 위해 직접 만든 곡입니다.
 위의 bgm_*.mp3 네 곡은 게임에서 더 이상 재생하지 않습니다.
+
+2026-12-26: 보스 격파 ace_clear.mp3, 경기 승리 ace_victory.mp3, 승리 뒤 퀴즈와 투표 ace_quiz.mp3도
+ACE Music V1 Flash로 이 게임을 위해 직접 만든 곡입니다.

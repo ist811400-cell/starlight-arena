@@ -11,6 +11,7 @@
   Audio.setBgmEnabled(settings.bgmEnabled !== false);
 
   let selectedMode = CONFIG.MODES.BOSS_RAID;
+  let startStage = 1; // 보스전을 시작할 단계. 새로 고치면 1단계로 돌아간다
   let selectedCharId = 'spark';
 
   const canvas = document.getElementById('game-canvas');
@@ -28,6 +29,7 @@
     fireHeld: false,
     autoFirePressed: false,
     superPressed: false,
+    superAt: false, // 오른쪽 클릭: 마우스가 가리키는 자리에 궁극기를 쓴다
     usingTouch: false,
     touchMoveX: 0,
     touchMoveY: 0
@@ -156,6 +158,7 @@
     resultBadges: document.getElementById('result-badges'),
     resultMyStats: document.getElementById('result-my-stats'),
     btnPlayAgain: document.getElementById('btn-play-again'),
+    btnRetryStage: document.getElementById('btn-retry-stage'),
     btnBackLobby: document.getElementById('btn-back-lobby'),
 
     bossIntroModal: document.getElementById('boss-intro-modal'),
@@ -455,7 +458,7 @@
     input.fireHeld = false;
 
     // 클리어 즉시 최고 기록 체크·갱신
-    if (info.clearedStage > bestRecord.clearedStages || info.nextStage > bestRecord.reachedStage) {
+    if (engine.startStage === 1 && (info.clearedStage > bestRecord.clearedStages || info.nextStage > bestRecord.reachedStage)) { // 중간 단계부터 시작한 경기는 기록에 넣지 않는다
       bestRecord.clearedStages = Math.max(bestRecord.clearedStages, info.clearedStage);
       bestRecord.reachedStage = Math.max(bestRecord.reachedStage, info.nextStage);
       saveBestRecord();
@@ -493,7 +496,7 @@
     }
 
     el.stageClearModal.classList.remove('hidden');
-    Audio.duckBgm('stage_clear');
+    Audio.startCeremony();
   }
 
   function submitStageBonusQuiz(choiceIdx) {
@@ -530,7 +533,8 @@
   // ===== 경기 시작 / 종료 / 일시정지 =====
   let bossIntroShown = false;
 
-  function startGame() {
+  // fromStage: 결과 화면의 [이 단계 다시 도전]으로 시작할 단계. 없으면 대기실에서 고른 단계부터
+  function startGame(fromStage) {
     Audio.unlock();
     Audio.playClick();
     settings.playerName = el.playerName.value.trim() || '우리반 영웅';
@@ -570,6 +574,7 @@
 
     engine.startMatch({
       mode: selectedMode,
+      startStage: typeof fromStage === 'number' ? fromStage : startStage, // 단추에 바로 이으면 클릭 정보가 들어온다
       characterId: selectedCharId,
       settings
     });
@@ -624,7 +629,7 @@
     el.bossIntroModal.classList.add('hidden');
 
     let isNewRecord = false;
-    if (r.mode === CONFIG.MODES.BOSS_RAID) {
+    if (r.mode === CONFIG.MODES.BOSS_RAID && engine.startStage === 1) {
       if (r.clearedStages > bestRecord.clearedStages || (r.clearedStages === bestRecord.clearedStages && r.reachedStage > bestRecord.reachedStage)) {
         bestRecord.clearedStages = Math.max(bestRecord.clearedStages, r.clearedStages);
         bestRecord.reachedStage = Math.max(bestRecord.reachedStage, r.reachedStage);
@@ -643,6 +648,12 @@
         ? (r.clearedStages > 0 ? `🏰 ${r.clearedStages}단계 클리어! (${r.reachedStage}단계 도달)` : '🌟 멋진 첫 도전이었어요!')
         : (r.isDraw ? '멋진 무승부!' : (r.victory ? '승리했어요!' : '정말 잘 싸웠어요!')));
     el.resultSubtitle.textContent = r.subtitle;
+
+    const canRetry = r.mode === CONFIG.MODES.BOSS_RAID && r.retryStage !== startStage;
+    el.btnRetryStage.classList.toggle('hidden', !canRetry);
+    el.btnRetryStage.textContent = `🔥 ${r.retryStage}단계 ${r.retryStage > r.reachedStage ? '이어서' : '다시'} 도전`;
+    el.btnPlayAgain.className = canRetry ? 'btn-secondary' : 'btn-primary';
+    el.btnPlayAgain.textContent = canRetry ? `🔄 ${startStage}단계부터 하기` : '🔄 바로 다시 도전하기';
 
     if (r.mode === CONFIG.MODES.BATTLE_ROYALE) {
       el.resultScorePill.textContent = `최종 순위 ${r.placement}위 / ${r.royaleTotal || 16}명 · 파워 스타 ⭐ ${r.playerStars || 0}개 · 라이벌 처치 💥 ${r.playerKills || 0}명`;
@@ -849,6 +860,17 @@
     });
   });
 
+  // 보스를 누르면 그 단계부터 시작한다
+  const bossMinis = [...document.querySelectorAll('.boss-mini[data-stage]')];
+  const showStartStage = () => {
+    bossMinis.forEach((b) => b.classList.toggle('on', Number(b.dataset.stage) === startStage));
+    document.getElementById('lobby-start-stage').textContent = startStage > 1
+      ? `${startStage}단계부터 시작해요. 앞 단계 보상을 받고 시작하고, 최고 기록에는 남지 않아요`
+      : '보스를 누르면 그 단계부터 시작해요';
+  };
+  bossMinis.forEach((b) => b.addEventListener('click', () => { startStage = Number(b.dataset.stage); showStartStage(); }));
+  showStartStage();
+
   el.btnStart.addEventListener('click', startGame);
 
   function toggleSound() {
@@ -980,7 +1002,7 @@
       document.querySelectorAll('#stage-clear-modal .upgrade-card').forEach((c) => c.classList.toggle('selected', c === card));
       setTimeout(() => {
         el.stageClearModal.classList.add('hidden');
-        Audio.unduckBgm('stage_clear');
+        Audio.startBgm('battle');
         stageClearShown = false;
         upgradePicking = false;
         engine.advanceToNextStage(upId, stageBonusCorrect);
@@ -991,7 +1013,7 @@
   el.btnScNextDefault.addEventListener('click', () => {
     Audio.playClick();
     el.stageClearModal.classList.add('hidden');
-    Audio.unduckBgm('stage_clear');
+    Audio.startBgm('battle');
     stageClearShown = false;
     engine.advanceToNextStage('heal', false);
   });
@@ -999,7 +1021,7 @@
   el.btnScFinishNow.addEventListener('click', () => {
     Audio.playClick();
     el.stageClearModal.classList.add('hidden');
-    Audio.unduckBgm('stage_clear');
+    Audio.stopBgm();
     stageClearShown = false;
     engine.finishRaidNow();
   });
@@ -1009,6 +1031,7 @@
   el.btnRestartMatch.addEventListener('click', startGame);
   el.btnExitLobby.addEventListener('click', returnToLobby);
   el.btnPlayAgain.addEventListener('click', startGame);
+  el.btnRetryStage.addEventListener('click', () => startGame(engine.result.retryStage));
   el.btnBackLobby.addEventListener('click', returnToLobby);
 
   el.btnSuper.addEventListener('click', () => {
@@ -1078,7 +1101,7 @@
     if (engine.state !== 'playing') return;
     Audio.unlock();
     if (e.button === 0) input.fireHeld = true;
-    else if (e.button === 2) input.superPressed = true;
+    else if (e.button === 2) input.superPressed = input.superAt = true;
   });
 
   window.addEventListener('mouseup', (e) => { if (e.button === 0) input.fireHeld = false; });
@@ -1138,7 +1161,7 @@
   let lastTs = performance.now();
   let koBannerShown = false;
 
-  function syncKoBanner(active) {
+  function syncKoBanner(active, bossName) {
     if (active === koBannerShown) return;
     koBannerShown = active;
     if (active) {
@@ -1148,6 +1171,7 @@
         void img.offsetWidth;
         img.style.animation = '';
       }
+      el.koBannerOverlay.querySelector('.ko-line').textContent = bossName ? `${bossName} 격파!` : '';
       el.koBannerOverlay.classList.remove('hidden');
     } else {
       el.koBannerOverlay.classList.add('hidden');
@@ -1183,7 +1207,7 @@
       if (!bossIntroShown && engine.bossIntroInfo && window.Starlight.BossIntro) {
         bossIntroShown = true;
         input.fireHeld = false;
-        window.Starlight.BossIntro.renderInto(el.bossIntroCard, engine.bossIntroInfo);
+        window.Starlight.BossIntro.renderInto(el.bossIntroCard, { ...engine.bossIntroInfo, hero: selectedCharId });
         Audio.playBossIntro();
         el.bossIntroModal.classList.remove('hidden');
         const skipBtn = el.bossIntroCard.querySelector('#btn-bi-skip');
@@ -1197,9 +1221,7 @@
       }
       engine.updateBossIntro(dt);
       if (!engine.bossIntroManual) {
-        const fill = el.bossIntroCard.querySelector('#bi-timer-fill');
         const txt = el.bossIntroCard.querySelector('#bi-countdown-text');
-        if (fill) fill.style.width = `${Math.max(0, (engine.bossIntroTimer / Math.max(0.1, engine.bossIntroDuration)) * 100)}%`;
         if (txt) txt.textContent = `${Math.max(1, Math.ceil(engine.bossIntroTimer))}초 후 전투 시작!`;
       }
       updateHUD();
@@ -1218,9 +1240,9 @@
         input.aimWorldY = worldAim.y;
 
         engine.update(dt, input);
-        input.superPressed = false;
+        input.superPressed = input.superAt = false;
         input.autoFirePressed = false;
-        syncKoBanner(!!engine.koBannerActive);
+        syncKoBanner(!!engine.koBannerActive, engine.boss && engine.boss.spec.name);
         if (engine.state === 'stage_clear' && !stageClearShown) {
           showStageClearModal();
         } else if (engine.state === 'ended' && !resultShown) {

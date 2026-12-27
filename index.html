@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>⭐ 별빛 아레나 — 초등 학급용 협동 보스 챌린지 & 팀전 게임</title>
   <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/boss_intro.css" />
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
@@ -42,14 +43,16 @@
                   학급 협동 보스 챌린지
                   <span class="mode-tag tag-coop">단계별 도전 · 퀴즈 핵심</span>
                 </div>
-                <p class="mode-desc">5종 개성 만점 보스를 단계별로 공략하고 퀴즈로 대필살기를 막아내세요!</p>
+                <p class="mode-desc">6종 개성 만점 보스를 단계별로 공략하고 퀴즈로 대필살기를 막아내세요!</p>
                 <div class="boss-lineup-strip">
-                  <div class="boss-mini"><img src="assets/sprites/boss_slime.png" alt="1단계 슬라임" /><span>1단계</span></div>
-                  <div class="boss-mini"><img src="assets/sprites/boss_storm.png" alt="2단계 번개왕" /><span>2단계</span></div>
-                  <div class="boss-mini"><img src="assets/sprites/boss_stage3.png" alt="3단계 마그마 용왕" /><span>3단계</span></div>
-                  <div class="boss-mini"><img src="assets/sprites/boss_stage4.png" alt="4단계 빙하 황제" /><span>4단계</span></div>
-                  <div class="boss-mini"><img src="assets/sprites/boss_stage5.png" alt="5단계 별빛 대황제" /><span>5단계+</span></div>
+                  <div class="boss-mini" data-stage="1" title="1단계부터 시작하기"><img src="assets/sprites/boss/slime.png" alt="1단계 슬라임" /><span>1단계</span></div>
+                  <div class="boss-mini" data-stage="2" title="2단계부터 시작하기"><img src="assets/sprites/boss/storm.png" alt="2단계 번개왕" /><span>2단계</span></div>
+                  <div class="boss-mini" data-stage="3" title="3단계부터 시작하기"><img src="assets/sprites/boss/turtle.png" alt="3단계 화산 거북 대왕" /><span>3단계</span></div>
+                  <div class="boss-mini" data-stage="4" title="4단계부터 시작하기"><img src="assets/sprites/boss/yeti.png" alt="4단계 빙하 황제" /><span>4단계</span></div>
+                  <div class="boss-mini" data-stage="5" title="5단계부터 시작하기"><img src="assets/sprites/boss/dragon.png" alt="5단계 별빛 대황제" /><span>5단계</span></div>
+                  <div class="boss-mini" data-stage="6" title="6단계부터 시작하기"><img src="assets/sprites/boss/giant.png" alt="6단계 천둥 거신" /><span>6단계+</span></div>
                 </div>
+                <p id="lobby-start-stage" class="start-stage-hint">보스를 누르면 그 단계부터 시작해요</p>
                 <div id="lobby-best-stage" class="best-stage-pill">🏆 우리 반 최고 기록: 아직 도전 전</div>
               </div>
             </button>
@@ -88,10 +91,10 @@
           </div>
         </section>
 
-        <!-- 오른쪽: 6종 캐릭터 선택 -->
+        <!-- 오른쪽: 8종 캐릭터 선택 -->
         <section class="panel right-panel">
           <div class="panel-head-row">
-            <span class="field-label" style="margin:0;">스타 브롤러 선택 (6종)</span>
+            <span class="field-label" style="margin:0;">스타 브롤러 선택 (8종)</span>
             <span class="hint-text">원하는 역할을 골라 보세요!</span>
           </div>
 
@@ -210,6 +213,7 @@
   <!-- 2-B. K.O.!! 0.9초 중앙 펀치-인 배너 오버레이 -->
   <div id="ko-banner-overlay" class="ko-banner-overlay hidden">
     <img src="assets/ui/ko_banner.png" alt="K.O.!!" class="ko-banner-img" />
+    <div class="ko-line"></div>
   </div>
 
   <!-- 3. 인게임 퀴즈 모달 (보호막 파괴 / 친구 구출 / 팀 파워업) -->
@@ -448,6 +452,7 @@
       <div id="result-my-stats" class="my-stats-strip"></div>
 
       <div class="result-actions">
+        <button id="btn-retry-stage" class="btn-primary hidden"></button>
         <button id="btn-play-again" class="btn-primary">🔄 바로 다시 도전하기</button>
         <button id="btn-back-lobby" class="btn-secondary">🧙 캐릭터 바꾸기 · 로비</button>
       </div>
@@ -456,12 +461,23 @@
 
   <!-- 8. 보스전 시작 전 패턴 그림 요약 인트로 모달 -->
   <div id="boss-intro-modal" class="modal-backdrop hidden">
-    <div id="boss-intro-card" class="modal-card boss-intro-card"></div>
+    <div id="boss-intro-card" class="boss-scene"></div>
   </div>
 
   <script src="js/config.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/sprites.js"></script>
+  <script src="js/boss_art.js"></script>
+  <script src="js/boss_impact.js"></script>
+  <script src="js/arena_look.js"></script>
+  <script src="js/arena_outside.js"></script>
+  <script src="js/terrain.js"></script>
+  <script src="js/floor_attacks.js"></script>
+  <script src="js/boss_charge.js"></script>
+  <script src="js/boss_finale.js"></script>
+  <script src="js/supers.js"></script>
+  <script src="js/terrain_art.js"></script>
+  <script src="js/zone_art.js"></script>
   <script src="js/fx_shapes.js"></script>
   <script src="js/boss_intro.js"></script>
   <script src="js/characters.js"></script>

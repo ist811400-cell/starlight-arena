@@ -17,6 +17,7 @@ const MIME = {
   '.js': 'application/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.png': 'image/png',
+  '.webp': 'image/webp',
   '.svg': 'image/svg+xml',
   '.woff2': 'font/woff2',
   '.ico': 'image/x-icon',
@@ -36,6 +37,24 @@ function getLanAddresses() {
   }
   return ips;
 }
+
+// 예상하지 못한 오류가 나도 반 전체의 게임이 꺼지지 않게 한다. 오류는 창에 남기고 계속한다
+let errorCount = 0;
+function logError(where, err) {
+  errorCount += 1;
+  if (errorCount <= 30) console.error(`⚠️ ${where}에서 오류가 났지만 계속합니다:`, err && err.stack ? err.stack : err);
+}
+function guard(where, fn) {
+  try {
+    fn();
+    return true;
+  } catch (err) {
+    logError(where, err);
+    return false;
+  }
+}
+process.on('uncaughtException', (err) => logError('서버', err));
+process.on('unhandledRejection', (err) => logError('서버', err));
 
 const quizStore = new ServerQuizStore();
 const clientById = new Map();
@@ -154,6 +173,26 @@ wss.on('connection', (client) => {
     let msg;
     try { msg = JSON.parse(raw); } catch (e) { return; }
     if (!msg || !msg.type) return;
+    guard(`신호(${String(msg.type).slice(0, 30)})`, () => onMessage(client, msg));
+  });
+
+  client.on('close', () => {
+    clientById.delete(client.id);
+    if (client.role === 'student') guard('학생 나가기', () => sim.removePlayer(client.id));
+  });
+});
+
+// 같은 학생의 예전 연결이 아직 남아 있으면 정리한다 (와이파이가 끊긴 줄 서버가 아직 모를 때)
+function dropOldConnection(client, key) {
+  if (!key) return;
+  for (const old of clientById.values()) {
+    if (old === client || old.role !== 'student' || old.key !== key) continue;
+    old.send({ type: 'replaced' });
+    old.close();
+  }
+}
+
+function onMessage(client, msg) {
 
     // 교사 화면 PIN 인증 (장난꾸러기 학생의 교사 화면 접근 차단!)
     if (msg.type === 'join_teacher') {
@@ -175,14 +214,20 @@ wss.on('connection', (client) => {
     if (msg.type === 'join_student') {
       client.role = 'student';
       if (sim.players.has(client.id)) {
-        sim.updatePlayerSelection(client.id, msg.name, msg.charId);
+        sim.updatePlayerSelection(client.id, msg.name, msg.charId, msg.pick);
       } else {
-        sim.addPlayer(client.id, msg.name, msg.charId, false);
+        const key = String(msg.key || '').slice(0, 40);
+        client.key = key;
+        dropOldConnection(client, key);
+        if (!sim.resumePlayer(client.id, key, msg.name)) sim.addPlayer(client.id, msg.name, msg.charId, false, msg.pick, key);
       }
-      client.send({ type: 'joined_ok', playerId: client.id, state: sim.state });
+      const me = sim.players.get(client.id);
+      client.send({ type: 'joined_ok', playerId: client.id, state: sim.state, charId: me.char.id });
+      sim._sendCards(sim.players.get(client.id));
       if (sim.state === 'boss_intro' && sim.bossIntroInfo) {
         client.send({ ...sim.bossIntroInfo, duration: sim.bossIntroManual ? 0 : Math.max(0.5, Number(sim.bossIntroTimer.toFixed(1))) });
       }
+      sim.sendScene(client.id);
       return;
     }
 
@@ -216,10 +261,26 @@ wss.on('connection', (client) => {
       return;
     }
 
+    if (msg.type === 'guess_winner' && client.role === 'student') {
+      sim.guessWinner(client.id, String(msg.id));
+      return;
+    }
+
+    if (msg.type === 'pick_card' && client.role === 'student') {
+      sim.pickCard(client.id, String(msg.id), Number(msg.no));
+      return;
+    }
+
+    if (msg.type === 'redraw_cards' && client.role === 'student') {
+      sim.redrawCards(client.id, Number(msg.no));
+      return;
+    }
+
     // 교사 전용 제어 명령 (PIN 인증된 teacher만 허용)
     if (msg.type === 'host_cmd' && client.role === 'teacher') {
       const cmd = msg.cmd;
       if (cmd === 'start_match') sim.startMatch();
+      else if (cmd === 'retry_stage') sim.retryStage();
       else if (cmd === 'skip_boss_intro') sim.skipBossIntro();
       else if (cmd === 'toggle_pause') sim.togglePause();
       else if (cmd === 'finish_match') sim.finishMatchNow();
@@ -228,8 +289,8 @@ wss.on('connection', (client) => {
       else if (cmd === 'clear_bots') sim.clearTestBots();
       else if (cmd === 'kick_player' && msg.targetId) {
         const tc = clientById.get(msg.targetId);
+        sim.removePlayer(msg.targetId, true);
         if (tc) { tc.send({ type: 'kicked' }); tc.close(); }
-        sim.removePlayer(msg.targetId);
       } else if (cmd === 'set_team') {
         sim.setSeat(msg.targetId, msg.team);
       } else if (cmd === 'unlock_team') {
@@ -258,38 +319,44 @@ wss.on('connection', (client) => {
       } else if (cmd === 'reset_quizzes') {
         quizStore.resetDefaults();
         broadcastQuizBankToTeachers();
+      } else if (cmd === 'reset_cards') {
+        sim.resetCards();
       } else if (cmd === 'reset_record') {
         sim.bestRecord = { clearedStages: 0, reachedStage: 0 };
         sim.broadcastLobby();
       }
     }
-  });
-
-  client.on('close', () => {
-    clientById.delete(client.id);
-    if (client.role === 'student') {
-      sim.removePlayer(client.id);
-    }
-  });
-});
+}
 
 // 물리 시뮬레이션 루프(30Hz)와 스냅샷 브로드캐스트(16.7Hz / 60ms) 분리!
 const SIM_DT = 1 / 30;
 const SNAP_INTERVAL_MS = 60; // 16.7Hz (15~20Hz / 50~66ms 대역 최적화)
 let lastSim = Date.now();
+let tickFails = 0;
+// 화면 정보가 이만큼(약 3장) 밀린 기기에는 새 화면을 건너뛴다. 밀린 것을 모두 보내면 점점 더 늦은 장면을 보게 된다
+const SNAP_BACKLOG = 24 * 1024;
 setInterval(() => {
   const now = Date.now();
   const dt = Math.min(0.05, (now - lastSim) / 1000);
   lastSim = now;
-  sim.tick(dt);
+  tickFails = guard('경기 계산', () => sim.tick(dt)) ? 0 : tickFails + 1;
+  if (tickFails === 90) { // 3초 동안 계속 실패하면 경기를 이어 갈 수 없으니 모두 대기실로 돌아간다
+    guard('대기실로 돌아가기', () => sim.returnToLobby());
+    wss.broadcast({ type: 'toast', message: '경기에 문제가 생겨 대기실로 돌아왔어요. 다시 시작해 주세요.' }, (c) => c.role === 'teacher');
+  }
 }, Math.round(SIM_DT * 1000));
 
 setInterval(() => {
   if (wss.clients.size === 0) return;
   if (sim.state === 'boss_intro' || sim.state === 'playing' || sim.state === 'paused' || sim.state === 'global_quiz' || sim.state === 'stage_clear') {
-    wss.broadcast(sim.getSnapshot());
+    guard('화면 정보', () => wss.broadcast(sim.getSnapshot(), (c) => c.backlog < SNAP_BACKLOG));
   }
 }, SNAP_INTERVAL_MS);
+
+httpServer.on('error', (err) => {
+  console.error(err.code === 'EADDRINUSE' ? `❌ ${PORT}번 자리를 이미 다른 서버가 쓰고 있어요. 먼저 켜 둔 서버를 꺼 주세요.` : `❌ 서버를 열지 못했어요: ${err.message}`);
+  process.exit(1);
+});
 
 httpServer.listen(PORT, '0.0.0.0', () => {
   const ips = getLanAddresses();

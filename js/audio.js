@@ -86,18 +86,27 @@ window.Starlight.Audio = (() => {
     lobby:   'assets/bgm/ace_lobby.mp3',
     battle:  'assets/bgm/ace_battle.mp3',
     royale:  'assets/bgm/ace_battle.mp3',
-    intense: 'assets/bgm/ace_final.mp3' // 막판 (마지막 30초, 쇼다운 4명 이하, 보스 3페이즈)
+    intense: 'assets/bgm/ace_final.mp3', // 막판 (마지막 30초, 쇼다운 4명 이하, 보스 3페이즈)
+    ceremony: 'assets/bgm/ace_quiz.mp3'  // 보스를 이긴 뒤 보너스 퀴즈와 투표
+  };
+  // 한 번만 울리는 승리 곡. 못 불러오면 아래 FANFARES를 코드로 연주한다
+  const FANFARE_FILES = {
+    ko:  'assets/bgm/ace_clear.mp3',   // 보스를 쓰러뜨린 순간
+    win: 'assets/bgm/ace_victory.mp3'  // 경기에서 이긴 결과 화면
   };
   const BGM_BASE_VOL = {
     lobby:   0.46,
     battle:  0.42,
     royale:  0.42,
-    intense: 0.48
+    intense: 0.48,
+    ceremony: 0.4
   };
   const BGM_CROSSFADE_SEC = 0.35;
+  const CEREMONY_DELAY_SEC = 1.0, CEREMONY_FADE_SEC = 2.4; // 승리 곡이 잦아들 때 퀴즈 곡이 천천히 커진다
 
   // BGM 시퀀서 & 미디어 스트리밍 상태
-  let bgmMode = null; // null | 'lobby' | 'battle' | 'royale' | 'intense'
+  let bgmMode = null; // null | 'lobby' | 'battle' | 'royale' | 'intense' | 'ceremony'
+  let ceremonyStage = 0; // 1 승리 곡이 울리는 동안(배경 음악 멈춤), 2 퀴즈 곡
   let bgmRate = 1.0;  // 기본 1.0, 보스 2페이즈(HP <= 50%) / 쇼다운 TOP4 진입 시 1.08배!
   let bgmTimerId = null;
   let bgmStep = 0;
@@ -334,6 +343,7 @@ window.Starlight.Audio = (() => {
       if (!sampleBuffers.has(key)) decodeCachedSample(key);
     }
     preloadSamples();
+    preloadFanfares();
     return ctx;
   }
 
@@ -413,6 +423,15 @@ window.Starlight.Audio = (() => {
   // 이겼을 때(win)는 약 7초의 웅장한 곡, 아쉽게 끝났을 때는 약 5초의 짧고 밝은 곡. 둘 다 다장조로 밝게 끝난다.
   // [시작 박, 길이(박), 음 높이(MIDI 번호)]. 한 박은 60 / bpm 초.
   const FANFARES = {
+    // 보스 격파: '빰빠바 빰, 빠 빰!' 대폭발 바로 뒤에 짧게
+    ko: {
+      bpm: 160, tail: 1.0,
+      melody: [[0.6, 0.33, 67], [0.93, 0.33, 67], [1.27, 0.33, 67], [1.6, 0.9, 72], [2.6, 0.4, 76], [3.1, 2.4, 79]],
+      chords: [[1.6, 1.4, [48, 60, 64, 67]], [3.1, 2.4, [48, 60, 67, 72, 76]]],
+      timpani: [[0.6, 43], [0.93, 43], [1.27, 43], [1.6, 48], [2.6, 43], [3.1, 48]],
+      cymbals: [[1.6, 0.5], [3.1, 1]],
+      bells: [[3.1, 84], [3.35, 88], [3.6, 91], [3.85, 96], [4.1, 100], [4.35, 103]]
+    },
     win: {
       bpm: 138, tail: 2.6,
       melody: [
@@ -582,8 +601,35 @@ window.Starlight.Audio = (() => {
     setTimeout(() => g.disconnect(), sec * 1000 + 100);
   }
 
+  const fanfareBuffers = {};
+  function preloadFanfares() {
+    if (roleProfile === 'student' || !ctx || !canFetchSamples()) return;
+    for (const [kind, url] of Object.entries(FANFARE_FILES)) {
+      if (fanfareBuffers[kind] !== undefined) continue;
+      fanfareBuffers[kind] = null;
+      fetch(url)
+        .then((r) => (r && r.ok ? r.arrayBuffer() : Promise.reject(new Error(url))))
+        .then((raw) => ctx.decodeAudioData(raw))
+        .then((buf) => { fanfareBuffers[kind] = buf; })
+        .catch(() => {}); // 코드로 연주하는 팡파르가 대신 나온다
+    }
+  }
+
   function playFanfare(kind) {
     const c = ensureCtx();
+    if (c && fanfareBuffers[kind]) {
+      stopFanfare(0.1);
+      const out = c.createGain();
+      out.gain.value = FANFARE_FILE_VOL[kind];
+      out.connect(getBus(false, c));
+      const src = c.createBufferSource();
+      src.buffer = fanfareBuffers[kind];
+      src.connect(out);
+      fanfareOut = out;
+      src.onended = () => { if (fanfareOut === out) { fanfareOut = null; out.disconnect(); } };
+      src.start();
+      return;
+    }
     if (!c || typeof c.createConvolver !== 'function') return;
     stopFanfare(0.1);
     const out = c.createGain();
@@ -594,6 +640,7 @@ window.Starlight.Audio = (() => {
     setTimeout(() => { if (fanfareOut === out) { fanfareOut = null; out.disconnect(); } }, sec * 1000 + 600);
   }
   const FANFARE_VOL = 1.05;
+  const FANFARE_FILE_VOL = { ko: 0.62, win: 0.66 };
 
   let lastSuperHitMs = 0;
 
@@ -887,6 +934,8 @@ window.Starlight.Audio = (() => {
     }
   };
 
+  BGM_TRACKS.ceremony = BGM_TRACKS.lobby; // 곡 파일을 못 불러올 때만 쓴다
+
   function getEffectiveBgmStepMs() {
     const track = BGM_TRACKS[bgmMode || 'battle'] || BGM_TRACKS.battle;
     return Math.max(80, Math.round(track.stepMs / Math.max(0.5, bgmRate)));
@@ -1049,7 +1098,7 @@ window.Starlight.Audio = (() => {
   }
 
   function syncBgmPlayback(immediateStop = false) {
-    if (!bgmEnabled || !bgmMode) {
+    if (!bgmEnabled || !bgmMode || ceremonyStage === 1) {
       if (bgmTimerId) { clearInterval(bgmTimerId); bgmTimerId = null; }
       stopAllMediaBgm(immediateStop);
       return;
@@ -1072,7 +1121,7 @@ window.Starlight.Audio = (() => {
     if (tr.pauseTimer) { clearTimeout(tr.pauseTimer); tr.pauseTimer = null; }
     tr.el.playbackRate = bgmRate;
     // 막판 곡은 다시 켜질 때마다 처음부터 힘차게 시작한다
-    if (bgmMode === 'intense' && tr.el.paused && tr.el.currentTime > 0) tr.el.currentTime = 0;
+    if ((bgmMode === 'intense' || bgmMode === 'ceremony') && tr.el.paused && tr.el.currentTime > 0) tr.el.currentTime = 0;
     const baseVol = BGM_BASE_VOL[bgmMode] || 0.35;
     if (tr.gainNode && tr.gainNode.gain && ctx) {
       const g = tr.gainNode.gain;
@@ -1081,7 +1130,8 @@ window.Starlight.Audio = (() => {
       if (typeof g.cancelScheduledValues === 'function') g.cancelScheduledValues(now);
       if (typeof g.setValueAtTime === 'function') g.setValueAtTime(cur, now);
       if (typeof g.linearRampToValueAtTime === 'function') {
-        g.linearRampToValueAtTime(baseVol, now + BGM_CROSSFADE_SEC);
+        if (bgmMode === 'ceremony') g.setValueAtTime(cur, now + CEREMONY_DELAY_SEC);
+        g.linearRampToValueAtTime(baseVol, now + (bgmMode === 'ceremony' ? CEREMONY_DELAY_SEC + CEREMONY_FADE_SEC : BGM_CROSSFADE_SEC));
       } else {
         g.value = baseVol;
       }
@@ -1150,6 +1200,7 @@ window.Starlight.Audio = (() => {
 
     startBgm(mode = 'battle') {
       stopFanfare(0.5); // 다음 음악이 시작되면 팡파르는 물러난다
+      ceremonyStage = 0;
       const next = BGM_TRACKS[mode] ? mode : 'battle';
       bgmRate = 1.0;
       const alreadyPlaying = bgmMode === next && (bgmTimerId || (activeMediaBgmMode === next && !mediaBgmNeedsUnlock));
@@ -1161,8 +1212,25 @@ window.Starlight.Audio = (() => {
       }
     },
 
+    // 보스를 이긴 순간: 전투 음악은 물러나고 승리 곡만 울린다
+    hushBgm() {
+      if (!bgmMode || ceremonyStage) return;
+      ceremonyStage = 1;
+      if (bgmTimerId) { clearInterval(bgmTimerId); bgmTimerId = null; }
+      stopAllMediaBgm(false);
+    },
+    // 보너스 퀴즈와 투표: 다음 startBgm까지 이어진다
+    startCeremony() {
+      if (ceremonyStage === 2) return;
+      ceremonyStage = 2;
+      bgmRate = 1.0;
+      bgmMode = 'ceremony';
+      bgmStep = 0;
+      if (bgmEnabled) syncBgmPlayback(false);
+    },
+
     setBgmIntensity(mode) {
-      if (!bgmMode) return;
+      if (!bgmMode || ceremonyStage) return;
       const next = BGM_TRACKS[mode] ? mode : 'battle';
       if (bgmMode !== next) {
         bgmMode = next;
@@ -1171,6 +1239,7 @@ window.Starlight.Audio = (() => {
     },
 
     setBgmRate(rate = 1.0) {
+      if (ceremonyStage) return;
       const clamped = Math.max(0.5, Math.min(1.5, Number(rate) || 1.0));
       if (Math.abs(clamped - bgmRate) < 0.001) return;
       bgmRate = clamped;
@@ -1213,6 +1282,7 @@ window.Starlight.Audio = (() => {
 
     stopBgm() {
       bgmMode = null;
+      ceremonyStage = 0;
       bgmRate = 1.0;
       duckReasons.clear();
       applyBgmDuckRamp();
@@ -1265,7 +1335,9 @@ window.Starlight.Audio = (() => {
           bloom:  { k: 'shoot_bloom',  vol: 0.46, rate: 1.02 },
           dash:   { k: 'shoot_dash',   vol: 0.44, rate: 1.12 },
           popo:   { k: 'shoot_popo',   vol: 0.52, rate: 0.96 },
-          volt:   { k: 'shoot_popo',   vol: 0.40, rate: 1.24 }
+          volt:   { k: 'shoot_popo',   vol: 0.40, rate: 1.24 },
+          nabi:   { k: 'shoot_dash',   vol: 0.46, rate: 0.82 },
+          snow:   { k: 'shoot_popo',   vol: 0.38, rate: 0.86 }
         };
         const cfg = keyMap[charId] || { k: 'shoot_spark', vol: 0.44, rate: 1.04 };
         playSample(cfg.k, {
@@ -1295,7 +1367,11 @@ window.Starlight.Audio = (() => {
         else if (charId === 'spark') punchBody(195, 70, 0.07, 0.13);
         else if (charId === 'dash') filteredNoise(0.085, 0.09, 'bandpass', 2200, 850, 1.2);
         else if (charId === 'popo') punchBody(150, 260, 0.065, 0.12);
-        else if (charId === 'volt') {
+        else if (charId === 'nabi') filteredNoise(0.16, 0.15, 'bandpass', 700, 2400, 1.3); // 낚싯대가 휙
+        else if (charId === 'snow') { // 눈집게가 '탁' 벌어지며 눈덩이가 휙
+          bell(420, 300, 0.05, 0.1, 0, null, 2600);
+          filteredNoise(0.13, 0.12, 'bandpass', 1300, 2900, 1.1, 0.01);
+        } else if (charId === 'volt') {
           // 톱니바퀴가 튀어 나가는 '통, 팅'
           punchBody(185, 66, 0.08, 0.15);
           bell(1760, 1320, 0.07, 0.055, 0.012, null, 5200);
@@ -1313,7 +1389,7 @@ window.Starlight.Audio = (() => {
           : (weapon === 'dash' ? 'hit_sharp'
             : (weapon === 'bloom' ? 'hit_soft' : 'hit_medium'));
         playSample(sampleKey, {
-          vol: weapon === 'splash' ? 0.58 : 0.50,
+          vol: weapon === 'splash' ? 0.58 : (weapon === 'dash' ? 0.86 : 0.50), // 대시는 베는 소리에 묻히지 않게 크게
           rate: comboRate * (weapon === 'spark' ? 1.10 : 0.96),
           fallback: () => {
             const pitch = Math.pow(1.045, Math.min(8, combo));
@@ -1342,9 +1418,11 @@ window.Starlight.Audio = (() => {
           }
         });
         // 묵직한 타격 바디감: 모든 명중에 깊은 저음 펀치("퍽!") 레이어 보강 (마스터 컴프레서 경유)
+        if (weapon === 'nabi') punchBody(520, 180, 0.05, 0.16); // 빨판이 '뽁'
+        if (weapon === 'snow') { filteredNoise(0.12, 0.26, 'bandpass', 3600, 1300, 0.8); punchBody(300, 90, 0.06, 0.16); } // 눈덩이가 '퍽, 사각'
         if (weapon === 'volt') bell(1480, 1100, 0.09, 0.07, 0, null, 5200); // 쇠가 부딪히는 '챙'
         const thumpFreq = weapon === 'splash' ? 115 : (weapon === 'dash' ? 145 : 130);
-        punchBody(thumpFreq, 38, 0.095, weapon === 'splash' ? 0.25 : 0.20);
+        punchBody(thumpFreq, 38, 0.095, weapon === 'splash' ? 0.25 : (weapon === 'dash' ? 0.30 : 0.20));
       });
       return true;
     },
@@ -1515,6 +1593,12 @@ window.Starlight.Audio = (() => {
       }
     },
 
+    // 너트가 터지기 전에 세는 소리. 1에 가까울수록 높아진다
+    playRobotTick(left = 3) {
+      const f = left <= 1 ? 1568 : left === 2 ? 1175 : 880;
+      bell(f, f, 0.1, 0.12, 0, null, 4200);
+    },
+
     // 6종 캐릭터별 웅장한 필살기 효과음! (블룸: 부드러운 꽃잎 바람 + 맑은 오르골 하프로 편안하게!)
     playSuperCast(charId = 'spark') {
       if (charId === 'bloom') {
@@ -1524,6 +1608,19 @@ window.Starlight.Audio = (() => {
             bell(n, n * 1.01, 0.22, 0.065, i * 0.055, null, 2400);
           });
         });
+        return;
+      }
+      if (charId === 'nabi') {
+        // 낚싯대를 뒤로 젖히며 릴이 '드르륵'
+        for (let i = 0; i < 6; i++) bell(1250 + i * 70, 1100 + i * 70, 0.03, 0.09, i * 0.045, null, 5200);
+        punchBody(150, 300, 0.26, 0.2);
+        return;
+      }
+      if (charId === 'snow') {
+        // 찬바람이 휘이잉 돌고 종소리가 반짝
+        filteredNoise(0.5, 0.2, 'bandpass', 700, 2600, 2.2);
+        [1046, 1318, 1568, 2093].forEach((n, i) => bell(n, n, 0.2, 0.075, 0.05 + i * 0.06, null, 5600));
+        punchBody(130, 300, 0.24, 0.2);
         return;
       }
       if (charId === 'volt') {
@@ -1536,6 +1633,11 @@ window.Starlight.Audio = (() => {
           bell(1320, 1320, 0.18, 0.13, 0.3, null, 4200);
         });
         return;
+      }
+      if (charId === 'spark') {
+        // 레이저가 이어지는 동안 깔리는 '지이잉'
+        punchBody(118, 92, 1.45, 0.1, 0.05);
+        filteredNoise(1.45, 0.07, 'bandpass', 1300, 2700, 2.4, 0.05);
       }
       withPitchJitter(0.05, () => {
         const key = ['splash', 'spark', 'dash', 'popo'].includes(charId)
@@ -1604,6 +1706,50 @@ window.Starlight.Audio = (() => {
         });
         return;
       }
+      if (charId === 'geyser') {
+        // 물기둥이 쏴아 하고 쏟아진다
+        playSample('super_splash', { vol: 0.5, rate: 1.18, jitter: false });
+        filteredNoise(0.55, 0.24, 'bandpass', 900, 3200, 0.8);
+        punchBody(110, 34, 0.26, 0.3);
+        return;
+      }
+      if (charId === 'garden') {
+        // 꽃이 활짝: 위로 올라가는 맑은 종소리
+        [523, 659, 784, 1046, 1318].forEach((n, i) => bell(n, n, 0.36, 0.085, i * 0.06, null, 3000));
+        warmChord([261.6, 329.6, 392], 0.6, 0.06, 0.05, null, 1500, false, 'triangle');
+        return;
+      }
+      if (charId === 'king' || charId === 'nut') {
+        // 왕풍선: 묵직한 철퍽 / 너트: 쿵 하고 쇳조각이 튄다
+        const nut = charId === 'nut';
+        playSample('hit_heavy', { vol: 0.62, rate: nut ? 0.7 : 0.78, jitter: false });
+        punchBody(nut ? 170 : 130, 28, 0.42, 0.42);
+        filteredNoise(nut ? 0.45 : 0.36, 0.26, 'lowpass', nut ? 2400 : 1300, 180, 0.9);
+        if (nut) { bell(1320, 700, 0.3, 0.08, 0.06, null, 4200); bell(1760, 980, 0.24, 0.06, 0.13, null, 4200); }
+        else { bell(523, 1046, 0.2, 0.1, 0.05); bell(784, 1568, 0.24, 0.09, 0.12); }
+        return;
+      }
+      if (charId === 'nabithrow') {
+        // 줄이 휘리릭 풀려 나간다
+        filteredNoise(0.34, 0.2, 'bandpass', 900, 3400, 1.6);
+        punchBody(240, 560, 0.12, 0.2);
+        return;
+      }
+      if (charId === 'nabi') {
+        // 빨판이 '뽁' 붙고 줄을 감아 당긴다
+        punchBody(760, 170, 0.09, 0.42);
+        punchBody(150, 48, 0.16, 0.3, 0.02);
+        filteredNoise(0.26, 0.13, 'bandpass', 2600, 900, 1.5, 0.05);
+        for (let i = 0; i < 5; i++) bell(1500 - i * 60, 1400 - i * 60, 0.03, 0.07, 0.06 + i * 0.045, null, 5200);
+        return;
+      }
+      if (charId === 'snow') {
+        // 눈 벽돌이 '사각사각 쿵' 쌓인다
+        for (let i = 0; i < 4; i++) filteredNoise(0.06, 0.2, 'bandpass', 2400 + i * 260, 1100, 1, i * 0.045);
+        punchBody(150, 42, 0.22, 0.36, 0.17);
+        bell(1568, 1568, 0.3, 0.07, 0.2, null, 5600);
+        return;
+      }
       if (charId === 'volt') {
         // 쿵 내려앉고 '삐빅' 대답한다
         playSample('hit_heavy', { vol: 0.5, rate: 0.82, jitter: false });
@@ -1631,6 +1777,21 @@ window.Starlight.Audio = (() => {
           }
         });
       });
+    },
+
+    // 이글루가 대신 맞는 소리
+    playIglooHit() {
+      if (!acquireSfxSlot('hit')) return;
+      filteredNoise(0.07, 0.17, 'bandpass', 3000, 1500, 1.2);
+      punchBody(240, 120, 0.05, 0.14);
+    },
+
+    // broken: 많이 맞아 와르르 무너졌는지 (아니면 녹아 사라진다)
+    playIglooEnd(broken) {
+      if (!broken) { bell(1568, 1046, 0.3, 0.06, 0, null, 5000); filteredNoise(0.3, 0.07, 'bandpass', 2600, 900, 1.4); return; }
+      punchBody(190, 40, 0.24, 0.36);
+      for (let i = 0; i < 6; i++) filteredNoise(0.08, 0.24 - i * 0.03, 'bandpass', 3400 - i * 330, 900, 0.9, i * 0.05);
+      [1318, 988, 740].forEach((n, i) => bell(n, n * 0.8, 0.12, 0.07, 0.03 + i * 0.06, null, 5000));
     },
 
     playKnockout() {
@@ -1676,7 +1837,7 @@ window.Starlight.Audio = (() => {
       });
     },
 
-    // ===== 보스 5종 속성별 전용 스킬 효과음 (Kenney Sci-Fi & Impact CC0) =====
+    // ===== 보스 6종 속성별 전용 스킬 효과음 (Kenney Sci-Fi & Impact CC0) =====
     playBossSkill(style = 'slime', kind = 'slam') {
       if (kind === 'minion') {
         playSample('boss_slime', {
@@ -1702,13 +1863,19 @@ window.Starlight.Audio = (() => {
         });
         return;
       }
+      // 천둥 거신은 번개 소리와 용암 소리를 낮고 묵직하게 바꿔 쓴다
+      const deep = style === 'giant' ? 0.76 : 1;
+      if (style === 'giant') {
+        if (kind === 'slam') punchBody(88, 22, 0.42, 0.3, 0);
+        style = kind === 'slam' ? 'lava' : 'storm';
+      }
       const styleKey = ['slime', 'storm', 'lava', 'frost', 'dragon'].includes(style) ? `boss_${style}` : 'boss_slime';
       if (kind === 'barrage') {
         if (!acquireSfxSlot('barrage')) return;
         withPitchJitter(0.08, () => {
           playSample(styleKey, {
             vol: 0.34,
-            rate: 1.26,
+            rate: 1.26 * deep,
             fallback: () => {
               if (style === 'storm') {
                 filteredNoise(0.08, 0.14, 'highpass', 2600, 1100, 1.5);
@@ -1735,7 +1902,7 @@ window.Starlight.Audio = (() => {
       withPitchJitter(0.06, () => {
         playSample(styleKey, {
           vol: kind === 'charge' ? 0.48 : 0.56,
-          rate: kind === 'charge' ? 1.12 : 1.0,
+          rate: (kind === 'charge' ? 1.12 : 1.0) * deep,
           fallback: () => {
             if (style === 'storm') {
               filteredNoise(0.07, 0.26, 'highpass', 3200, 1400, 1.2, 0);
@@ -1761,52 +1928,57 @@ window.Starlight.Audio = (() => {
       });
     },
 
-    // 보스 격파 히트스톱 충격 파열음
-    playBossDefeatBoom(stepIdx = 0) {
-      playSample('super_splash', {
-        vol: 0.56,
-        rate: 0.92 + stepIdx * 0.08,
-        jitter: false,
-        fallback: () => {
-          const pitch = 1 + stepIdx * 0.13;
-          punchBody(148 * pitch, 32, 0.28, 0.3, 0);
-          punchBody(900 * pitch, 240, 0.04, 0.18, 0, 'triangle');
-          filteredNoise(0.22, 0.22, 'highpass', 1750 * pitch, 680, 1.3, 0);
-          bell(440 * pitch, 680 * pitch, 0.22, 0.13, 0.03, null, 3800);
-        }
-      });
+    // 보스 격파 1막: 퍼, 퍼, 퍼펑. 뒤로 갈수록 커지고 음이 한 칸씩 올라간다 (step 0~8)
+    playBossDefeatBoom(step = 0) {
+      const k = Math.min(8, step) / 8;
+      playSample('boss_lava', { vol: 0.34 + 0.2 * k, rate: 1.05 + 0.4 * k, jitter: false });
+      punchBody(170 + 50 * k, 32, 0.3, 0.3 + 0.12 * k);
+      punchBody(1100, 240, 0.03, 0.14, 0, 'triangle');
+      filteredNoise(0.34, 0.2 + 0.08 * k, 'lowpass', 3200, 260, 0.8);
+      filteredNoise(0.16, 0.1, 'highpass', 4200, 2400, 0.9, 0.05); // 타닥 튀는 조각
+      const n = [262, 330, 392, 523, 659, 784, 1046, 1318, 1568][Math.min(8, step)];
+      bell(n, n, 0.4, 0.09, 0.01, null, 4200);
+      bell(n * 2, n * 2, 0.24, 0.035, 0.02, null, 5200);
     },
 
-    // 보스 격파 K.O.!! 클라이맥스 (Kenney 초대형 폭발 + 장엄한 승리 화음 팡파르!)
+    // 1막 끝: 숨을 들이쉬듯 빛이 모이는 소리. sec 뒤에 크게 터진다
+    playBossDefeatGather(sec = 0.42) {
+      const c = ensureCtx();
+      if (!c || !noiseBuf) return;
+      const t0 = c.currentTime;
+      const g = c.createGain(), f = c.createBiquadFilter(), src = c.createBufferSource(), osc = c.createOscillator(), og = c.createGain();
+      src.buffer = noiseBuf; src.loop = true;
+      f.type = 'bandpass'; f.Q.value = 1.6;
+      f.frequency.setValueAtTime(420, t0); f.frequency.exponentialRampToValueAtTime(6200, t0 + sec);
+      g.gain.setValueAtTime(0.01, t0); g.gain.exponentialRampToValueAtTime(0.34, t0 + sec * 0.94); g.gain.linearRampToValueAtTime(0, t0 + sec);
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(196, t0); osc.frequency.exponentialRampToValueAtTime(1568, t0 + sec);
+      og.gain.setValueAtTime(0.01, t0); og.gain.exponentialRampToValueAtTime(0.13, t0 + sec * 0.94); og.gain.linearRampToValueAtTime(0, t0 + sec);
+      src.connect(f); f.connect(g); g.connect(getBus(false, c));
+      osc.connect(og); og.connect(getBus(false, c));
+      src.start(t0); src.stop(t0 + sec + 0.02); osc.start(t0); osc.stop(t0 + sec + 0.02);
+    },
+
+    // 2막: 대폭발 → 짧은 승리 팡파르 → 불꽃놀이가 피는 때마다 '팡, 타다닥'
     playBossDefeatFinale() {
-      const used = playSample('boss_lava', { vol: 0.64, rate: 0.86, jitter: false });
-      if (used) {
-        // 폭발 잔향 위로 반짝이는 상승 팡파르 화음 레이어!
-        const notes = [523, 659, 784, 1046, 1318, 1568];
-        notes.forEach((n, i) => {
-          bell(n, n * 1.01, i === 5 ? 0.65 : 0.32, 0.12, 0.14 + i * 0.08, null, 4600);
-        });
-        return;
-      }
-      punchBody(112, 22, 0.88, 0.46, 0);
-      punchBody(175, 34, 0.68, 0.36, 0.06);
-      punchBody(84, 20, 0.92, 0.34, 0.16);
-      filteredNoise(0.86, 0.36, 'lowpass', 1750, 120, 0.75, 0);
-      filteredNoise(0.45, 0.26, 'highpass', 2900, 950, 1.0, 0.04);
-      const notes = [523, 659, 784, 1046, 1318, 1568, 2093];
-      notes.forEach((n, i) => {
-        const isLast = i === notes.length - 1;
-        bell(n, n * 1.015, isLast ? 0.85 : 0.42, isLast ? 0.17 : 0.14, 0.16 + i * 0.095, null, 4800);
+      playSample('boss_lava', { vol: 0.7, rate: 0.72, jitter: false });
+      playSample('ult_boom', { vol: 0.5, rate: 0.9, jitter: false });
+      punchBody(120, 21, 1.1, 0.5);
+      punchBody(1500, 200, 0.05, 0.22, 0, 'triangle');
+      filteredNoise(1.3, 0.34, 'lowpass', 3000, 90, 0.7);
+      filteredNoise(0.5, 0.2, 'highpass', 3200, 1200, 0.9, 0.03);
+      playFanfare('ko');
+      window.Starlight.BossFinale.FIREWORKS.forEach((at, i) => {
+        punchBody(210 - i * 12, 48, 0.16, 0.2, at);
+        filteredNoise(0.2, 0.13, 'bandpass', 1500, 500, 0.8, at);
+        for (let j = 0; j < 7; j++) filteredNoise(0.03, 0.075 - j * 0.006, 'highpass', 5200, 4200, 1, at + 0.16 + j * 0.05 + Math.random() * 0.03);
       });
-      bell(1046, 1046, 0.78, 0.12, 0.74, null, 4200);
-      bell(1318, 1318, 0.78, 0.12, 0.74, null, 4200);
-      bell(1568, 1568, 0.78, 0.12, 0.74, null, 4200);
     },
 
     playBossWarning(style = 'slime') {
       playSample('boss_warn', {
         vol: 0.44,
-        rate: style === 'dragon' ? 0.92 : (style === 'storm' ? 1.12 : 1.0),
+        rate: style === 'giant' ? 0.78 : style === 'dragon' ? 0.92 : (style === 'storm' ? 1.12 : 1.0),
         jitter: false,
         fallback: () => {
           if (style === 'storm') {
@@ -1924,6 +2096,18 @@ window.Starlight.Audio = (() => {
       }
     },
 
+    // 보스전 역전 찬스. open: 찬스가 열릴 때, win: 정답으로 뒤집었을 때
+    playChance(step) {
+      if (step === 'open') {
+        punchBody(150, 60, 0.24, 0.26, 0);
+        [784, 988, 784, 988, 1175].forEach((n, i) => warmMarimba(n, 0.26, 0.15, i * 0.12, null, 2400));
+      } else {
+        punchBody(200, 46, 0.5, 0.36, 0);
+        [523, 659, 784, 1046, 1318].forEach((n, i) => warmMarimba(n, 0.32, 0.15, 0.06 + i * 0.07, null, 2800));
+        warmChord([523, 659, 784, 1046], 1.3, 0.18, 0.44, null, 2200, false, 'triangle');
+      }
+    },
+
     // 배틀로얄 독구름 수축 시작 저음 오케스트라 경고 호른!
     playGasWarn() {
       playSample('boss_warn', { vol: 0.44, rate: 0.86, jitter: false });
@@ -1942,6 +2126,7 @@ window.Starlight.Audio = (() => {
     },
 
     playStageClear() {
+      if (fanfareOut) return; // 승리 곡이 울리고 있으면 겹치지 않게 한다
       playSample('stage_clear', {
         vol: 0.56,
         jitter: false,
@@ -1959,7 +2144,7 @@ window.Starlight.Audio = (() => {
     playChargeWarn(style = 'slime') {
       playSample('charge_warn', {
         vol: 0.44,
-        rate: style === 'frost' ? 1.08 : 1.0,
+        rate: style === 'frost' ? 1.08 : (style === 'giant' ? 0.84 : 1.0),
         jitter: false,
         fallback: () => {
           if (style === 'storm') filteredNoise(0.14, 0.16, 'highpass', 2800, 1500, 1.6, 0);

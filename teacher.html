@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="css/battle.css" />
   <link rel="stylesheet" href="css/font.css" />
   <link rel="stylesheet" href="css/teacher.css" />
+  <link rel="stylesheet" href="css/boss_intro.css" />
   <link rel="preload" href="assets/fonts/jua-korean-400-normal.woff2" as="font" type="font/woff2" crossorigin />
 </head>
 <body class="mp-teacher-body">
@@ -28,7 +29,7 @@
     <symbol id="i-clock" viewBox="0 0 32 32"><circle cx="16" cy="17" r="12.5" fill="#fff6dc" stroke="#2a2136" stroke-width="2.8"/><path d="M16 9.5V17l5 3.5" fill="none" stroke="#2a2136" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M12.5 2.5h7" stroke="#f2ab2e" stroke-width="4" stroke-linecap="round"/></symbol>
     <symbol id="i-people" viewBox="0 0 32 32"><g stroke="#2a2136" stroke-width="2.4" stroke-linejoin="round"><path d="M15 28c0-7 3-10 8-10s8 3 8 10Z" fill="#43d79a"/><circle cx="23" cy="11.5" r="5" fill="#ffe0bd"/><path d="M1 29c0-8 3.5-11 9.5-11S20 21 20 29Z" fill="#4aa8f5"/><circle cx="10.5" cy="10.5" r="6" fill="#ffe0bd"/></g></symbol>
     <symbol id="i-ko" viewBox="0 0 32 32"><path d="M4 3h6l14 16 3-2 2 2.5-4 3.5 4 4-2.5 2.5-4.5-4L18.5 29 16 27l2-3L4 9.5Z" fill="#dfe9f5" stroke="#2a2136" stroke-width="2.4" stroke-linejoin="round"/><path d="M28 3h-6L8 19l-3-2-2 2.5L7 23l-4 4 2.5 2.5 4.5-4 3.5 3.5 2.5-2-2-3L28 9.5Z" fill="#ffb347" stroke="#2a2136" stroke-width="2.4" stroke-linejoin="round"/></symbol>
-    <symbol id="i-gas" viewBox="0 0 32 32"><path d="M8 27c-5 0-7-3.5-6-7 .7-2.6 3-4 5-4 0-6 4-10 9.5-10 5 0 8.5 3 9 7.5 3.5.2 5.5 3 5 7-.6 4-3.5 6.5-7.5 6.5Z" fill="#a7e84b" stroke="#2a2136" stroke-width="2.6" stroke-linejoin="round"/><circle cx="12" cy="18" r="2.4" fill="#2a2136"/><circle cx="20" cy="18" r="2.4" fill="#2a2136"/><path d="M13 23.5h6" stroke="#2a2136" stroke-width="2.4" stroke-linecap="round"/></symbol>
+    <symbol id="i-gas" viewBox="0 0 32 32"><path d="M8 27c-5 0-7-3.5-6-7 .7-2.6 3-4 5-4 0-6 4-10 9.5-10 5 0 8.5 3 9 7.5 3.5.2 5.5 3 5 7-.6 4-3.5 6.5-7.5 6.5Z" fill="#b57bee" stroke="#2a2136" stroke-width="2.6" stroke-linejoin="round"/><circle cx="12" cy="18" r="2.4" fill="#2a2136"/><circle cx="20" cy="18" r="2.4" fill="#2a2136"/><path d="M13 23.5h6" stroke="#2a2136" stroke-width="2.4" stroke-linecap="round"/></symbol>
     <symbol id="i-shield" viewBox="0 0 32 32"><path d="M16 2.5 28 7v8c0 7.5-5 12-12 15C9 27 4 22.5 4 15V7Z" fill="#ffc83a" stroke="#2a2136" stroke-width="2.6" stroke-linejoin="round"/><path d="M16 7.5 23.5 10v5.5c0 4.5-3 7.5-7.5 9.7Z" fill="#fff3c0"/></symbol>
     <symbol id="i-book" viewBox="0 0 32 32"><path d="M16 8C12 4.5 7 4 2.5 5v20c4.5-1 9.5-.5 13.5 3 4-3.5 9-4 13.5-3V5C25 4 20 4.5 16 8Z" fill="#fff6dc" stroke="#2a2136" stroke-width="2.6" stroke-linejoin="round"/><path d="M16 8v20" stroke="#2a2136" stroke-width="2.4"/><path d="M6 11c2.5-.3 4.5 0 6.5 1M6 16c2.5-.3 4.5 0 6.5 1M26 11c-2.5-.3-4.5 0-6.5 1M26 16c-2.5-.3-4.5 0-6.5 1" stroke="#3a9fe0" stroke-width="2.4" stroke-linecap="round" fill="none"/></symbol>
     <symbol id="i-auto" viewBox="0 0 32 32"><g stroke="#2a2136" stroke-width="2.4" stroke-linejoin="round"><path d="M12 5h9c4 0 7 2 8 4.5C28 12 25 14 21 14h-9Z" fill="#ffc83a"/><path d="M12 18h9c4 0 7 2 8 4.5-1 2.5-4 4.5-8 4.5h-9Z" fill="#ff8a2a"/></g><path d="M2 7h6M4 12h4M2 20h6M4 25h4" stroke="#fff" stroke-width="2.8" stroke-linecap="round"/></symbol>
@@ -87,7 +88,7 @@
             <div class="bt-main">
               <div class="bt-row">
                 <span id="sp-stage-badge" class="bt-stage">1단계</span>
-                <span id="sp-boss-title" class="nm">보스 준비 중</span>
+                <span id="sp-boss-title" class="nm">보스 준비 중</span><span id="sp-boss-phase" class="bt-phase" data-n="1" title="보스가 화난 정도"><i></i><i></i><i></i></span>
                 <span class="bt-it" title="움직일 수 있는 학생"><svg class="sl-ico" aria-hidden="true"><use href="#i-people"/></svg><span id="sp-alive">0/0</span></span>
                 <span class="bt-it bt-time"><svg class="sl-ico" aria-hidden="true"><use href="#i-clock"/></svg><span id="sp-timer">01:45</span></span>
               </div>
@@ -135,7 +136,7 @@
       </section>
 
       <section class="th-modes" role="group" aria-label="경기 고르기">
-        <button id="t-mode-raid" class="th-mode raid active" data-gmode="boss_raid"><span class="art"><img class="boss" src="assets/sprites/boss_stage5.png" alt="" /></span><b class="sl-ink">협동 보스 레이드</b></button>
+        <button id="t-mode-raid" class="th-mode raid active" data-gmode="boss_raid"><span class="art"><img class="boss" src="assets/sprites/boss/dragon.png" alt="" /></span><b class="sl-ink">협동 보스 레이드</b></button>
         <button id="t-mode-royale" class="th-mode royale" data-gmode="battle_royale"><span class="art"><img src="assets/sprites/char_dash.png" alt="" /><img class="front" src="assets/sprites/char_spark.png" alt="" /><img src="assets/sprites/char_popo.png" alt="" /></span><b class="sl-ink">별빛 쇼다운</b></button>
         <button id="t-mode-star" class="th-mode star" data-gmode="team_star"><span class="art"><img src="assets/sprites/char_splash.png" alt="" /><svg class="sl-ico" aria-hidden="true"><use href="#i-star"/></svg><img src="assets/sprites/char_bloom.png" alt="" /></span><b class="sl-ink">팀전 별 모으기</b></button>
         <button id="t-mode-kill" class="th-mode kill" data-gmode="team_kill"><span class="art"><img src="assets/sprites/char_dash.png" alt="" /><svg class="sl-ico" aria-hidden="true"><use href="#i-ko"/></svg><img src="assets/sprites/char_spark.png" alt="" /></span><b class="sl-ink">팀전 처치 대결</b></button>
@@ -149,6 +150,7 @@
             <button id="t-btn-teampick" class="th-btn hidden" aria-pressed="true"><svg class="sl-ico" aria-hidden="true"><use href="#i-hand"/></svg><span>학생이 고르기 켬</span></button>
             <button id="t-btn-add-bots" class="th-btn"><svg class="sl-ico" aria-hidden="true"><use href="#i-bot"/></svg><span>연습 봇 +5</span></button>
             <button id="t-btn-clear-bots" class="th-btn"><svg class="sl-ico" aria-hidden="true"><use href="#i-trash"/></svg><span>봇 비우기</span></button>
+            <button id="t-btn-reset-cards" class="th-btn hidden" title="다음 반이 처음부터 모을 수 있게 강화 카드를 모두 비워요"><svg class="sl-ico" aria-hidden="true"><use href="#i-star"/></svg><span>강화 초기화</span></button>
           </div>
         </div>
         <p id="t-scale-hint" class="th-hint">인원수에 맞춰 보스 체력과 패턴이 자동 조절됩니다.</p>
@@ -159,11 +161,12 @@
         <div class="th-plan">
           <div id="t-settings-chips" class="th-chips"></div>
           <div id="t-boss-lineup" class="th-bosses">
-            <div><span class="bt-ring"><img src="assets/sprites/boss_slime.png" alt="" /></span><b class="sl-ink">1 슬라임</b></div>
-            <div><span class="bt-ring"><img src="assets/sprites/boss_storm.png" alt="" /></span><b class="sl-ink">2 먹구름</b></div>
-            <div><span class="bt-ring"><img src="assets/sprites/boss_stage3.png" alt="" /></span><b class="sl-ink">3 마그마</b></div>
-            <div><span class="bt-ring"><img src="assets/sprites/boss_stage4.png" alt="" /></span><b class="sl-ink">4 빙하</b></div>
-            <div><span class="bt-ring"><img src="assets/sprites/boss_stage5.png" alt="" /></span><b class="sl-ink">5 별빛</b></div>
+            <button type="button" data-stage="1" title="1단계 슬라임부터 시작하기"><span class="bt-ring"><img src="assets/sprites/boss/slime.png" alt="" /></span><b class="sl-ink">1 슬라임</b></button>
+            <button type="button" data-stage="2" title="2단계 먹구름부터 시작하기"><span class="bt-ring"><img src="assets/sprites/boss/storm.png" alt="" /></span><b class="sl-ink">2 먹구름</b></button>
+            <button type="button" data-stage="3" title="3단계 화산부터 시작하기"><span class="bt-ring"><img src="assets/sprites/boss/turtle.png" alt="" /></span><b class="sl-ink">3 화산</b></button>
+            <button type="button" data-stage="4" title="4단계 빙하부터 시작하기"><span class="bt-ring"><img src="assets/sprites/boss/yeti.png" alt="" /></span><b class="sl-ink">4 빙하</b></button>
+            <button type="button" data-stage="5" title="5단계 별빛부터 시작하기"><span class="bt-ring"><img src="assets/sprites/boss/dragon.png" alt="" /></span><b class="sl-ink">5 별빛</b></button>
+            <button type="button" data-stage="6" title="6단계 거신부터 시작하기"><span class="bt-ring"><img src="assets/sprites/boss/giant.png" alt="" /></span><b class="sl-ink">6 거신</b></button>
           </div>
         </div>
         <button id="t-btn-start" class="sl-start th-start"><i aria-hidden="true"></i><b class="sl-ink">레이드 시작!</b></button>
@@ -188,6 +191,7 @@
   <!-- 2-B. K.O.!! 배너 -->
   <div id="ko-banner-overlay" class="ko-banner-overlay hidden">
     <img src="assets/ui/ko_banner.png" alt="K.O.!!" class="ko-banner-img" />
+    <div class="ko-line"></div>
   </div>
 
   <!-- 3. 우리 반 협동 퀴즈 중계 -->
@@ -220,7 +224,7 @@
       <div class="upgrade-grid">
         <div class="upgrade-card" data-tcard="power">
           <div class="up-icon"><span class="qbi qbi-lg qbi-boost" aria-hidden="true"></span></div>
-          <div class="up-title">별빛 화력 +16%</div>
+          <div class="up-title">별빛 화력 +35%</div>
           <div class="up-desc">팀 전체 공격력 상승 + 회복</div>
           <div id="tvc-power" class="vote-count-badge">0표</div>
         </div>
@@ -232,8 +236,8 @@
         </div>
         <div class="upgrade-card" data-tcard="time_super">
           <div class="up-icon"><span class="qbi qbi-lg qbi-crown" aria-hidden="true"></span></div>
-          <div class="up-title">황금 왕관 +30초</div>
-          <div class="up-desc">다음 단계 시간 추가 + 전원 궁극기</div>
+          <div class="up-title">궁극기 폭발 +50%</div>
+          <div class="up-desc">궁극기 피해 상승 (블룸은 회복) + 궁극기 100%</div>
           <div id="tvc-time_super" class="vote-count-badge">0표</div>
         </div>
       </div>
@@ -390,11 +394,14 @@
     <div class="res-tablet">
       <div id="t-res-pill" class="res-pill"></div>
       <p id="t-res-sub" class="res-sub"></p>
+      <div id="t-res-today" class="th-today"></div>
       <div class="th-badge-title">우리 반 칭찬 배지</div>
       <div id="t-res-badges" class="res-badges"></div>
+      <p id="t-res-cards" class="th-res-cards" role="status"></p>
     </div>
     <div class="th-res-btns">
-      <button id="t-btn-again" class="btn-primary"><svg class="sl-ico" aria-hidden="true"><use href="#i-play"/></svg>바로 다시 하기</button>
+      <button id="t-btn-retry" class="btn-primary hidden"><svg class="sl-ico" aria-hidden="true"><use href="#i-play"/></svg><span></span></button>
+      <button id="t-btn-again" class="btn-primary"><svg class="sl-ico" aria-hidden="true"><use href="#i-play"/></svg><span>바로 다시 하기</span></button>
       <button id="t-btn-res-lobby" class="btn-secondary"><svg class="sl-ico" aria-hidden="true"><use href="#i-home"/></svg>대기실로</button>
     </div>
   </div>
@@ -416,7 +423,7 @@
 
   <!-- 9. 보스 패턴 안내 -->
   <div id="boss-intro-modal" class="modal-backdrop hidden">
-    <div id="boss-intro-card" class="modal-card boss-intro-card"></div>
+    <div id="boss-intro-card" class="boss-scene"></div>
   </div>
 
   <div id="t-notice" class="th-notice hidden" role="alert"></div>
@@ -424,6 +431,19 @@
   <script src="js/config.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/sprites.js"></script>
+  <script src="js/boss_art.js"></script>
+  <script src="js/boss_impact.js"></script>
+  <script src="js/arena_look.js"></script>
+  <script src="js/arena_outside.js"></script>
+  <script src="js/terrain.js"></script>
+  <script src="js/floor_attacks.js"></script>
+  <script src="js/boss_charge.js"></script>
+  <script src="js/boss_moves.js"></script>
+  <script src="js/boss_finale.js"></script>
+  <script src="js/supers.js"></script>
+  <script src="js/power_cards.js"></script>
+  <script src="js/terrain_art.js"></script>
+  <script src="js/zone_art.js"></script>
   <script src="js/fx_shapes.js"></script>
   <script src="js/boss_intro.js"></script>
   <script src="js/characters.js"></script>
