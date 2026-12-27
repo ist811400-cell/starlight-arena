@@ -9,10 +9,13 @@ const MAX_WS_CLIENTS = 64;
 
 // 통신 압축(permessage-deflate). 기기마다 앞서 보낸 내용을 기억해 두고 달라진 부분 위주로 보내서
 // 경기 화면 정보가 약 7분의 1로 줄어든다. 서버가 버거우면 환경 변수 WS_COMPRESS=0 으로 끌 수 있다.
+// Render처럼 중간 통로가 이 약속(Sec-WebSocket-Extensions)을 지우는 곳에서는, 주소에 ?z=1을 붙여 온 기기에
+// 같은 압축을 바이너리 글로 직접 담아 보낸다(selfPack). 푸는 쪽은 js/net_unpack.js, 글 사이는 줄바꿈으로 나눈다.
 const COMPRESS = process.env.WS_COMPRESS !== '0';
 const DEFLATE_LEVEL = 6;
 const MIN_COMPRESS_BYTES = 48;
 const DEFLATE_TAIL = Buffer.from([0x00, 0x00, 0xff, 0xff]);
+const NEWLINE = Buffer.from('\n');
 
 // 여러 기기에 똑같이 보낼 글: 압축을 못 쓰는 기기용 조각은 한 번만 만들어 나눠 쓴다
 class SharedText {
@@ -36,7 +39,7 @@ function acceptsDeflate(header) {
 }
 
 class WSClient extends EventEmitter {
-  constructor(socket, id, compress = false) {
+  constructor(socket, id, compress = false, selfPack = false) {
     super();
     this.socket = socket;
     this.id = id;
@@ -53,7 +56,8 @@ class WSClient extends EventEmitter {
     this.packing = false;
     this.packed = [];
     this.deflater = null;
-    if (compress) {
+    this.selfPack = selfPack && !compress;
+    if (compress || this.selfPack) {
       this.deflater = zlib.createDeflateRaw({ level: DEFLATE_LEVEL });
       this.deflater.on('data', (d) => this.packed.push(d));
       this.deflater.on('error', () => this._cleanup());
@@ -154,7 +158,7 @@ class WSClient extends EventEmitter {
       }
 
       if (opcode === 0x1 || opcode === 0x2) {
-        if (packed && !this.deflater) { // 압축하기로 약속하지 않은 기기가 압축해서 보냈다
+        if (packed && (!this.deflater || this.selfPack)) { // 압축하기로 약속하지 않은 기기가 압축해서 보냈다
           this.close(1002);
           return;
         }
@@ -253,20 +257,21 @@ class WSClient extends EventEmitter {
   _pack() {
     while (!this.packing && !this.closed && this.outbox.length > 0) {
       const msg = this.outbox[0];
-      if (msg.raw.length < MIN_COMPRESS_BYTES) {
+      if (!this.selfPack && msg.raw.length < MIN_COMPRESS_BYTES) { // 직접 담을 때는 차례가 섞이지 않게 짧은 글도 함께 담는다
         this.outbox.shift();
         this.sendFrame(msg.frame);
         continue;
       }
       this.packing = true;
       this.deflater.write(msg.raw);
+      if (this.selfPack) this.deflater.write(NEWLINE);
       this.deflater.flush(zlib.constants.Z_SYNC_FLUSH, () => {
         if (this.closed) return;
         const out = this.packed.length === 1 ? this.packed[0] : Buffer.concat(this.packed);
         this.packed = [];
         this.packing = false;
         this.outbox.shift();
-        this.sendFrame(buildWSFrame(0x1, out.subarray(0, out.length - 4), true));
+        this.sendFrame(this.selfPack ? buildWSFrame(0x2, out) : buildWSFrame(0x1, out.subarray(0, out.length - 4), true));
         this._pack();
       });
     }
@@ -329,7 +334,8 @@ class MiniWSServer extends EventEmitter {
       ].join('\r\n') + '\r\n\r\n';
       socket.write(headers);
 
-      const client = new WSClient(socket, `c${this.nextClientId++}`, compress);
+      const selfPack = COMPRESS && !compress && /[?&]z=1(&|$)/.test(req.url || '');
+      const client = new WSClient(socket, `c${this.nextClientId++}`, compress, selfPack);
       this.clients.add(client);
       client.on('close', () => {
         this.clients.delete(client);

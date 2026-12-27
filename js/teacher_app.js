@@ -468,7 +468,7 @@
 
   function connect() {
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    ws = new WebSocket(`${proto}//${location.host}`);
+    ws = new WebSocket(`${proto}//${location.host}${window.Starlight.NetUnpack.query}`);
 
     ws.addEventListener('open', () => {
       const savedPin = sessionStorage.getItem(PIN_SESSION_KEY);
@@ -483,9 +483,9 @@
       authed = false;
       setTimeout(connect, 2000);
     });
-    ws.addEventListener('message', (ev) => {
+    window.Starlight.NetUnpack.attach(ws, (text) => {
       let msg;
-      try { msg = JSON.parse(ev.data); } catch (e) { return; }
+      try { msg = JSON.parse(text); } catch (e) { return; }
       handleMsg(msg);
     });
   }

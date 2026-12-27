@@ -676,7 +676,7 @@
   let replaced = false; // 같은 학생이 다른 창에서 이어 하고 있거나 강퇴됐으면 자동 재연결하지 않는다
   function connect() {
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const sock = new WebSocket(`${proto}//${location.host}`);
+    const sock = new WebSocket(`${proto}//${location.host}${window.Starlight.NetUnpack.query}`);
     ws = sock;
 
     ws.addEventListener('open', () => {
@@ -705,9 +705,9 @@
       if (!replaced) setTimeout(connect, 1500);
     });
 
-    ws.addEventListener('message', (ev) => {
+    window.Starlight.NetUnpack.attach(sock, (text) => {
       let msg;
-      try { msg = JSON.parse(ev.data); } catch (e) { return; }
+      try { msg = JSON.parse(text); } catch (e) { return; }
       if (ws === sock) handleServerMsg(msg);
     });
   }
