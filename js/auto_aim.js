@@ -11,6 +11,7 @@ window.Starlight.AutoAim = (() => {
   const FAR = 130;          // 사거리보다 이만큼 멀리 있는 상대까지는 미리 겨눈다
   const STICK = 60;         // 겨누던 상대를 이만큼 더 가깝게 쳐서, 조준이 왔다 갔다 하지 않게 한다
   const CLICK = 45;         // 상대에게서 이만큼 떨어진 곳을 눌러도 고른 것으로 본다
+  const CONE = 0.56;        // 방향키로 쏠 때, 누른 쪽에서 이 각도(라디안, 약 32도) 안에 있는 상대에게 맞춰 준다
   const HURT = { raid: 0.68, team: 0.55 }; // 블룸이 친구를 먼저 겨누는 체력
 
   let track = new Map(); // id -> { x, y, t, vx, vy }
@@ -56,10 +57,11 @@ window.Starlight.AutoAim = (() => {
       const d = Math.max(0, Math.hypot(x - w.x, y - w.y) - r);
       if (d > reach) return;
       let score = tier + d;
+      const blocked = !lob && !clearShot(w, w.x, w.y, x, y, tier === 1000 ? w.tileSize * 0.75 : 0);
       if (d > w.range) score += 3000;
-      else if (!lob && !clearShot(w, w.x, w.y, x, y, tier === 1000 ? w.tileSize * 0.75 : 0)) score += 1500;
+      else if (blocked) score += 1500;
       if (id === current) score -= STICK;
-      out.push({ id, x, y, r, score, crate: tier === 1000 });
+      out.push({ id, x, y, r, score, blocked, crate: tier === 1000 });
     };
     const truce = snap.gm === 'br' && snap.tc > 0; // 공격 금지 시간에는 상자를 겨눈다
     if (snap.gm === 'raid') {
@@ -92,7 +94,22 @@ window.Starlight.AutoAim = (() => {
     let t = locked && all.find((o) => o.id === locked);
     if (!t) { locked = null; t = all[0]; }
     current = t ? t.id : null;
+    return t ? lead(w, t, now) : null;
+  }
+
+  // 누른 방향 근처에 맞힐 수 있는 것이 있으면 그쪽으로 맞춰 준다. 없으면 null (그때는 누른 방향 그대로 쏜다)
+  function toward(w, angle, now) {
+    const t = list(w).find((o) => {
+      const off = Math.atan2(o.y - w.y, o.x - w.x) - angle;
+      return !o.blocked && Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) <= CONE;
+    });
     if (!t) return null;
+    current = t.id;
+    return lead(w, t, now);
+  }
+
+  // 움직이는 상대의 조금 앞
+  function lead(w, t, now) {
     let { x, y } = t;
     const o = track.get(t.id);
     if (o) {
@@ -104,7 +121,7 @@ window.Starlight.AutoAim = (() => {
       x += o.vx * sec * k;
       y += o.vy * sec * k;
     }
-    return { angle: Math.atan2(y - w.y, x - w.x), dist: Math.hypot(x - w.x, y - w.y), target: { id: t.id, x: t.x, y: t.y, r: t.r, locked: !!locked, friend: !!t.friend } };
+    return { angle: Math.atan2(y - w.y, x - w.x), dist: Math.hypot(x - w.x, y - w.y), target: { id: t.id, x: t.x, y: t.y, r: t.r, locked: locked === t.id, friend: !!t.friend } };
   }
 
   // 다음 상대로 바꾼다. 상대가 있으면 상자는 건너뛴다
@@ -117,7 +134,7 @@ window.Starlight.AutoAim = (() => {
     locked = pool[(pool.findIndex((o) => o.id === current) + 1) % pool.length].id;
   }
 
-  // 화면에서 누른 자리에 상대가 있으면 그 상대를 고른다
+  // 화면에서 누른 자리에 상대가 있으면 그 상대를 고른다 (골랐으면 true)
   function pickAt(w, x, y) {
     let best = null, bestD = Infinity;
     for (const o of list(w)) {
@@ -125,7 +142,8 @@ window.Starlight.AutoAim = (() => {
       if (d < CLICK && d < bestD) { bestD = d; best = o; }
     }
     if (best) locked = best.id;
+    return !!best;
   }
 
-  return { reset, observe, aim, next, pickAt };
+  return { reset, observe, aim, toward, next, pickAt };
 })();

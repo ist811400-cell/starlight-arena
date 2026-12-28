@@ -318,6 +318,7 @@ for (const t of Object.values(TEMPOS)) {
 }
 const FIRE_GAP = 0.54 / COOP_PACE; // 공격과 공격 사이의 가장 짧은 시간(초)
 const SHOT_KEEP = 0.7; // 손을 떼어 쏜 한 발은 바로 못 쏘면 이만큼 기다렸다가 나간다(초)
+const GAS_SPEED = 13.3; // 쇼다운 독구름이 1초에 다가오는 거리
 const ROYALE_HP = 1.2; // 쇼다운에서만 곱하는 최대 체력
 
 // 가득 찬 체력에서 한 방에 갇히지 않는 규칙. full: 가득으로 보는 체력, left: 남는 체력, sec: 한 번으로 보는 시간(초)
@@ -3470,7 +3471,7 @@ class ClassroomRaidSim {
         }
       } else {
         const maxInset = Math.min(this.worldWidth || WORLD_WIDTH, this.worldHeight || WORLD_HEIGHT) * 0.44;
-        const shrinkRate = 10.2 * (0.9 + (tempo.moveMult || 0.85) * 0.12);
+        const shrinkRate = GAS_SPEED * (0.9 + (tempo.moveMult || 0.85) * 0.12);
         this.stormInset = Math.min(maxInset, this.stormInset + shrinkRate * dt);
       }
 

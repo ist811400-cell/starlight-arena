@@ -53,9 +53,12 @@
     byTouch: false, // 손가락 단추로 하는 중이다 (겨눌 커서가 없으므로 아래 방향을 쓴다)
     touchAngle: 0, touchDist: 280, // 단추를 끌어 겨눈 방향. 끌지 않으면 움직이던 방향
     shot: 0, // 손을 떼어 쏘는 한 발 (1: 자동 조준, 2: 직접 겨눔)
+    cursorAt: 0, movedAt: 0, fromX: 0, fromY: 0, // 커서를 마지막으로 겨누듯 움직인 때와, 움직이기 시작한 때와 자리
     manualUntil: 0, // 직접 쏜 뒤 이때까지는 겨눈 쪽을 그대로 본다
     target: null // 자동 조준이 겨누는 대상
   };
+  // 방향키 공격. at: 누르기 시작한 때(0이면 안 누름), turnAt: 한 키만 뗀 때, until: 뗀 뒤에도 그쪽을 보는 때까지, tap: 짧게 눌렀다 뗌
+  const arrow = { angle: 0, at: 0, turnAt: 0, until: 0, sent: false, tap: false };
   let press = null; // 지금 누르고 있는 공격·궁극기 { id, sup, manual, back, x, y, t }
   let autoAim = true;
   try { autoAim = localStorage.getItem(AUTO_AIM_KEY) !== '0'; } catch (e) { /* 저장소를 못 쓰면 켠 채로 시작한다 */ }
@@ -644,6 +647,8 @@
   function clearHeldInputs() {
     for (const k of Object.keys(keys)) keys[k] = false;
     press = null;
+    arrow.at = arrow.turnAt = arrow.until = 0;
+    arrow.tap = false;
     input.fire = false;
     input.shot = 0;
     input.superReq = false;
@@ -1710,10 +1715,18 @@
   }
   setAutoAim(autoAim, false);
 
-  // ===== 짧게 누르면 자동 조준, 누른 채 끌면 직접 조준 =====
+  // ===== 자동 조준과 직접 조준 =====
+  // 조준선이 가리키는 쪽으로 나간다. 커서를 움직이면 조준선이 커서를 따라가고, 가만히 두면 자동 조준으로 돌아온다
+  // 터치 단추는 짧게 누르면 자동 조준, 누른 채 끌면 직접 조준이다
   // 끄는 동안 조준선이 보이고 손을 떼면 나간다. 내 캐릭터(단추 가운데)로 되돌아와서 떼면 쏘지 않는다
   // 공격을 끌지 않고 계속 누르고 있으면 자동 조준으로 이어서 쏜다
   const PRESS = { move: 18, hold: 220, back: 60 }; // 끈 것으로 보는 거리(px), 이어 쏘기까지(밀리초), 취소되는 거리
+  const CURSOR = { move: 30, rest: 1500 }; // 겨누려고 움직인 것으로 보는 거리(px), 자동 조준으로 돌아오기까지(밀리초)
+  function byCursor() {
+    if (input.byTouch || performance.now() - input.cursorAt > CURSOR.rest) return false;
+    aimByHand();
+    return input.aimDist >= PRESS.back;
+  }
   function pressStart(id, sup, manual = false) {
     if (press || !isPlayingLive()) return;
     press = { id, sup, manual, back: false, x: input.mouseX, y: input.mouseY, t: performance.now() };
@@ -1735,8 +1748,11 @@
       if (p.sup) input.superReq = input.superAt = true;
       else input.shot = 2;
       input.manualUntil = performance.now() + (p.sup ? 1700 : 350); // 레이저처럼 이어지는 궁극기는 끝까지 직접 겨눈다
-    } else if (p.sup) input.superReq = true;
-    else if (!wasFiring) input.shot = 1;
+    } else {
+      input.cursorAt = 0; // 자동으로 쏜 것이 끝까지 그 상대를 따라가게 한다
+      if (p.sup) input.superReq = true;
+      else if (!wasFiring) input.shot = 1;
+    }
     sendInput();
   }
   // 커서나 손가락이 가리키는 쪽
@@ -1767,7 +1783,29 @@
   });
 
   // 이동 키는 누르고 떼는 순간 바로 서버에 보낸다 (정기 전송을 기다리지 않아 반응이 빠르다)
-  const MOVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+  const MOVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD']);
+  // 방향키는 누른 쪽으로 쏜다. 두 개를 함께 누르면 대각선
+  const ARROW_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+  const ARROW_WAIT = 50; // 두 키를 똑같이 누르거나 떼기는 어려우니 이만큼 기다렸다가 방향을 정한다(밀리초)
+  function arrowDir() {
+    const x = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0), y = (keys.ArrowDown ? 1 : 0) - (keys.ArrowUp ? 1 : 0);
+    return x || y ? Math.atan2(y, x) : arrow.angle;
+  }
+  function arrowDown() {
+    if (!arrow.at) { arrow.at = performance.now(); arrow.sent = false; }
+    arrow.angle = arrowDir();
+    arrow.turnAt = 0;
+    input.cursorAt = 0;
+  }
+  function arrowUp() {
+    if (!arrow.at) return;
+    const now = performance.now();
+    if ([...ARROW_KEYS].some((k) => keys[k])) { arrow.turnAt = now; return; }
+    arrow.at = arrow.turnAt = 0;
+    arrow.until = now + 350; // 이어 나가는 탄이 끝날 때까지
+    arrow.tap = !arrow.sent && isPlayingLive();
+    if (arrow.tap) sendInput();
+  }
   const isPlayingLive = () => joined && latestSnap && latestSnap.st === 'playing'
     && !activePQ && !activeGQ && !CardScene.isOpen
     && (!el.passportModal || el.passportModal.classList.contains('hidden'))
@@ -1779,8 +1817,8 @@
 
   window.addEventListener('keydown', (e) => {
     if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
-    if (MOVE_KEYS.has(e.code)) {
-      if (e.code.startsWith('Arrow')) e.preventDefault();
+    if (MOVE_KEYS.has(e.code) || ARROW_KEYS.has(e.code)) {
+      if (ARROW_KEYS.has(e.code)) e.preventDefault();
       // 키보드 조작이 들어오면 터치스크린 크롬북을 데스크톱 HUD로 자연스럽게 복귀
       if (input.usingTouch) setTouchMode(false);
     }
@@ -1798,11 +1836,11 @@
       return;
     }
     if (!isPlayingLive()) return;
-    if (e.code === 'Space') {
+    if (ARROW_KEYS.has(e.code)) {
+      if (!e.repeat) arrowDown();
+    } else if (e.code === 'Space') {
       e.preventDefault();
       if (!e.repeat) pressStart('space', true);
-    } else if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat) {
-      pressStart('shift', false, true); // 트랙패드를 누르지 않고 커서만 옮겨 겨눈다
     } else if (e.code === 'KeyQ' && !e.repeat) {
       send({ type: 'open_personal_quiz' });
     } else if (e.code === 'KeyJ') {
@@ -1818,14 +1856,18 @@
     const wasMove = MOVE_KEYS.has(e.code) && keys[e.code];
     keys[e.code] = false;
     if (wasMove) sendInput();
-    if (e.code === 'KeyJ') input.fire = false;
+    if (e.code === 'KeyJ') { input.fire = false; input.cursorAt = 0; }
     else if (e.code === 'Space') pressEnd('space');
-    else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') pressEnd('shift');
+    else if (ARROW_KEYS.has(e.code)) arrowUp();
   });
   window.addEventListener('blur', clearHeldInputs);
   document.addEventListener('visibilitychange', () => { if (document.hidden) clearHeldInputs(); });
 
   window.addEventListener('mousemove', (e) => {
+    const now = performance.now();
+    if (now - input.movedAt > 400) { input.fromX = input.mouseX; input.fromY = input.mouseY; } // 누를 때 흔들린 것은 세지 않는다
+    input.movedAt = now;
+    if (Math.hypot(e.clientX - input.fromX, e.clientY - input.fromY) > CURSOR.move) input.cursorAt = now;
     input.mouseX = e.clientX;
     input.mouseY = e.clientY;
     input.byTouch = false;
@@ -1839,10 +1881,11 @@
     input.mouseX = e.clientX;
     input.mouseY = e.clientY;
     if (e.button === 0) {
-      if (autoAim) pressStart('left', false);
-      else input.fire = true; // 자동 조준을 끄면 누르는 동안 커서 쪽으로 이어서 쏜다
-      const view = autoAim && aimView();
-      if (view) { const at = renderer.screenToWorld(e.clientX, e.clientY); AutoAim.pickAt(view, at.x, at.y); }
+      if (autoAim) {
+        const view = aimView(), at = renderer.screenToWorld(e.clientX, e.clientY);
+        const picked = view && AutoAim.pickAt(view, at.x, at.y); // 상대를 바로 누르면 그 상대를 자동으로 겨눈다
+        pressStart('left', false, !picked && byCursor());
+      } else input.fire = true; // 자동 조준을 끄면 누르는 동안 커서 쪽으로 이어서 쏜다
     }
     else if (e.button === 2) pressStart('right', true, true);
   });
@@ -1911,10 +1954,10 @@
   function sendInput() {
     if (!joined || !latestSnap || latestSnap.st !== 'playing') return;
     let kx = 0, ky = 0;
-    if (keys.KeyW || keys.ArrowUp) ky -= 1;
-    if (keys.KeyS || keys.ArrowDown) ky += 1;
-    if (keys.KeyA || keys.ArrowLeft) kx -= 1;
-    if (keys.KeyD || keys.ArrowRight) kx += 1;
+    if (keys.KeyW) ky -= 1;
+    if (keys.KeyS) ky += 1;
+    if (keys.KeyA) kx -= 1;
+    if (keys.KeyD) kx += 1;
     input.mx = Math.abs(input.touchX) > 0.08 ? input.touchX : kx;
     input.my = Math.abs(input.touchY) > 0.08 ? input.touchY : ky;
     input.mx = Math.round(input.mx * 100) / 100;
@@ -1925,12 +1968,18 @@
     renderer.predictAdvance(now);
     renderer.setLocalInput(input.mx, input.my);
 
-    const byHand = (press && press.manual) || now < input.manualUntil;
+    if (arrow.turnAt && now - arrow.turnAt >= ARROW_WAIT) { arrow.angle = arrowDir(); arrow.turnAt = 0; }
+    const arrowFire = !!arrow.at && now - arrow.at >= ARROW_WAIT && !(press && press.manual);
+    if (arrowFire) arrow.sent = true;
+    if (arrow.tap) input.shot = 2;
+    const byArrow = !(press && press.manual) && (arrowFire || arrow.tap || now < arrow.until);
+    const byHand = (press ? press.manual : !input.fire && !input.superReq && byCursor()) || now < input.manualUntil;
     if (press && !press.manual && !press.sup && now - press.t > PRESS.hold) input.fire = true;
     if (input.byTouch && !byHand && !input.fire && Math.hypot(input.mx, input.my) > 0.15) input.touchAngle = Math.atan2(input.my, input.mx);
     aimByHand();
-    const view = autoAim && !byHand ? aimView(input.superReq || (press && press.sup)) : null;
-    const auto = view && AutoAim.aim(view, now);
+    if (byArrow) { input.aimAngle = arrow.angle; input.aimDist = 280; }
+    const view = autoAim && (byArrow || !byHand) ? aimView(input.superReq || (press && press.sup)) : null;
+    const auto = view && (byArrow ? AutoAim.toward(view, arrow.angle, now) : AutoAim.aim(view, now));
     input.target = auto ? auto.target : null;
     if (auto) { input.aimAngle = auto.angle; input.aimDist = auto.dist; }
 
@@ -1941,13 +1990,14 @@
       ct: Math.round(now),
       aimDeg: Math.round(input.aimAngle * 57.2957795),
       aimDist: Math.round(input.aimDist),
-      fire: input.fire,
+      fire: input.fire || arrowFire,
       shot: input.shot || undefined,
       superReq: input.superReq,
       superAt: input.superAt || undefined
     });
     input.superReq = input.superAt = false;
     input.shot = 0;
+    arrow.tap = false;
   }
   setInterval(sendInput, 60);
 
