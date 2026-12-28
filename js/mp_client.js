@@ -1,12 +1,13 @@
 // 별빛 아레나 — 학생용 16인+ 멀티플레이 클라이언트 컨트롤러
 (() => {
-  const { CHARACTERS, getCharacterById, Audio, MPRenderer, CardScene } = window.Starlight;
+  const { CHARACTERS, getCharacterById, Audio, MPRenderer, CardScene, AutoAim } = window.Starlight;
 
   const canvas = document.getElementById('game-canvas');
   const renderer = new MPRenderer(canvas, { spectateMode: false });
 
   const STU_SESSION_KEY = 'starlight_student_session_v1';
   const PASSPORT_KEY = 'starlight_passport_v1';
+  const AUTO_AIM_KEY = 'starlight_auto_aim_v1';
   const MUTATOR_NAMES = {
     super_fest: '⚡ 궁극기 대축제',
     quiz_rush: '📚 퀴즈 집중 수업',
@@ -50,8 +51,12 @@
     fire: false, superReq: false, superAt: false, // superAt: 오른쪽 클릭으로 마우스 자리에 쓴다
     touchX: 0, touchY: 0, usingTouch: false,
     byTouch: false, // 손가락 단추로 하는 중이다 (겨눌 커서가 없으므로 아래 방향을 쓴다)
-    touchAngle: 0, touchDist: 280 // 공격 단추를 끌어 겨눈 방향. 끌지 않으면 움직이던 방향
+    touchAngle: 0, touchDist: 280, // 공격 단추를 끌어 겨눈 방향. 끌지 않으면 움직이던 방향
+    dragging: false, // 공격 단추를 끌어 직접 겨누는 중 (이때는 자동 조준을 쉰다)
+    target: null // 자동 조준이 겨누는 대상
   };
+  let autoAim = true;
+  try { autoAim = localStorage.getItem(AUTO_AIM_KEY) !== '0'; } catch (e) { /* 저장소를 못 쓰면 켠 채로 시작한다 */ }
 
   let activePQ = null;
   let pqTimer = 0;
@@ -88,6 +93,8 @@
     btnBgmHud: document.getElementById('btn-stu-bgm'),
     btnSoundLobby: document.getElementById('btn-sound-student'),
     btnSoundHud: document.getElementById('btn-stu-sound'),
+    btnAim: document.getElementById('btn-stu-aim'),
+    aimState: document.getElementById('stu-aim-state'),
     bossImg: document.getElementById('stu-boss-img'),
 
     bossBoard: document.getElementById('stu-boss-board'),
@@ -881,6 +888,7 @@
       latestSnap = msg;
       if (msg.rk) { lastRanks = msg.rk; renderRanks(); }
       renderer.onSnapshot(msg, performance.now());
+      AutoAim.observe(msg, performance.now());
       renderer.ingestEvents(msg.ev, !!msg.angDeg);
       handleSfx(msg.ev);
       robotSfx(msg.rb);
@@ -1671,6 +1679,34 @@
     });
   }
 
+  // ===== 자동 조준 (고르는 규칙은 js/auto_aim.js) =====
+  function setAutoAim(on, save = true) {
+    autoAim = on;
+    if (!on) AutoAim.reset();
+    el.btnAim.classList.toggle('ready', on);
+    el.btnAim.setAttribute('aria-pressed', String(on));
+    el.aimState.textContent = on ? '켜짐' : '꺼짐';
+    if (save) try { localStorage.setItem(AUTO_AIM_KEY, on ? '1' : '0'); } catch (e) { /* 이번 판에만 쓴다 */ }
+  }
+  // 자동 조준이 볼 것들. 아직 경기 화면이 아니면 null
+  function aimView(superToo) {
+    const snap = latestSnap, map = renderer.mapInfo;
+    const me = snap && (snap.pl || []).find((p) => p.id === myId);
+    const pos = renderer.interpPlayers.get(myId);
+    if (!me || !pos || !map || me.el || me.tr) return null;
+    const char = getCharacterById(me.ch);
+    const range = window.Starlight.Supers.reach(char, snap.gm === 'team') * (1 + (me.rx || 0) / 100);
+    const crates = new Set((snap.cr || []).map((c) => c[1] * map.cols + c[0]));
+    return {
+      snap, me, char, x: pos.x, y: pos.y, tileSize: map.tileSize,
+      range: superToo ? Math.max(range, char.superRange) : range,
+      solid: (c, r) => !map.grid[r] || map.grid[r][c] === undefined || map.grid[r][c] === 1 || crates.has(r * map.cols + c),
+      visible: (p) => renderer._isPlayerVisible(p, renderer.interpPlayers.get(p.id) || p, snap, true)
+    };
+  }
+  setAutoAim(autoAim, false);
+  el.btnAim.addEventListener('click', () => { el.btnAim.blur(); Audio.playClick(); setAutoAim(!autoAim); });
+
   el.btnSuper.addEventListener('click', () => { el.btnSuper.blur(); input.superReq = true; });
   el.btnQuiz.addEventListener('click', () => { el.btnQuiz.blur(); send({ type: 'open_personal_quiz' }); });
 
@@ -1720,12 +1756,20 @@
       if (!e.repeat) input.superReq = true;
     } else if (e.code === 'KeyQ' && !e.repeat) {
       send({ type: 'open_personal_quiz' });
+    } else if (e.code === 'KeyJ') {
+      input.fire = true; // 트랙패드를 누르며 움직이기 어려운 크롬북용 공격 키
+    } else if (e.code === 'KeyE' && !e.repeat) {
+      const view = autoAim && aimView();
+      if (view) AutoAim.next(view);
+    } else if (e.code === 'KeyR' && !e.repeat) {
+      setAutoAim(!autoAim);
     }
   });
   window.addEventListener('keyup', (e) => {
     const wasMove = MOVE_KEYS.has(e.code) && keys[e.code];
     keys[e.code] = false;
     if (wasMove) sendInput();
+    if (e.code === 'KeyJ') input.fire = false;
   });
   window.addEventListener('blur', clearHeldInputs);
   document.addEventListener('visibilitychange', () => { if (document.hidden) clearHeldInputs(); });
@@ -1738,7 +1782,11 @@
   canvas.addEventListener('mousedown', (e) => {
     Audio.unlock();
     input.byTouch = false;
-    if (e.button === 0) input.fire = true;
+    if (e.button === 0) {
+      input.fire = true;
+      const view = autoAim && aimView();
+      if (view) { const at = renderer.screenToWorld(e.clientX, e.clientY); AutoAim.pickAt(view, at.x, at.y); }
+    }
     else if (e.button === 2) input.superReq = input.superAt = true;
   });
   canvas.addEventListener('touchstart', () => {
@@ -1778,10 +1826,11 @@
     if (!t) return;
     const dx = t.clientX - (r.left + r.width / 2), dy = t.clientY - (r.top + r.height / 2), d = Math.hypot(dx, dy);
     if (d < r.width * 0.45) return;
+    input.dragging = true;
     input.touchAngle = Math.atan2(dy, dx);
     input.touchDist = Math.min(1, d / (r.width * 1.6)) * 460;
   }
-  el.btnTouchFire.addEventListener('touchstart', (e) => { e.preventDefault(); Audio.unlock(); input.byTouch = true; input.touchDist = 280; input.fire = true; }, { passive: false });
+  el.btnTouchFire.addEventListener('touchstart', (e) => { e.preventDefault(); Audio.unlock(); input.byTouch = true; input.touchDist = 280; input.dragging = false; input.fire = true; }, { passive: false });
   el.btnTouchFire.addEventListener('touchmove', (e) => { e.preventDefault(); dragAim(e); }, { passive: false });
   el.btnTouchFire.addEventListener('touchend', () => { input.fire = false; });
   el.btnTouchFire.addEventListener('touchcancel', () => { input.fire = false; });
@@ -1820,6 +1869,11 @@
       input.aimAngle = Math.atan2(world.y - me.y, world.x - me.x);
       input.aimDist = Math.hypot(world.x - me.x, world.y - me.y);
     }
+    // 오른쪽 클릭 궁극기와 공격 단추 끌기는 직접 겨눈 대로 둔다
+    const view = autoAim && !input.superAt && !(input.byTouch && input.dragging) ? aimView(input.superReq) : null;
+    const auto = view && AutoAim.aim(view, now);
+    input.target = auto ? auto.target : null;
+    if (auto) { input.aimAngle = auto.angle; input.aimDist = auto.dist; }
 
     send({
       type: 'input',
@@ -1846,8 +1900,20 @@
     el.gqTimerText.textContent = `${Math.ceil(left)}초`;
     el.gqModal.querySelectorAll('.coop-quiz-card, .coop-progress-wrap').forEach((n) => n.classList.toggle('urgent-3s', left <= 3));
   }
+  // 화면이 버거우면 그림을 조금 덜 또렷하게 그려 끊김을 줄인다. 글씨 단추(HUD)는 그대로 또렷하다
+  const QUALITY = [1, 0.85, 0.7];
+  const SLOW_MS = 23;          // 한 장면이 평균 이보다 오래 걸리면 한 단계 낮춘다 (초당 약 43장면)
+  let slowSum = 0, slowN = 0, qualityNo = 0;
+  function watchSpeed(ms) {
+    if (ms > 250 || document.hidden || qualityNo >= QUALITY.length - 1) { slowSum = slowN = 0; return; } // 다른 창을 보고 온 것은 세지 않는다
+    slowSum += ms;
+    if (++slowN < 90) return;
+    if (slowSum / slowN > SLOW_MS) renderer.setQuality(QUALITY[++qualityNo]);
+    slowSum = slowN = 0;
+  }
   function frame(ts) {
     const dt = Math.min(0.05, (ts - lastTs) / 1000);
+    const gap = ts - lastTs;
     lastTs = ts;
     const canDom = ts - lastTimerDomTs >= 100;
     if (activePQ) {
@@ -1876,7 +1942,8 @@
       && el.bossIntroModal.classList.contains('hidden')
       && !CardScene.isOpen;
     if (canvasVisible) {
-      renderer.render(latestSnap, dt, { angle: input.aimAngle, dist: input.aimDist });
+      if (latestSnap && latestSnap.st === 'playing') watchSpeed(gap);
+      renderer.render(latestSnap, dt, { angle: input.aimAngle, dist: input.aimDist, target: input.target });
     }
     requestAnimationFrame(frame);
   }

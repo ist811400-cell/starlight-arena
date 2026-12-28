@@ -8,7 +8,8 @@ const GF = "'Starlight Jua', sans-serif";
 window.Starlight.MPRenderer = class MPRenderer {
   constructor(canvas, options = {}) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext('2d');
+    this.ctx = canvas.getContext('2d', { alpha: false }); // 뒤가 비치지 않는 화면이라 합치는 일이 가볍다
+    this.quality = 1; // 그림의 또렷함. 느린 기기에서는 js/mp_client.js가 낮춘다
     this.spectateMode = !!options.spectateMode;
     this.myPlayerId = null;
     this.spectateTargetId = null;
@@ -181,7 +182,7 @@ window.Starlight.MPRenderer = class MPRenderer {
 
   resize() {
     // 4K 전자칠판 GPU 과부하 방지: devicePixelRatio 최대 1.25 제한!
-    this.dpr = Math.min(window.devicePixelRatio || 1, 1.25);
+    this.dpr = Math.min(window.devicePixelRatio || 1, 1.25) * this.quality;
     const rect = this.canvas.parentElement
       ? this.canvas.parentElement.getBoundingClientRect()
       : { width: window.innerWidth, height: window.innerHeight };
@@ -190,6 +191,42 @@ window.Starlight.MPRenderer = class MPRenderer {
     this.canvas.width = Math.floor(this.width * this.dpr);
     this.canvas.height = Math.floor(this.height * this.dpr);
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+  }
+
+  setQuality(q) {
+    if (q === this.quality) return;
+    this.quality = q;
+    this.resize();
+  }
+
+  // 테두리 있는 글씨. 글씨를 매번 새로 그리는 일이 가장 느린 축에 들어서, 한 번 그린 것을 그림으로 두고 다시 쓴다
+  _text(ctx, text, x, y, font, fill, stroke, line, align = 'center') {
+    if (!this._texts) {
+      this._texts = new Map();
+      if (document.fonts) document.fonts.addEventListener('loadingdone', () => this._texts.clear()); // 게임 글꼴이 늦게 오면 다시 그린다
+    }
+    const key = `${text}|${font}|${fill}|${stroke}|${line}`;
+    let t = this._texts.get(key);
+    if (!t) {
+      if (this._texts.size >= 300) this._texts.clear();
+      const S = 1.5;
+      const img = document.createElement('canvas');
+      let g = img.getContext('2d');
+      g.font = font;
+      const m = g.measureText(text);
+      const pad = line + 2;
+      const up = Math.ceil(m.actualBoundingBoxAscent + pad), down = Math.ceil(Math.max(0, m.actualBoundingBoxDescent) + pad);
+      img.width = Math.max(1, Math.ceil((m.width + pad * 2) * S));
+      img.height = Math.max(1, Math.ceil((up + down) * S));
+      g = img.getContext('2d');
+      g.scale(S, S);
+      g.font = font; g.lineWidth = line || 1; g.strokeStyle = stroke || fill; g.fillStyle = fill;
+      if (line) g.strokeText(text, pad, up);
+      g.fillText(text, pad, up);
+      t = { img, pad, up, w: m.width, dw: img.width / S, dh: img.height / S };
+      this._texts.set(key, t);
+    }
+    ctx.drawImage(t.img, x - (align === 'left' ? 0 : t.w / 2) - t.pad, y - t.up, t.dw, t.dh);
   }
 
   // ===== 오브젝트 풀 헬퍼 (매 프레임 GC·배열 재할당 제거) =====
@@ -1704,6 +1741,8 @@ window.Starlight.MPRenderer = class MPRenderer {
     this._drawPickups(ctx, snap);
     if (!this.spectateMode && aimInput) this._drawAimPreview(ctx, snap, aimInput);
 
+    if (!this.spectateMode && aimInput && aimInput.target) this._drawTarget(ctx, aimInput.target);
+
     // 궁극기를 쓰는 순간 바닥만 어두워져 캐릭터가 도드라진다
     if (this.superDim > 0) {
       ctx.fillStyle = `rgba(2, 6, 23, ${Math.min(0.58, this.superDim * 2)})`;
@@ -1922,7 +1961,7 @@ window.Starlight.MPRenderer = class MPRenderer {
   }
 
   _drawSideVignette(ctx) {
-    if (this.width / Math.max(1, this.height) < 1.45) return;
+    if (this.quality < 1 || this.width / Math.max(1, this.height) < 1.45) return; // 느린 기기에서는 꾸밈을 줄인다
     const edgeW = Math.min(130, this.width * 0.085);
     ctx.save();
     const lg = ctx.createLinearGradient(0, 0, edgeW, 0);
@@ -2146,13 +2185,7 @@ window.Starlight.MPRenderer = class MPRenderer {
     FX.drawZonePicture(ctx, { x: z.x, y: z.y, radius: z.r, kind: z.k, color: z.c }, this.time, 0.7);
     FX.softDisc(ctx, z.x, z.y, z.r * 1.04, c, 0.42);
     if (this.spectateMode) { ctx.restore(); return; }
-    ctx.font = '900 13px ' + GF;
-    ctx.textAlign = 'center';
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = 'rgba(15, 23, 42, 0.92)';
-    ctx.strokeText('⚠️ 상대 영역', z.x, z.y + 5);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText('⚠️ 상대 영역', z.x, z.y + 5);
+    this._text(ctx, '⚠️ 상대 영역', z.x, z.y + 5, '900 13px ' + GF, '#ffffff', 'rgba(15, 23, 42, 0.92)', 4);
     ctx.restore();
   }
 
@@ -2241,6 +2274,25 @@ window.Starlight.MPRenderer = class MPRenderer {
         ctx.setLineDash([]);
       }
     }
+    ctx.restore();
+  }
+
+  // 자동 조준이 겨누는 대상의 발밑 표시. 직접 고른 상대는 노란색, 도와줄 친구는 초록색
+  _drawTarget(ctx, t) {
+    const at = this.interpPlayers.get(t.id) || (t.id === 'boss' ? this.interpBoss : this.interpMinions.get(Number(t.id.slice(1))) || this.interpMinions.get(t.id.slice(1))) || t;
+    const r = t.r + 15 + Math.sin(this.time * 6) * 2;
+    ctx.save();
+    ctx.translate(at.x, at.y);
+    ctx.rotate(this.time * 1.2);
+    ctx.beginPath();
+    for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI / 2;
+      ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+      ctx.arc(0, 0, r, a, a + 0.95);
+    }
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(16, 20, 52, 0.7)'; ctx.lineWidth = 8; ctx.stroke();
+    ctx.strokeStyle = t.friend ? '#4ade80' : t.locked ? '#fde047' : '#ffffff'; ctx.lineWidth = 4; ctx.stroke();
     ctx.restore();
   }
 
@@ -2448,18 +2500,13 @@ window.Starlight.MPRenderer = class MPRenderer {
       const barW = isMe ? 58 : (isOtherAlly ? 40 : 50);
       const barH = isMe ? 9.5 : (isOtherAlly ? 6.5 : 8);
       const barY = -r - 32 - z;
-      ctx.font = isMe ? '900 13.5px ' + GF : (isOtherAlly ? '700 12px sans-serif' : '700 11px sans-serif');
-      ctx.textAlign = 'center'; ctx.lineWidth = isMe ? 4 : 2.6; ctx.strokeStyle = 'rgba(15, 23, 42, 0.92)';
-      ctx.strokeText(p.n, 0, barY - 5); ctx.fillStyle = isMe ? '#fef08a' : ((teamCol ? p.tm === 2 : isRival) ? '#fecdd3' : '#e0f2fe'); ctx.fillText(p.n, 0, barY - 5);
+      ctx.textAlign = 'center';
+      this._text(ctx, p.n, 0, barY - 5, isMe ? '900 13.5px ' + GF : (isOtherAlly ? '700 12px sans-serif' : '700 11px sans-serif'),
+        isMe ? '#fef08a' : ((teamCol ? p.tm === 2 : isRival) ? '#fecdd3' : '#e0f2fe'), 'rgba(15, 23, 42, 0.92)', isMe ? 4 : 2.6);
 
       const titleOff = p.tl ? 14 : 0;
       if (p.tl) {
-        ctx.font = '800 10px sans-serif';
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = 'rgba(15, 23, 42, 0.92)';
-        ctx.strokeText(`✦ ${p.tl}`, 0, barY - 19);
-        ctx.fillStyle = '#fde68a';
-        ctx.fillText(`✦ ${p.tl}`, 0, barY - 19);
+        this._text(ctx, `✦ ${p.tl}`, 0, barY - 19, '800 10px sans-serif', '#fde68a', 'rgba(15, 23, 42, 0.92)', 3);
       }
 
       if (p.qk >= 2) {
@@ -2850,8 +2897,7 @@ window.Starlight.MPRenderer = class MPRenderer {
         ctx.fillStyle = '#fde047'; this._drawStarShape(ctx, 0, 0, 5, 11, 5); ctx.fill();
         ctx.fillStyle = '#ffffff'; this._drawStarShape(ctx, 0, 0, 5, 5, 2.5); ctx.fill();
         ctx.restore();
-        ctx.font = '900 10.5px sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = '#0f172a';
-        ctx.strokeText('파워 +1', 0, 24); ctx.fillStyle = '#fef08a'; ctx.fillText('파워 +1', 0, 24);
+        this._text(ctx, '파워 +1', 0, 24, '900 10.5px sans-serif', '#fef08a', '#0f172a', 3);
         ctx.restore();
         continue;
       }
@@ -2869,10 +2915,8 @@ window.Starlight.MPRenderer = class MPRenderer {
       ctx.beginPath(); ctx.arc(0, 4, 22 + pulse * 4, 0, Math.PI * 2); ctx.stroke();
       ctx.fillStyle = 'rgba(15, 23, 42, 0.88)'; ctx.strokeStyle = st.col; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.arc(0, -4 + bob, 17, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.font = '18px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(st.icon, 0, -3 + bob);
-      ctx.font = '900 11px sans-serif'; ctx.lineWidth = 3; ctx.strokeStyle = '#0f172a';
-      ctx.strokeText(st.lbl, 0, 26); ctx.fillStyle = st.txt; ctx.fillText(st.lbl, 0, 26);
+      this._text(ctx, st.icon, 0, 3 + bob, '18px sans-serif', st.txt, '', 0);
+      this._text(ctx, st.lbl, 0, 30, '900 11px sans-serif', st.txt, '#0f172a', 3);
       ctx.restore();
     }
   }
@@ -3100,13 +3144,7 @@ window.Starlight.MPRenderer = class MPRenderer {
       ctx.translate(f.x, f.y);
       ctx.scale(pop, pop);
       ctx.globalAlpha = alpha;
-      ctx.font = `900 ${f.size || 15}px ${GF}`;
-      ctx.textAlign = f.healOf ? 'left' : 'center';
-      ctx.lineWidth = f.isBig ? 4.5 : 3.5;
-      ctx.strokeStyle = 'rgba(15, 23, 42, 0.92)';
-      ctx.strokeText(f.text, 0, 0);
-      ctx.fillStyle = f.color;
-      ctx.fillText(f.text, 0, 0);
+      this._text(ctx, f.text, 0, 0, `900 ${f.size || 15}px ${GF}`, f.color, 'rgba(15, 23, 42, 0.92)', f.isBig ? 4.5 : 3.5, f.healOf ? 'left' : 'center');
       ctx.restore();
       this.floaters[w++] = f;
     }

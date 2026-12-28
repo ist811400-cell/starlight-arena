@@ -176,6 +176,23 @@ window.Starlight.Sprites = (() => {
 
   preloadInitial();
 
+  // 큰 그림을 매번 줄여 그리면 느리다. 화면에 나오는 크기로 한 번 줄여 둔 칸을 다시 쓴다
+  const TILE_BAKE = 80;
+  const bakedTiles = new WeakMap(); // 시트 -> { 칸: 캔버스 }
+  function bakedTile(sheet, col, row, padX, padY, cellW, cellH, padRatio) {
+    let cells = bakedTiles.get(sheet);
+    if (!cells) bakedTiles.set(sheet, cells = {});
+    const key = `${col},${row},${padRatio}`;
+    if (!cells[key]) {
+      const c = cells[key] = document.createElement('canvas');
+      c.width = c.height = TILE_BAKE;
+      const g = c.getContext('2d');
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(sheet, col * cellW + padX, row * cellH + padY, cellW - padX * 2, cellH - padY * 2, 0, 0, TILE_BAKE, TILE_BAKE);
+    }
+    return cells[key];
+  }
+
   // 2×2 타일 시트에서 각 셀 안쪽 8% 패딩을 보정해 크롭·렌더링!
   function drawTileCell(ctx, sheetImg, cellCol, cellRow, dx, dy, dw, dh, padRatio = 0.08) {
     if (!sheetImg || !sheetImg.width || !sheetImg.height) return false;
@@ -183,6 +200,10 @@ window.Starlight.Sprites = (() => {
     const cellH = sheetImg.height / 2;
     const padX = cellW * padRatio;
     const padY = cellH * padRatio;
+    if (dw <= TILE_BAKE && dh <= TILE_BAKE) {
+      ctx.drawImage(bakedTile(sheetImg, cellCol, cellRow, padX, padY, cellW, cellH, padRatio), dx, dy, dw, dh);
+      return true;
+    }
     ctx.drawImage(
       sheetImg,
       cellCol * cellW + padX,

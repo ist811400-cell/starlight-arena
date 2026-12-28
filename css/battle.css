@@ -149,6 +149,8 @@
 .bt-quiz .g-ring { --g: #43d79a; }
 .bt-gauge.ready .g-ring { box-shadow: 0 0 0 calc(3 * var(--u)) var(--gold1), 0 0 0 calc(5.5 * var(--u)) var(--ink), 0 calc(5 * var(--u)) 0 calc(5 * var(--u)) var(--ink), 0 0 calc(24 * var(--u)) calc(9 * var(--u)) color-mix(in srgb, var(--g, #ffc83a) 75%, transparent); }
 .bt-gauge.ready .g-ring::before { background: radial-gradient(circle at 50% 32%, #ff9d4a, #c2410c 72%); }
+.bt-aim .g-ring { --g: #5cc8ff; }
+.bt-aim.ready .g-ring::before { background: radial-gradient(circle at 50% 32%, #4f9ff0, #1f4fa8 72%); }
 .bt-quiz.ready .g-ring::before { background: radial-gradient(circle at 50% 32%, #4fd0b4, #0d7a5b 72%); }
 .bt-gauge.ready .sl-ico { filter: none; }
 .bt-super.ready .g-ring { animation: bt-ready 0.9s ease-in-out infinite alternate; }
