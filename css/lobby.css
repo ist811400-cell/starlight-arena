@@ -185,6 +185,7 @@ img { -webkit-user-drag: none; }
 .sl-keys { grid-area: keys; align-self: end; display: flex; justify-content: space-between; padding-bottom: calc(4 * var(--u)); }
 .sl-key { text-align: center; font-size: calc(16 * var(--u)); color: #fff; }
 .sl-key svg { display: block; height: calc(52 * var(--u)); width: auto; margin: 0 auto calc(5 * var(--u)); }
+.sl-key.mouse { font-size: calc(14 * var(--u)); } .sl-key.mouse svg { height: calc(41 * var(--u)); } /* 키가 여섯 개라 캐릭터 칸에 닿지 않게 줄인다 */
 .sl-keys .touch { display: none; }
 @media (hover: none) and (pointer: coarse) { .sl-keys .mouse { display: none; } .sl-keys .touch { display: block; } .sl-keys { justify-content: space-around; } }
 

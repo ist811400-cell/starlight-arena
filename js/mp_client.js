@@ -48,13 +48,15 @@
     mx: 0, my: 0,
     mouseX: window.innerWidth / 2, mouseY: window.innerHeight / 2,
     aimAngle: 0, aimDist: 280,
-    fire: false, superReq: false, superAt: false, // superAt: 오른쪽 클릭으로 마우스 자리에 쓴다
+    fire: false, superReq: false, superAt: false, // superAt: 직접 겨눈 자리에 쓴다
     touchX: 0, touchY: 0, usingTouch: false,
     byTouch: false, // 손가락 단추로 하는 중이다 (겨눌 커서가 없으므로 아래 방향을 쓴다)
-    touchAngle: 0, touchDist: 280, // 공격 단추를 끌어 겨눈 방향. 끌지 않으면 움직이던 방향
-    dragging: false, // 공격 단추를 끌어 직접 겨누는 중 (이때는 자동 조준을 쉰다)
+    touchAngle: 0, touchDist: 280, // 단추를 끌어 겨눈 방향. 끌지 않으면 움직이던 방향
+    shot: 0, // 손을 떼어 쏘는 한 발 (1: 자동 조준, 2: 직접 겨눔)
+    manualUntil: 0, // 직접 쏜 뒤 이때까지는 겨눈 쪽을 그대로 본다
     target: null // 자동 조준이 겨누는 대상
   };
+  let press = null; // 지금 누르고 있는 공격·궁극기 { id, sup, manual, back, x, y, t }
   let autoAim = true;
   try { autoAim = localStorage.getItem(AUTO_AIM_KEY) !== '0'; } catch (e) { /* 저장소를 못 쓰면 켠 채로 시작한다 */ }
 
@@ -641,7 +643,9 @@
 
   function clearHeldInputs() {
     for (const k of Object.keys(keys)) keys[k] = false;
+    press = null;
     input.fire = false;
+    input.shot = 0;
     input.superReq = false;
     input.superAt = false;
     input.touchX = 0;
@@ -1698,13 +1702,56 @@
     const range = window.Starlight.Supers.reach(char, snap.gm === 'team') * (1 + (me.rx || 0) / 100);
     const crates = new Set((snap.cr || []).map((c) => c[1] * map.cols + c[0]));
     return {
-      snap, me, char, x: pos.x, y: pos.y, tileSize: map.tileSize,
+      snap, me, char, x: pos.x, y: pos.y, tileSize: map.tileSize, shot: map.shot || 1,
       range: superToo ? Math.max(range, char.superRange) : range,
       solid: (c, r) => !map.grid[r] || map.grid[r][c] === undefined || map.grid[r][c] === 1 || crates.has(r * map.cols + c),
       visible: (p) => renderer._isPlayerVisible(p, renderer.interpPlayers.get(p.id) || p, snap, true)
     };
   }
   setAutoAim(autoAim, false);
+
+  // ===== 짧게 누르면 자동 조준, 누른 채 끌면 직접 조준 =====
+  // 끄는 동안 조준선이 보이고 손을 떼면 나간다. 내 캐릭터(단추 가운데)로 되돌아와서 떼면 쏘지 않는다
+  // 공격을 끌지 않고 계속 누르고 있으면 자동 조준으로 이어서 쏜다
+  const PRESS = { move: 18, hold: 220, back: 60 }; // 끈 것으로 보는 거리(px), 이어 쏘기까지(밀리초), 취소되는 거리
+  function pressStart(id, sup, manual = false) {
+    if (press || !isPlayingLive()) return;
+    press = { id, sup, manual, back: false, x: input.mouseX, y: input.mouseY, t: performance.now() };
+    input.manualUntil = 0;
+  }
+  function pressManual() {
+    press.manual = true;
+    input.fire = false;
+  }
+  function pressEnd(id) {
+    if (!press || press.id !== id) return;
+    if (press.manual) aimByHand(); // 손을 뗀 자리로 한 번 더 셈한다
+    const p = press, wasFiring = input.fire;
+    press = null;
+    input.fire = !!keys.KeyJ;
+    if (!isPlayingLive()) return;
+    if (p.manual) {
+      if (p.back) return;
+      if (p.sup) input.superReq = input.superAt = true;
+      else input.shot = 2;
+      input.manualUntil = performance.now() + (p.sup ? 1700 : 350); // 레이저처럼 이어지는 궁극기는 끝까지 직접 겨눈다
+    } else if (p.sup) input.superReq = true;
+    else if (!wasFiring) input.shot = 1;
+    sendInput();
+  }
+  // 커서나 손가락이 가리키는 쪽
+  function aimByHand() {
+    const me = renderer.interpPlayers.get(myId);
+    if (input.byTouch) {
+      input.aimAngle = input.touchAngle;
+      input.aimDist = input.touchDist;
+    } else if (me) {
+      const world = renderer.screenToWorld(input.mouseX, input.mouseY);
+      input.aimAngle = Math.atan2(world.y - me.y, world.x - me.x);
+      input.aimDist = Math.hypot(world.x - me.x, world.y - me.y);
+      if (press) press.back = input.aimDist < PRESS.back;
+    }
+  }
   el.btnAim.addEventListener('click', () => { el.btnAim.blur(); Audio.playClick(); setAutoAim(!autoAim); });
 
   el.btnSuper.addEventListener('click', () => { el.btnSuper.blur(); input.superReq = true; });
@@ -1753,7 +1800,9 @@
     if (!isPlayingLive()) return;
     if (e.code === 'Space') {
       e.preventDefault();
-      if (!e.repeat) input.superReq = true;
+      if (!e.repeat) pressStart('space', true);
+    } else if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat) {
+      pressStart('shift', false, true); // 트랙패드를 누르지 않고 커서만 옮겨 겨눈다
     } else if (e.code === 'KeyQ' && !e.repeat) {
       send({ type: 'open_personal_quiz' });
     } else if (e.code === 'KeyJ') {
@@ -1770,6 +1819,8 @@
     keys[e.code] = false;
     if (wasMove) sendInput();
     if (e.code === 'KeyJ') input.fire = false;
+    else if (e.code === 'Space') pressEnd('space');
+    else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') pressEnd('shift');
   });
   window.addEventListener('blur', clearHeldInputs);
   document.addEventListener('visibilitychange', () => { if (document.hidden) clearHeldInputs(); });
@@ -1778,22 +1829,31 @@
     input.mouseX = e.clientX;
     input.mouseY = e.clientY;
     input.byTouch = false;
+    // 궁극기 키는 짧게 누르는 사이에 커서가 흔들려도 자동으로 쓰도록 조금 기다린다
+    if (press && !press.manual && Math.hypot(e.clientX - press.x, e.clientY - press.y) > PRESS.move
+      && (press.id !== 'space' || performance.now() - press.t > PRESS.hold)) pressManual();
   });
   canvas.addEventListener('mousedown', (e) => {
     Audio.unlock();
     input.byTouch = false;
+    input.mouseX = e.clientX;
+    input.mouseY = e.clientY;
     if (e.button === 0) {
-      input.fire = true;
+      if (autoAim) pressStart('left', false);
+      else input.fire = true; // 자동 조준을 끄면 누르는 동안 커서 쪽으로 이어서 쏜다
       const view = autoAim && aimView();
       if (view) { const at = renderer.screenToWorld(e.clientX, e.clientY); AutoAim.pickAt(view, at.x, at.y); }
     }
-    else if (e.button === 2) input.superReq = input.superAt = true;
+    else if (e.button === 2) pressStart('right', true, true);
   });
   canvas.addEventListener('touchstart', () => {
     // 터치스크린 크롬북에서 실제로 화면을 터치한 학생에게만 가상 조이스틱·공격 버튼 표시
     if (!input.usingTouch && isPlayingLive()) setTouchMode(true);
   }, { passive: true });
-  window.addEventListener('mouseup', (e) => { if (e.button === 0) input.fire = false; });
+  window.addEventListener('mouseup', (e) => {
+    if (e.button === 0) { pressEnd('left'); input.fire = !!keys.KeyJ; }
+    else if (e.button === 2) pressEnd('right');
+  });
   // 오른쪽 클릭 메뉴와 그림 끌기는 게임 화면에서 막는다 (이름 칸은 그대로)
   document.addEventListener('contextmenu', (e) => { if (e.target.tagName !== 'INPUT') e.preventDefault(); });
   document.addEventListener('dragstart', (e) => e.preventDefault());
@@ -1820,21 +1880,27 @@
     input.touchX = dx / maxR; input.touchY = dy / maxR;
     el.joyKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
   }
-  // 공격 단추: 누르면 움직이던 방향으로 쏘고, 누른 채 끌면 끄는 쪽을 겨눈다
-  function dragAim(e) {
-    const r = el.btnTouchFire.getBoundingClientRect(), t = e.targetTouches[0];
-    if (!t) return;
+  // 공격·궁극기 단추: 짧게 누르면 자동 조준, 누른 채 끌면 끄는 쪽을 직접 겨눈다
+  function dragAim(e, btn) {
+    const r = btn.getBoundingClientRect(), t = e.targetTouches[0];
+    if (!t || !press) return;
     const dx = t.clientX - (r.left + r.width / 2), dy = t.clientY - (r.top + r.height / 2), d = Math.hypot(dx, dy);
-    if (d < r.width * 0.45) return;
-    input.dragging = true;
+    press.back = d < r.width * 0.45;
+    if (press.back) return;
+    if (!press.manual) pressManual();
     input.touchAngle = Math.atan2(dy, dx);
-    input.touchDist = Math.min(1, d / (r.width * 1.6)) * 460;
+    input.touchDist = Math.min(1, d / (r.width * 1.6)) * (press.sup ? 560 : 460);
   }
-  el.btnTouchFire.addEventListener('touchstart', (e) => { e.preventDefault(); Audio.unlock(); input.byTouch = true; input.touchDist = 280; input.dragging = false; input.fire = true; }, { passive: false });
-  el.btnTouchFire.addEventListener('touchmove', (e) => { e.preventDefault(); dragAim(e); }, { passive: false });
-  el.btnTouchFire.addEventListener('touchend', () => { input.fire = false; });
-  el.btnTouchFire.addEventListener('touchcancel', () => { input.fire = false; });
-  el.btnTouchSuper.addEventListener('touchstart', (e) => { e.preventDefault(); Audio.unlock(); input.byTouch = true; input.superReq = true; }, { passive: false });
+  for (const [btn, id] of [[el.btnTouchFire, 'fire'], [el.btnTouchSuper, 'super']]) {
+    btn.addEventListener('touchstart', (e) => {
+      e.preventDefault(); Audio.unlock();
+      input.byTouch = true; input.touchDist = 280;
+      pressStart(id, id === 'super');
+    }, { passive: false });
+    btn.addEventListener('touchmove', (e) => { e.preventDefault(); if (press && press.id === id) dragAim(e, btn); }, { passive: false });
+    btn.addEventListener('touchend', () => pressEnd(id));
+    btn.addEventListener('touchcancel', () => { if (press && press.id === id) { press = null; input.fire = false; } });
+  }
 
   window.addEventListener('resize', () => {
     renderer.resize();
@@ -1859,18 +1925,11 @@
     renderer.predictAdvance(now);
     renderer.setLocalInput(input.mx, input.my);
 
-    const me = renderer.interpPlayers.get(myId);
-    if (input.byTouch) {
-      if (!input.fire && Math.hypot(input.mx, input.my) > 0.15) input.touchAngle = Math.atan2(input.my, input.mx);
-      input.aimAngle = input.touchAngle;
-      input.aimDist = input.touchDist;
-    } else if (me) {
-      const world = renderer.screenToWorld(input.mouseX, input.mouseY);
-      input.aimAngle = Math.atan2(world.y - me.y, world.x - me.x);
-      input.aimDist = Math.hypot(world.x - me.x, world.y - me.y);
-    }
-    // 오른쪽 클릭 궁극기와 공격 단추 끌기는 직접 겨눈 대로 둔다
-    const view = autoAim && !input.superAt && !(input.byTouch && input.dragging) ? aimView(input.superReq) : null;
+    const byHand = (press && press.manual) || now < input.manualUntil;
+    if (press && !press.manual && !press.sup && now - press.t > PRESS.hold) input.fire = true;
+    if (input.byTouch && !byHand && !input.fire && Math.hypot(input.mx, input.my) > 0.15) input.touchAngle = Math.atan2(input.my, input.mx);
+    aimByHand();
+    const view = autoAim && !byHand ? aimView(input.superReq || (press && press.sup)) : null;
     const auto = view && AutoAim.aim(view, now);
     input.target = auto ? auto.target : null;
     if (auto) { input.aimAngle = auto.angle; input.aimDist = auto.dist; }
@@ -1883,10 +1942,12 @@
       aimDeg: Math.round(input.aimAngle * 57.2957795),
       aimDist: Math.round(input.aimDist),
       fire: input.fire,
+      shot: input.shot || undefined,
       superReq: input.superReq,
       superAt: input.superAt || undefined
     });
     input.superReq = input.superAt = false;
+    input.shot = 0;
   }
   setInterval(sendInput, 60);
 
@@ -1943,7 +2004,7 @@
       && !CardScene.isOpen;
     if (canvasVisible) {
       if (latestSnap && latestSnap.st === 'playing') watchSpeed(gap);
-      renderer.render(latestSnap, dt, { angle: input.aimAngle, dist: input.aimDist, target: input.target });
+      renderer.render(latestSnap, dt, { angle: input.aimAngle, dist: input.aimDist, target: input.target, hand: press && press.manual ? (press.back ? 'back' : press.sup ? 'super' : 'fire') : null });
     }
     requestAnimationFrame(frame);
   }

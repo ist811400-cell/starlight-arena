@@ -47,7 +47,7 @@ window.Starlight.AutoAim = (() => {
   }
 
   // 겨눌 수 있는 것들을 좋은 차례로. 작은 점수가 먼저다
-  // w: { snap, me, x, y, char, range, tileSize, solid(c, r), visible(p) }
+  // w: { snap, me, x, y, char, range, shot(탄 빠르기 배율), tileSize, solid(c, r), visible(p) }
   function list(w) {
     const { snap, me } = w;
     const out = [];
@@ -98,7 +98,7 @@ window.Starlight.AutoAim = (() => {
     if (o) {
       const d = Math.hypot(x - w.x, y - w.y);
       const speed = SHOT_SPEED[w.char.id];
-      const sec = (speed ? d / speed : w.char.aimType === 'lob' ? LOB_SEC : 0) * LEAD + Math.min(0.15, (now - o.t) / 1000);
+      const sec = (speed ? d / (speed * w.shot) : w.char.aimType === 'lob' ? LOB_SEC : 0) * LEAD + Math.min(0.15, (now - o.t) / 1000);
       const go = Math.hypot(o.vx, o.vy) * sec;
       const k = go > LEAD_MAX ? LEAD_MAX / go : 1;
       x += o.vx * sec * k;

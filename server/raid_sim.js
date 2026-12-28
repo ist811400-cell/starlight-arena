@@ -309,6 +309,17 @@ const TEMPOS = {
   fast:   { id: 'fast',   label: '빠르게 (아케이드)',    moveMult: 1.00, bulletMult: 1.00, reloadMult: 1.04, bossAttackMult: 1.10, telegraphTime: 1.28, chargeWindup: 0.94, beamWindup: 1.28 }
 };
 
+// 함께하기의 빠르기. 위 표에 한꺼번에 곱한다 (0.9 = 10% 느리게). 혼자 하기는 js/config.js의 표를 그대로 쓴다
+const COOP_PACE = 0.9;
+for (const t of Object.values(TEMPOS)) {
+  t.moveMult *= COOP_PACE;
+  t.bulletMult *= COOP_PACE;
+  for (const k of ['reloadMult', 'bossAttackMult', 'telegraphTime', 'chargeWindup', 'beamWindup']) t[k] /= COOP_PACE;
+}
+const FIRE_GAP = 0.54 / COOP_PACE; // 공격과 공격 사이의 가장 짧은 시간(초)
+const SHOT_KEEP = 0.7; // 손을 떼어 쏜 한 발은 바로 못 쏘면 이만큼 기다렸다가 나간다(초)
+const ROYALE_HP = 1.2; // 쇼다운에서만 곱하는 최대 체력
+
 // 가득 찬 체력에서 한 방에 갇히지 않는 규칙. full: 가득으로 보는 체력, left: 남는 체력, sec: 한 번으로 보는 시간(초)
 const LAST_STAND = { full: 0.95, left: 0.1, sec: 0.35 };
 
@@ -615,6 +626,7 @@ class ClassroomRaidSim {
       rows,
       worldWidth: this.worldWidth || cols * TILE_SIZE,
       worldHeight: this.worldHeight || rows * TILE_SIZE,
+      shot: (TEMPOS[this.settings.tempo] || TEMPOS.calm).bulletMult, // 자동 조준이 앞을 얼마나 겨눌지 셈한다
       grid: this.baseMap.grid
     };
   }
@@ -940,7 +952,7 @@ class ClassroomRaidSim {
 
   // 경기 도중 연결이 끊긴 학생의 하던 동작을 멈춘다
   _freeze(p) {
-    p.input = { ...p.input, mx: 0, my: 0, fire: false, superReq: false };
+    p.input = { ...p.input, mx: 0, my: 0, fire: false, shot: null, superReq: false };
     p.inCt = 0;
     p.studyBubble = false;
     p.activePersonalQuiz = null;
@@ -1302,7 +1314,7 @@ class ClassroomRaidSim {
   }
 
   _baseHp(p) {
-    return Math.round(p.char.maxHp * (1 + this._card(p, 'tough') + this._synergy(p).hpBonus));
+    return Math.round(p.char.maxHp * (this.isBattleRoyale() ? ROYALE_HP : 1) * (1 + this._card(p, 'tough') + this._synergy(p).hpBonus));
   }
 
   _maxAmmo(p) {
@@ -1622,6 +1634,8 @@ class ClassroomRaidSim {
       p.input.aimDist = Math.max(0, Math.min(1000, data.aimDist));
     }
     p.input.fire = !!data.fire;
+    // 손을 뗄 때 나가는 한 발 (1: 자동 조준, 2: 직접 겨눔). 뗀 순간의 방향을 기억한다
+    if (data.shot) p.input.shot = { angle: p.input.aimAngle, dist: p.input.aimDist, manual: data.shot === 2, until: this.time + SHOT_KEEP };
     if (data.superReq) {
       p.input.superReq = true;
       p.input.superAt = !!data.superAt; // 오른쪽 클릭: 마우스가 가리키는 자리에 쓴다
@@ -2486,7 +2500,7 @@ class ClassroomRaidSim {
 
     const scaledHp = this._raidBossHp(spec);
 
-    this.timeLeft = spec.stageTime;
+    this.timeLeft = Math.round(spec.stageTime / COOP_PACE); // 느려진 만큼 시간도 늘린다
 
     let idx = 0;
     for (const p of this.players.values()) {
@@ -4359,7 +4373,18 @@ class ClassroomRaidSim {
         else this._tryCastSuper(p, p.input.aimAngle, p.input.aimDist, true);
       }
       p.aimAngle = p.input.aimAngle;
-      if (p.input.fire) this._tryFireBasic(p, p.input.aimAngle, p.input.aimDist);
+      const shot = p.input.shot;
+      if (shot) {
+        const ready = !(p.fireCooldown > 0);
+        if (this.time > shot.until || shot.until - this.time > SHOT_KEEP) p.input.shot = null; // 늦었거나 지난 경기의 것
+        else {
+          this._tryFireBasic(p, shot.angle, shot.dist);
+          if (ready && p.fireCooldown > 0) {
+            p.input.shot = null;
+            if (shot.manual) p.burstAngle = shot.angle; // 여러 발이 이어 나가도 겨눈 쪽으로만 나간다
+          }
+        }
+      } else if (p.input.fire) this._tryFireBasic(p, p.input.aimAngle, p.input.aimDist);
       if (p.input.superReq) { p.input.superReq = false; this._tryCastSuper(p, p.input.aimAngle, p.input.aimDist, true); }
     }
 
@@ -4741,7 +4766,7 @@ class ClassroomRaidSim {
       if (p.ammo < 2) p.lastReady = false;
       p.ammo -= 1;
       p.burstAngle = null;
-      p.fireCooldown = blitz ? BLITZ.gap[p.char.id] : 0.54;
+      p.fireCooldown = blitz ? BLITZ.gap[p.char.id] : FIRE_GAP;
       if (blitz) p.ammo = this._maxAmmo(p);
       else if (this._card(p, 'twin') && (p.twinCount = (p.twinCount || 0) + 1) >= Cards.RULE.twinEvery) {
         p.twinCount = 0;

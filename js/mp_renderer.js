@@ -2233,15 +2233,18 @@ window.Starlight.MPRenderer = class MPRenderer {
     const ch = window.Starlight.getCharacterById(me.ch);
     const far = 1 + (me.rx || 0) / 100; // 긴 팔 카드
     ctx.save(); ctx.translate(ip.x, ip.y);
-    ctx.fillStyle = 'rgba(16, 20, 52, 0.16)';
+    // 직접 겨누는 중: fire 공격(하늘색), super 궁극기(노란색, 덜 찼으면 회색), back 떼면 취소(회색)
+    const hand = aimInput.hand, bySuper = hand === 'super';
+    const idle = hand === 'back' || (bySuper && !(me.sp >= 100));
+    ctx.fillStyle = !hand ? 'rgba(16, 20, 52, 0.16)' : idle ? 'rgba(148, 163, 184, 0.22)' : bySuper ? 'rgba(253, 224, 71, 0.34)' : 'rgba(56, 189, 248, 0.34)';
     // 밝은 바닥에서도 보이도록 어두운 선 위에 밝은 선을 겹쳐 긋는다
     const line = () => {
-      ctx.strokeStyle = 'rgba(16, 20, 52, 0.4)'; ctx.lineWidth = 5; ctx.stroke();
-      ctx.strokeStyle = me.sp >= 100 ? 'rgba(253, 224, 71, 0.85)' : 'rgba(255, 255, 255, 0.8)'; ctx.lineWidth = 2.5; ctx.stroke();
+      ctx.strokeStyle = hand ? 'rgba(16, 20, 52, 0.7)' : 'rgba(16, 20, 52, 0.4)'; ctx.lineWidth = hand ? 7 : 5; ctx.stroke();
+      ctx.strokeStyle = idle ? 'rgba(203, 213, 225, 0.8)' : hand ? (bySuper ? '#fde047' : '#ffffff') : me.sp >= 100 ? 'rgba(253, 224, 71, 0.85)' : 'rgba(255, 255, 255, 0.8)'; ctx.lineWidth = hand ? 3.5 : 2.5; ctx.stroke();
     };
     window.Starlight.FX.cutArt(ch.id); // 궁극기 얼굴 그림을 미리 불러 둔다
     if (snap.stg >= 6 && snap.b) window.Starlight.FX.cutArt('giant');
-    if (me.ss) {
+    if (me.ss && !bySuper) {
       // 놓일 자리가 바뀌면 부드럽게 옮겨 간다
       const s = this.superSpot || (this.superSpot = { x: me.ss[0], y: me.ss[1] });
       s.x += (me.ss[0] - s.x) * 0.2;
@@ -2249,7 +2252,20 @@ window.Starlight.MPRenderer = class MPRenderer {
       window.Starlight.FX.drawSuperSpot(ctx, ch.id, s.x, s.y, ch.id === 'bloom' ? 150 : ch.superRadius, ch.color, this.time);
     } else this.superSpot = null;
     const angle = aimInput.angle;
-    if (ch.aimType === 'cone') {
+    if (hand === 'back') {
+      ctx.beginPath(); ctx.arc(0, 0, 60, 0, Math.PI * 2); ctx.fill(); line(); // 여기서 떼면 쏘지 않는다
+    } else if (bySuper) {
+      if (ch.id === 'snow') { ctx.beginPath(); ctx.arc(0, 0, ch.superRadius, 0, Math.PI * 2); ctx.fill(); line(); } // 제자리에 쓴다
+      else if (['splash', 'bloom', 'popo', 'volt'].includes(ch.id)) {
+        const dist = Math.min(ch.superRange, aimInput.dist || 250);
+        const tx = Math.cos(angle) * dist, ty = Math.sin(angle) * dist;
+        ctx.setLineDash([7, 7]); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(tx, ty); line(); ctx.setLineDash([]);
+        ctx.beginPath(); ctx.arc(tx, ty, ch.superRadius, 0, Math.PI * 2); ctx.fill(); line();
+      } else {
+        ctx.rotate(angle);
+        this._roundRect(ctx, 22, -17, ch.superRange - 22, 34, 17); ctx.fill(); line();
+      }
+    } else if (ch.aimType === 'cone') {
       const range = window.Starlight.Supers.reach(ch, snap.gm === 'team') * far;
       ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, range, angle - ch.aimSpread / 2, angle + ch.aimSpread / 2); ctx.closePath(); ctx.fill(); line();
       if (ch.id === 'nabi' && me.sp >= 100) {
