@@ -131,7 +131,7 @@ window.Starlight.Practice = (() => {
     const TOUCH = [
       { t: '움직이기', d: '왼쪽 아래 동그라미를 끌어요', keys: [['tMove', '끌기']] },
       { t: '공격하기', d: '공격 단추를 톡 누르면 알아서 겨눠 쏴요', keys: [['tTap', '톡']] },
-      { t: '직접 겨누기', d: '공격 단추를 누른 채 끌었다가 떼요', keys: [['tDrag', '끌고 떼기']] },
+      { t: '직접 겨누기', d: '공격 단추나 빈 화면을 끌었다가 떼요. 끈 쪽으로 그대로 날아가요', keys: [['tDrag', '끌고 떼기']] },
       { t: '궁극기', d: '별이 100%가 되면 궁극기 단추를 눌러요', keys: [['Space', '톡']] }
     ];
     const el = (id) => document.getElementById(id);

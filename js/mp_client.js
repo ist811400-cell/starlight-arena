@@ -1800,10 +1800,11 @@
 
   // ===== 자동 조준과 직접 조준 =====
   // 조준선이 가리키는 쪽으로 나간다. 커서를 움직이면 조준선이 커서를 따라가고, 가만히 두면 자동 조준으로 돌아온다
-  // 터치 단추는 짧게 누르면 자동 조준, 누른 채 끌면 직접 조준이다
-  // 끄는 동안 조준선이 보이고 손을 떼면 나간다. 내 캐릭터(단추 가운데)로 되돌아와서 떼면 쏘지 않는다
+  // 터치 단추는 짧게 누르면 자동 조준, 누른 채 끌면 직접 조준이다. 빈 화면을 끌어도 직접 조준이다
+  // 끄는 동안 조준선이 보이고 손을 떼면 나간다. 내 캐릭터(손가락은 처음 누른 자리)로 되돌아와서 떼면 쏘지 않는다
   // 공격을 끌지 않고 계속 누르고 있으면 자동 조준으로 이어서 쏜다
-  const PRESS = { move: 18, hold: 220, back: 60 }; // 끈 것으로 보는 거리(px), 이어 쏘기까지(밀리초), 취소되는 거리
+  const PRESS = { move: 18, hold: 220, back: 60, fire: 450 }; // 끈 것으로 보는 거리(px), 궁극기 키를 누르며 커서로 겨누기까지(밀리초), 취소되는 거리, 이어 쏘기까지(밀리초)
+  const SWIPE = { move: 12, firing: 34, back: 20, full: 134 }; // 손가락: 끈 것으로 보는 거리(px), 이어 쏘는 중일 때, 취소되는 거리, 가장 멀리 겨누는 거리
   const CURSOR = { move: 30, rest: 1500 }; // 겨누려고 움직인 것으로 보는 거리(px), 자동 조준으로 돌아오기까지(밀리초)
   function byCursor() {
     if (input.byTouch || performance.now() - input.cursorAt > CURSOR.rest) return false;
@@ -1998,10 +1999,19 @@
     }
     else if (e.button === 2) pressStart('right', true, true);
   });
-  canvas.addEventListener('touchstart', () => {
+  canvas.addEventListener('touchstart', (e) => {
     // 터치스크린 크롬북에서 실제로 화면을 터치한 학생에게만 가상 조이스틱·공격 버튼 표시
     if (!input.usingTouch && isPlayingLive()) setTouchMode(true);
+    if (e.targetTouches.length === 1) swipeFrom(e);
   }, { passive: true });
+  // 빈 화면을 끌었다 놓으면 끈 쪽으로 쏜다. 끌지 않고 톡 누른 것은 마우스 클릭과 똑같이 다룬다
+  canvas.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    if (!press && swipeLen(e) > SWIPE.move) { input.byTouch = true; pressStart('swipe', false, true); }
+    if (press && press.id === 'swipe') swipeAim(e);
+  }, { passive: false });
+  canvas.addEventListener('touchend', () => pressEnd('swipe'));
+  canvas.addEventListener('touchcancel', () => dropPress('swipe'));
   window.addEventListener('mouseup', (e) => {
     if (e.button === 0) { pressEnd('left'); input.fire = !!keys.KeyJ; }
     else if (e.button === 2) pressEnd('right');
@@ -2032,26 +2042,35 @@
     input.touchX = dx / maxR; input.touchY = dy / maxR;
     el.joyKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
   }
-  // 공격·궁극기 단추: 짧게 누르면 자동 조준, 누른 채 끌면 끄는 쪽을 직접 겨눈다
-  function dragAim(e, btn) {
-    const r = btn.getBoundingClientRect(), t = e.targetTouches[0];
-    if (!t || !press) return;
-    const dx = t.clientX - (r.left + r.width / 2), dy = t.clientY - (r.top + r.height / 2), d = Math.hypot(dx, dy);
-    press.back = d < r.width * 0.45;
-    if (press.back) return;
-    if (!press.manual) pressManual();
-    input.touchAngle = Math.atan2(dy, dx);
-    input.touchDist = Math.min(1, d / (r.width * 1.6)) * (press.sup ? 560 : 460);
+  // 공격·궁극기 단추: 짧게 누르면 자동 조준, 누른 채 끌면 끄는 쪽을 직접 겨눈다. 방향은 처음 누른 자리에서 잰다
+  function swipeFrom(e) { const t = e.targetTouches[0]; e.currentTarget._from = { x: t.clientX, y: t.clientY }; }
+  function swipeLen(e) {
+    const t = e.targetTouches[0], from = e.currentTarget._from;
+    return t && from ? Math.hypot(t.clientX - from.x, t.clientY - from.y) : 0;
   }
+  function swipeAim(e) {
+    const t = e.targetTouches[0], from = e.currentTarget._from, d = swipeLen(e);
+    if (!t || !from) return;
+    if (!press.manual) {
+      if (d < (input.fire ? SWIPE.firing : SWIPE.move)) return; // 이어 쏘는 동안 손가락이 조금 밀린 것은 세지 않는다
+      pressManual();
+    }
+    press.back = d < SWIPE.back;
+    if (press.back) return;
+    input.touchAngle = Math.atan2(t.clientY - from.y, t.clientX - from.x);
+    input.touchDist = Math.min(1, d / SWIPE.full) * (press.sup ? 560 : 460);
+  }
+  function dropPress(id) { if (press && press.id === id) { press = null; input.fire = !!keys.KeyJ; } }
   for (const [btn, id] of [[el.btnTouchFire, 'fire'], [el.btnTouchSuper, 'super']]) {
     btn.addEventListener('touchstart', (e) => {
       e.preventDefault(); Audio.unlock();
       input.byTouch = true; input.touchDist = 280;
+      swipeFrom(e);
       pressStart(id, id === 'super');
     }, { passive: false });
-    btn.addEventListener('touchmove', (e) => { e.preventDefault(); if (press && press.id === id) dragAim(e, btn); }, { passive: false });
+    btn.addEventListener('touchmove', (e) => { e.preventDefault(); if (press && press.id === id) swipeAim(e); }, { passive: false });
     btn.addEventListener('touchend', () => pressEnd(id));
-    btn.addEventListener('touchcancel', () => { if (press && press.id === id) { press = null; input.fire = false; } });
+    btn.addEventListener('touchcancel', () => dropPress(id));
   }
 
   window.addEventListener('resize', () => {
@@ -2130,7 +2149,7 @@
     if (arrow.tap) input.shot = 2;
     const byArrow = !(press && press.manual) && (arrowFire || arrow.tap || now < arrow.until);
     const byHand = (press ? press.manual : !input.fire && !input.superReq && byCursor()) || now < input.manualUntil;
-    if (press && !press.manual && !press.sup && now - press.t > PRESS.hold) input.fire = true;
+    if (press && !press.manual && !press.sup && now - press.t > PRESS.fire) input.fire = true;
     if (input.byTouch && !byHand && !input.fire && Math.hypot(input.mx, input.my) > 0.15) input.touchAngle = Math.atan2(input.my, input.mx);
     aimByHand();
     if (byArrow) { input.aimAngle = arrow.angle; input.aimDist = 280; }
