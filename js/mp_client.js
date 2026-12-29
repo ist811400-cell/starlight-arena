@@ -124,6 +124,8 @@
     spectateBar: document.getElementById('stu-spectate-bar'),
     spectateText: document.getElementById('stu-spectate-text'),
     btnSpectateNext: document.getElementById('btn-spectate-next'),
+    btnCheer: document.getElementById('btn-cheer-quiz'),
+    cheerText: document.getElementById('stu-cheer-text'),
     classFever: document.getElementById('stu-class-fever'),
     cfFill: document.getElementById('stu-cf-fill'),
     cfText: document.getElementById('stu-cf-text'),
@@ -827,7 +829,19 @@
       el.touchActions.classList.add('hidden');
       el.spectateBar.classList.remove('hidden');
       watchOnly = !msg.placement;
-      el.spectateText.textContent = watchOnly ? '지금은 구경해요 · 다음 판부터 함께해요' : `${msg.placement}위로 탈락!${msg.back ? '' : ` (${msg.killerName || '독구름'})`} · 친구 경기 관전 중`;
+      if (msg.comeback) el.spectateText.textContent = '아직 끝이 아니에요! 퀴즈를 맞히면 다시 나와요!';
+      else el.spectateText.textContent = watchOnly ? '지금은 구경해요 · 다음 판부터 함께해요' : `${msg.placement}위로 탈락!${msg.back ? '' : ` (${msg.killerName || '독구름'})`} · 친구 경기 관전 중`;
+      return;
+    }
+
+    // 부활 퀴즈를 맞혀 다시 싸운다. 감춰 둔 조작 단추를 되돌린다
+    if (msg.type === 'royale_back') {
+      myPlacement = 0;
+      renderer.spectateTargetId = null;
+      el.spectateBar.classList.add('hidden');
+      el.guessBox.classList.add('hidden');
+      el.playerDock.classList.remove('hidden');
+      setTouchMode(input.usingTouch);
       return;
     }
 
@@ -1005,8 +1019,9 @@
         el.pqChoices.appendChild(b);
       });
       const bubbleBanner = el.pqModal.querySelector('.study-bubble-banner');
-      if (bubbleBanner) bubbleBanner.innerHTML = '<span class="qbi qbi-sm qbi-shield" aria-hidden="true"></span> 무적 공부 보호막 가동 중! 문제를 푸는 동안에는 공격받지 않아요!';
-      el.pqReward.innerHTML = '<span class="qbi qbi-sm qbi-boost" aria-hidden="true"></span> 궁극기 100% + <span class="qbi qbi-sm qbi-potion" aria-hidden="true"></span> 회복 & 구출!';
+      // out: 쇼다운에서 탈락한 뒤의 문제. 2 맞히면 부활, 1 응원 퀴즈
+      if (bubbleBanner) bubbleBanner.innerHTML = msg.out === 2 ? '한 번뿐인 기회! 맞히면 다시 싸우러 가요!' : msg.out ? '맞히면 경기장에 보급품이 떨어져요!' : '<span class="qbi qbi-sm qbi-shield" aria-hidden="true"></span> 무적 공부 보호막 가동 중! 문제를 푸는 동안에는 공격받지 않아요!';
+      el.pqReward.innerHTML = msg.out === 2 ? '부활!' : msg.out ? '보급품 + 별 조각' : '<span class="qbi qbi-sm qbi-boost" aria-hidden="true"></span> 궁극기 100% + <span class="qbi qbi-sm qbi-potion" aria-hidden="true"></span> 회복 & 구출!';
       setQuizChance(msg.chance > 0);
       el.pqModal.classList.remove('hidden');
       Audio.duckBgm('personal_quiz');
@@ -1466,13 +1481,14 @@
         ? `전투까지 ${snap.tc}초`
         : (snap.gd || 0) > 0
         ? `독구름 ${snap.gd}초`
-        : (renderer.stormVignette > 0.15 ? '독구름 위험!' : '좁아지는 중');
+        : (renderer.stormVignette > 0.15 ? '독구름 위험!' : ((snap.ra ?? alive) <= 3 ? '점점 빨라져요!' : '좁아지는 중'));
       setStuText('rGas', el.royaleGas, gasStr);
       el.royaleGasIt.classList.toggle('danger', renderer.stormVignette > 0.15);
       const isFinal = (snap.ra ?? alive) <= 4;
       Audio.setBgmRate(isFinal ? 1.08 : 1.0);
       Audio.setBgmIntensity(isFinal ? 'intense' : 'royale');
       if (me && me.el) {
+        if (me.pc) myPlacement = me.pc; // 친구가 부활하면 내 등수가 밀린다
         const watched = pl.find((p) => p.id === renderer.spectateTargetId && !p.el);
         const left = `생존 ${snap.ra ?? alive}명`;
         const pick = me.gu && pl.find((p) => p.id === me.gu);
@@ -1480,7 +1496,13 @@
         let label = watched ? `${mine} · [${watched.n}] 관전 중 (${left})` : `${mine} · 친구 경기 관전 중 (${left})`;
         if (pick && pick.el) label = `응원하던 [${pick.n}] 탈락! 다음에 또 맞혀 봐요 (${left})`;
         else if (pick) label = watched && watched.id !== pick.id ? `[${watched.n}] 관전 중 · 우승 예상 [${pick.n}] (${left})` : `[${pick.n}] 우승 예상! 끝까지 응원해요 (${left})`;
+        if (me.cb) label = '아직 끝이 아니에요! 퀴즈를 맞히면 다시 나와요!';
         setStuText('spTxt', el.spectateText, label);
+        const cheer = quizEnabled && !me.cb && (snap.ra ?? alive) > 1;
+        const wait = me.qc > 0;
+        el.btnCheer.classList.toggle('hidden', !cheer);
+        el.btnCheer.disabled = wait || !!me.sb;
+        setStuText('chT', el.cheerText, wait ? `응원 퀴즈 ${me.qc}초 뒤` : '응원 퀴즈로 보급품 보내기');
       }
       updateGuess(me, pl);
     } else if (snap.tw) {
@@ -1757,6 +1779,7 @@
   el.btnBgmLobby.addEventListener('click', () => toggleBgm(el.btnBgmLobby));
   el.btnBgmHud.addEventListener('click', () => toggleBgm(el.btnBgmHud));
 
+  el.btnCheer.addEventListener('click', () => { el.btnCheer.blur(); send({ type: 'open_personal_quiz' }); });
   el.btnSpectateNext.addEventListener('click', () => {
     el.btnSpectateNext.blur();
     Audio.playClick();

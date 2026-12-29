@@ -2812,7 +2812,7 @@ window.Starlight.FX = (() => {
   // me: 내 캐릭터 자리. 가스 안에 있어도 내가 보이게 가까운 구름은 비친다
   function drawPoisonCloudBoundary(ctx, worldW, worldH, inset, time, tileSize = 56, me = null) {
     if (!inset || inset < 6) return;
-    const ins = Math.min(Math.min(worldW, worldH) * 0.46, tileSize + inset);
+    const ins = Math.min(Math.min(worldW, worldH) * 0.5, tileSize + inset);
     const puffs = getGasPuffs();
     const base = ctx.globalAlpha;
     ctx.save();

@@ -214,6 +214,7 @@ window.Starlight.CardScene = (() => {
       : w.k === 'best' ? '내 최고 기록!'
       : w.k === 'guess' ? '우승 맞힘!'
       : w.k === 'streak' ? '퀴즈 3연속!'
+      : w.k === 'cheer' ? '응원 퀴즈!'
       : `${KIND[w.kind]} ${w.n}등`
     ));
     const plus = g.full ? 0 : why.length;

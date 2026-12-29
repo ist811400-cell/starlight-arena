@@ -288,6 +288,11 @@ const CHARACTERS = {
 
 // 쇼다운에서만 곱하는 캐릭터별 공격력 배율 (패시브까지 넣고 우승률을 고르게 맞춘 값. 혼자 하기는 패시브가 없어 js/config.js의 ROYALE_POWER를 따로 쓴다)
 const ROYALE_POWER = { splash: 0.82, spark: 1.09, bloom: 1.65, dash: 0.86, popo: 1.45, volt: 1.48, nabi: 1.05, snow: 1.55, luna: 0.78 };
+// 쇼다운에서 절반이 탈락하기 전에 쓰러진 학생은 퀴즈를 맞히면 한 번만 돌아온다. open: 쓰러진 뒤 문제가 열릴 때까지(초), people: 이보다 적게 시작한 판에는 없다
+// room: 독구름이 이보다 가까이 닫혔으면 돌아올 자리가 없어 부활도 없다
+const COMEBACK = { open: 1.7, people: 4, stars: 0.5, shield: 4, guard: 2.4, room: 420 };
+// 탈락한 학생의 응원 퀴즈: 맞히면 모두가 먹을 수 있는 보급품이 떨어진다. wait, miss: 맞히거나 틀린 뒤 기다리는 시간(초), shard: 별 조각 1개를 받는 정답 수, max: 떨어져 있을 수 있는 보급품 수
+const CHEER = { wait: 12, miss: 16, shard: 2, max: 10 };
 const GUESS_SEC = 12; // 쇼다운에서 탈락한 뒤 우승할 친구를 고를 수 있는 시간(초)
 // 쇼다운에서 상자에 줄 때만 더 곱하는 피해. 포포는 한 상자에 공격이 5번 들어 혼자 느렸다(이제 3번)
 // 루나는 가까이에서 약해 상자를 깨기 답답하다
@@ -319,6 +324,7 @@ for (const t of Object.values(TEMPOS)) {
 const FIRE_GAP = 0.54 / COOP_PACE; // 공격과 공격 사이의 가장 짧은 시간(초)
 const SHOT_KEEP = 0.7; // 손을 떼어 쏜 한 발은 바로 못 쏘면 이만큼 기다렸다가 나간다(초)
 const GAS_SPEED = 13.3; // 쇼다운 독구름이 1초에 다가오는 거리
+const GAS_RUSH = { people: 3, sec: 10, max: 3 }; // 이만큼만 남으면 독구름이 sec초마다 처음 빠르기만큼씩 더 빨라진다(최대 max배). 서로 피하기만 하며 늘어지지 않게 한다
 const ROYALE_HP = 1.2; // 쇼다운에서만 곱하는 최대 체력
 
 // 가득 찬 체력에서 한 방에 갇히지 않는 규칙. full: 가득으로 보는 체력, left: 남는 체력, sec: 한 번으로 보는 시간(초)
@@ -1215,6 +1221,7 @@ class ClassroomRaidSim {
       if (old > 0 && score >= goal) why.push({ k: 'best' });
       if (!old || score >= goal) d.best[mode] = score;
       if (p.guess && this.isBattleRoyale() && this.players.get(p.guess)?.placement === 1) why.push({ k: 'guess' });
+      if (this.isBattleRoyale() && (p.cheers || 0) >= CHEER.shard) why.push({ k: 'cheer' });
       const stBonus = Math.min(2, p.streakShards || 0);
       for (let i = 0; i < stBonus; i++) why.push({ k: 'streak' });
       const full = d.bonus >= S.maxBonus;
@@ -1736,6 +1743,10 @@ class ClassroomRaidSim {
       p.orbitPhase = Math.random() * Math.PI * 2;
       p.guess = null; // 우승할 것 같은 친구
       p.guessLeft = 0;
+      p.comeback = 0; // 쇼다운 퀴즈 부활: 문제가 열릴 때까지 남은 시간
+      p.comebackQuiz = false; // 부활 문제를 푸는 중
+      p.comebackUsed = false;
+      p.cheers = 0; // 맞힌 응원 퀴즈 수
       p.powerStars = 0;
       p.eliminated = false;
       p.blitzTimer = 0;
@@ -2432,6 +2443,7 @@ class ClassroomRaidSim {
     this.royaleTotal = this.players.size;
     this.royaleAlive = this.players.size;
     this.royaleGasDelay = 22.0;
+    this.gasRush = 0; // 몇 명만 남은 뒤 지난 시간
     this.royaleTruce = ROYALE_TRUCE_SEC;
     this.startCountdown = ROYALE_COUNTDOWN_SEC;
     this.lastStartBeep = 99;
@@ -2662,9 +2674,11 @@ class ClassroomRaidSim {
   openPersonalQuiz(clientId, asBot = false) {
     if (this.state !== 'playing' || !this.settings.quizEnabled) return;
     const p = this.players.get(clientId);
-    if (!p || (p.isBot && !asBot) || p.eliminated || p.studyBubble || p.quizCooldown > 0) return;
+    const out = !!p && p.eliminated && this.isBattleRoyale(); // 쇼다운에서 탈락한 학생: 부활 퀴즈나 응원 퀴즈
+    if (!p || (p.isBot && !asBot) || (p.eliminated && !out) || p.studyBubble || p.quizCooldown > 0 || p.comeback > 0) return;
+    if (out && (this.royaleAlive <= 1 || this.endDelay)) return;
     if (p.leap || p.dash || p.beam || p.hook || p.lunaCast || p.backstep) return; // 궁극기 시전 중 멈춤 악용 방지
-    if (this.isBattleRoyale() && (this.royaleAlive <= 2 || this._isInStorm(p))) return; // 독구름 속 무적 버티기 차단
+    if (!out && this.isBattleRoyale() && (this.royaleAlive <= 2 || this._isInStorm(p))) return; // 독구름 속 무적 버티기 차단
     if (p.gems > 0 || this.crowns.includes(p.id) || this.endDelay) return; // 별·왕관을 든 채 보호막 안에 숨는 것을 막는다
 
     const q = this.quizStore.pickRandom(this.settings.quizSubject);
@@ -2680,6 +2694,7 @@ class ClassroomRaidSim {
       question: q.question,
       choices: q.choices,
       timeLimit: 14,
+      out: out ? (p.comebackQuiz ? 2 : 1) : 0,
       chance: this.chance ? (this.chance.last ? 2 : 1) : 0,
       trappedCount: this._getTrappedPlayers().length
     });
@@ -2809,6 +2824,7 @@ class ClassroomRaidSim {
     p.activePersonalQuiz = null;
     p.quizCooldown = this._quizWait(p);
     this._recordQuizAttempt(p, q, correct);
+    if (p.eliminated && this.isBattleRoyale()) { this._answerOut(p, q, correct, choiceIdx); return; }
     // 틀리거나 시간이 끝나도 잠깐은 다치지 않는다
     if (!p.trapped) p.guardTimer = Math.max(p.guardTimer || 0, correct ? QUIZ_GUARD : QUIZ_MISS_GUARD);
     if (this.isPvp() && correct) {
@@ -2946,6 +2962,100 @@ class ClassroomRaidSim {
       feedback,
       streak: p.quizStreak || 0
     });
+  }
+
+  // ===== 쇼다운에서 탈락한 뒤의 퀴즈 =====
+  // 부활 퀴즈를 맞히면 돌아오고, 응원 퀴즈를 맞히면 모두가 먹을 수 있는 보급품이 떨어진다
+  _answerOut(p, q, correct, choiceIdx) {
+    const back = p.comebackQuiz;
+    p.comebackQuiz = false;
+    p.quizCooldown = correct ? CHEER.wait : CHEER.miss;
+    const exp = q.explain ? ` (💡 ${q.explain})` : '';
+    let feedback;
+    let returned = false;
+    if (correct) {
+      p.stats.quizzesSolved += 1;
+      p.quizStreak = (p.quizStreak || 0) + 1;
+      this.pushSfx('quiz_ok', p.id);
+      returned = back && this.royaleAlive >= 2 && !this.endDelay;
+      if (returned) {
+        this._comeBack(p);
+        feedback = `🎉 정답! 다시 싸우러 가요!${exp}`;
+      } else {
+        p.cheers = (p.cheers || 0) + 1;
+        this._dropCheer(p);
+        const left = CHEER.shard - p.cheers;
+        feedback = `📦 정답! 경기장에 보급품이 떨어졌어요!${left > 0 ? ` ${left}개 더 맞히면 별 조각!` : left === 0 ? ' 별 조각도 받아요!' : ''}${exp}`;
+      }
+    } else {
+      p.quizStreak = 0;
+      this.pushSfx('quiz_no', p.id);
+      feedback = `💡 아쉬워요! 정답은 "${q.choices[q.answer]}"예요.${exp}`;
+    }
+    if (back && !returned) p.guessLeft = GUESS_SEC; // 부활하지 못했으면 이제 우승할 친구를 고른다
+    this.cb.sendToPlayer(p.id, { type: 'personal_quiz_result', correct, choiceIdx, correctIndex: q.answer, feedback, streak: p.quizStreak });
+  }
+
+  // 퀴즈를 맞혀 경기장으로 돌아온다. 독구름 밖에서 상대와 가장 먼 자리에 선다
+  _comeBack(p) {
+    // 나보다 나중에 탈락한 학생들의 등수를 한 칸씩 민다. 그래야 남은 학생의 등수와 겹치지 않는다
+    for (const a of this.players.values()) if (a !== p && a.eliminated && a.placement > 0 && a.placement < p.placement) a.placement += 1;
+    p.placement = 0;
+    this.royaleAlive += 1;
+    const ww = this.worldWidth || WORLD_WIDTH;
+    const wh = this.worldHeight || WORLD_HEIGHT;
+    const gas = TILE_SIZE + this.stormInset;
+    const edge = gas + Math.min(300, (Math.min(ww, wh) / 2 - gas) * 0.6); // 독구름에 바로 쫓기지 않게 안쪽에 선다
+    const foes = [...this.players.values()].filter((a) => a !== p && !a.eliminated);
+    let spot = null;
+    let best = -1;
+    for (let i = 0; i < 40; i++) {
+      const x = edge + Math.random() * Math.max(1, ww - edge * 2);
+      const y = edge + Math.random() * Math.max(1, wh - edge * 2);
+      if (!this._isWalkable(x, y, 24)) continue;
+      const near = Math.min(...foes.map((a) => Math.hypot(a.x - x, a.y - y)));
+      if (near > best) { best = near; spot = { x, y }; }
+    }
+    if (spot) { p.x = spot.x; p.y = spot.y; }
+    p.eliminated = false;
+    p.powerStars = Math.floor((p.powerStars || 0) * COMEBACK.stars);
+    p.hp = p.maxHp;
+    p.ammo = this._maxAmmo(p);
+    p.quizCooldown = this._quizWait(p);
+    p.shieldTimer = COMEBACK.shield;
+    p.guardTimer = COMEBACK.guard; // 정답 창이 닫히고 자리를 살필 동안 다치지 않는다
+    p.stormTick = COMEBACK.guard;
+    p.outOfCombatTimer = 0;
+    p.slowTimer = 0;
+    p.revealTimer = 0;
+    p.inBush = false;
+    p.knockback = null;
+    p.z = 0;
+    p.moveVx = 0;
+    p.moveVy = 0;
+    this._resetPassive(p);
+    this._rise(p);
+    this.eventsQueue.push({ k: 'sw', x: Math.round(p.x), y: Math.round(p.y), r: 84, c: '#facc15', rs: p.id });
+    this.pushFloater(p.x, p.y - 30, `🔁 ${p.name} 부활!`, '#fef08a', true);
+    if (!p.isBot) this.cb.sendToPlayer(p.id, { type: 'royale_back' });
+  }
+
+  // 응원 보급품. 세 명만 남으면 회복과 방패는 빼서 승부가 늘어지지 않게 한다
+  _dropCheer(p) {
+    const items = this.pickups.filter((k) => k.kind !== 'power_star' && k.kind !== 'star' && k.kind !== 'fever_star');
+    if (items.length >= CHEER.max) this.pickups.splice(this.pickups.indexOf(items[0]), 1);
+    const pad = TILE_SIZE * 2 + this.stormInset;
+    const ww = this.worldWidth || WORLD_WIDTH;
+    const wh = this.worldHeight || WORLD_HEIGHT;
+    for (let i = 0; i < 30; i++) {
+      const x = pad + Math.random() * Math.max(80, ww - pad * 2);
+      const y = pad + Math.random() * Math.max(80, wh - pad * 2);
+      if (!this._isWalkable(x, y, 22)) continue;
+      this._spawnRoyaleSupplyItem(x, y, this.royaleAlive <= 3 ? (Math.random() < 0.5 ? 'power_fury' : 'speed_boots') : null);
+      this.eventsQueue.push({ k: 'sw', x: Math.round(x), y: Math.round(y), r: 60, c: '#fde047' });
+      this.pushFloater(x, y - 26, `📦 ${p.name}의 응원!`, '#fef08a');
+      return;
+    }
   }
 
   // ===== 역전 찬스 (보스전) =====
@@ -3476,8 +3586,9 @@ class ClassroomRaidSim {
           this.showBanner('☠️ 독구름이 와요! 가운데로 가요!', '#a855f7', 2.8, { dodge: true });
         }
       } else {
-        const maxInset = Math.min(this.worldWidth || WORLD_WIDTH, this.worldHeight || WORLD_HEIGHT) * 0.44;
-        const shrinkRate = GAS_SPEED * (0.9 + (tempo.moveMult || 0.85) * 0.12);
+        const maxInset = Math.min(this.worldWidth || WORLD_WIDTH, this.worldHeight || WORLD_HEIGHT) / 2 - TILE_SIZE + 6; // 안전한 자리가 남지 않게 끝까지 닫힌다
+        this.gasRush = this.royaleAlive <= GAS_RUSH.people ? this.gasRush + dt : 0;
+        const shrinkRate = GAS_SPEED * (0.9 + (tempo.moveMult || 0.85) * 0.12) * Math.min(GAS_RUSH.max, 1 + this.gasRush / GAS_RUSH.sec);
         this.stormInset = Math.min(maxInset, this.stormInset + shrinkRate * dt);
       }
 
@@ -4163,7 +4274,15 @@ class ClassroomRaidSim {
 
     if (p.trapped && p.knockback) this._stepKnock(p, dt); // 빨판에 끌려오는 갇힌 친구
     if (p.eliminated && p.guessLeft > 0) p.guessLeft -= dt;
-    if (p.eliminated && !p.isBot && this.isBattleRoyale()) {
+    if (p.comeback > 0) {
+      p.comeback -= dt;
+      if (p.comeback <= 0) {
+        p.comeback = 0;
+        p.quizCooldown = 0;
+        p.comebackQuiz = true;
+        this.openPersonalQuiz(p.id, p.isBot);
+        if (!p.studyBubble) { p.comebackQuiz = false; p.guessLeft = GUESS_SEC; } // 그 사이 승부가 났다
+      }
     }
     if (p.trapped || p.eliminated) return;
 
@@ -5788,11 +5907,17 @@ class ClassroomRaidSim {
         this._lastBlast(target);
       } else if (this.isBattleRoyale()) {
         target.eliminated = true;
-        target.guessLeft = target.isBot ? 0 : GUESS_SEC;
         target.blitzTimer = 0;
         this._pushFall(target, attacker);
         target.placement = this.royaleAlive;
         this.royaleAlive = Math.max(0, this.royaleAlive - 1);
+        const canReturn = !target.isBot && !target.away && !target.comebackUsed && this.settings.quizEnabled
+          && this.royaleTotal >= COMEBACK.people && this.royaleAlive * 2 >= this.royaleTotal
+          && Math.min(this.worldWidth || WORLD_WIDTH, this.worldHeight || WORLD_HEIGHT) / 2 - TILE_SIZE - this.stormInset > COMEBACK.room;
+        target.comeback = canReturn ? COMEBACK.open : 0;
+        target.comebackUsed = target.comebackUsed || canReturn;
+        target.guessLeft = target.isBot || canReturn ? 0 : GUESS_SEC;
+        target.quizCooldown = 0; // 탈락하면 응원 퀴즈를 바로 풀 수 있다
         target.pendingShots = [];
         target.leap = null;
         target.dash = null;
@@ -5822,13 +5947,14 @@ class ClassroomRaidSim {
             placement: target.placement,
             total: this.royaleTotal,
             killerName: attacker ? attacker.name : '독구름',
+            comeback: canReturn,
             alive: this.royaleAlive
           });
         }
         if (this.royaleAlive === 3 && !this.royaleTop3Announced) {
           this.royaleTop3Announced = true;
           this.pushSfx('top3_sting');
-          this.showBanner('🔥 이제 3명 남았어요!', '#facc15', 2.5);
+          this.showBanner('🔥 3명 남았어요! 독구름이 빨라져요!', '#facc15', 2.5);
         }
         if (this.royaleAlive <= 1) this._queueEnd(1.7, () => this._endBattleRoyale(false));
         this._lastBlast(target);
@@ -6881,7 +7007,11 @@ class ClassroomRaidSim {
       if ((p.revealTimer || 0) > 0) row.rv = 1;
       if (p.animState) row.an = p.animState;
       if (p.powerStars) row.ps = p.powerStars;
-      if (p.eliminated) row.el = 1;
+      if (p.eliminated) {
+        row.el = 1;
+        if (isBR && p.placement) row.pc = p.placement;
+        if (isBR && (p.comeback > 0 || p.comebackQuiz)) row.cb = 1;
+      }
       if (p.stats.kills) row.kl = p.stats.kills;
 
       const pf = (p.hasteTimer > 0 ? 1 : 0) | (this._guard(p) ? 2 : 0) | (p.soakTimer > 0 ? 4 : 0) | (p.readyTimer > 0 || (p.lastReady && p.ammo >= 1 && p.ammo < 2 && this._card(p, 'lastshot')) || (p.twinCount === Cards.RULE.twinEvery - 1 && this._card(p, 'twin')) || this._moonReady(p) ? 8 : 0);

@@ -3288,7 +3288,7 @@ window.Starlight.MPRenderer = class MPRenderer {
       const { worldWidth, worldHeight, tileSize } = this.mapInfo;
       if (me) {
         const si = snap.si || 0;
-        if (si > 14) {
+        if (si > 14 && tileSize + si < Math.min(worldWidth, worldHeight) / 2) { // 다 닫히면 안전한 곳이 없다
           const edge = tileSize + si + 110;
           if (me.x < edge || me.x > worldWidth - edge || me.y < edge || me.y > worldHeight - edge) {
             targets.push({ x: worldWidth / 2, y: worldHeight / 2, color: '#a3e635', icon: '🛡️' });
@@ -3403,7 +3403,7 @@ window.Starlight.MPRenderer = class MPRenderer {
     ctx.strokeStyle = '#f2ab2e'; ctx.lineWidth = 2.4 * k; ctx.stroke();
     const sx = mw / worldWidth, sy = mh / worldHeight;
     if ((snap.si || 0) > 8) {
-      const ins = tileSize + snap.si;
+      const ins = Math.min(tileSize + snap.si, Math.min(worldWidth, worldHeight) / 2);
       ctx.strokeStyle = 'rgba(200, 150, 255, 0.95)'; ctx.lineWidth = 1.5;
       ctx.strokeRect(mx + ins * sx, my + ins * sy, Math.max(6, (worldWidth - ins * 2) * sx), Math.max(6, (worldHeight - ins * 2) * sy));
     }

@@ -215,6 +215,11 @@
 .hud .bt-next { padding: calc(6 * var(--u)) calc(16 * var(--u)) calc(7 * var(--u)); font-size: calc(16 * var(--u)); color: #fff; background: linear-gradient(180deg, #ffb347, #f76707); border: calc(3 * var(--u)) solid var(--ink); border-radius: calc(9 * var(--u)); box-shadow: inset 0 calc(2 * var(--u)) 0 rgba(255, 255, 255, 0.55), 0 calc(4 * var(--u)) 0 var(--ink); }
 .hud .bt-next:active { transform: translateY(calc(3 * var(--u))); box-shadow: inset 0 calc(2 * var(--u)) 0 rgba(255, 255, 255, 0.55), 0 calc(1 * var(--u)) 0 var(--ink); }
 
+/* 탈락한 뒤의 응원 퀴즈 */
+.hud .bt-cheer { display: inline-flex; align-items: center; gap: calc(7 * var(--u)); background: linear-gradient(180deg, #4fd0b4, #0d7a5b); }
+.hud .bt-cheer.hidden { display: none; }
+.hud .bt-cheer:disabled { filter: grayscale(0.7) brightness(0.8); cursor: default; }
+
 /* 쇼다운 탈락 뒤 우승할 친구 맞히기 */
 .guess-box { padding: calc(9 * var(--u)) calc(14 * var(--u)) calc(12 * var(--u)); max-width: 96vw; border-radius: calc(12 * var(--u)); background: linear-gradient(180deg, var(--slate1), var(--slate2)); border: calc(3 * var(--u)) solid var(--ink); box-shadow: inset 0 0 0 calc(2.5 * var(--u)) var(--gold2), 0 calc(4 * var(--u)) 0 var(--ink); pointer-events: auto; }
 .guess-box.hidden { display: none; }
