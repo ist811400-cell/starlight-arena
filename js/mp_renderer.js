@@ -1072,7 +1072,7 @@ window.Starlight.MPRenderer = class MPRenderer {
         this.fallen.push({
           x, y, tx: x + (ev.tx - ev.x), ty: y + (ev.ty - ev.y),
           charId: ev.ch, radius: window.Starlight.getCharacterById(ev.ch).radius,
-          dir: ev.d || (facingLeft ? 1 : -1), facingLeft, t: 0, dur: window.Starlight.FX.fallDur(), landed: false
+          dm: ev.dm, dir: ev.d || (facingLeft ? 1 : -1), facingLeft, t: 0, dur: window.Starlight.FX.fallDur(), landed: false
         });
         if (this.fallen.length > 12) this.fallen.shift();
         if (!this.spectateMode && ev.pid === this.myPlayerId) {
@@ -1755,7 +1755,7 @@ window.Starlight.MPRenderer = class MPRenderer {
           this._spawnParticle(fl.tx, fl.ty + 12, (Math.random() - 0.5) * 130, (Math.random() - 0.5) * 50, 'rgba(248,250,252,0.85)', 5 + Math.random() * 3, 0.36, 'dust');
         }
       }
-      drawables.push({ y: fl.y, fn: () => window.Starlight.FX.drawFallenActor(ctx, fl, this.time) });
+      drawables.push({ y: fl.y, fn: () => (fl.dm ? this._drawFallenDummy(ctx, fl) : window.Starlight.FX.drawFallenActor(ctx, fl, this.time)) });
     }
     this.fallen = this.fallen.filter((fl) => fl.t < fl.dur);
     for (const [id, si] of this.spawnIns) {
@@ -1865,7 +1865,10 @@ window.Starlight.MPRenderer = class MPRenderer {
     }
     if (this.bossSay) window.Starlight.FX.drawSuperCallout(ctx, this.width, this.height, this.bossSay, this._myScreenPos());
     if (this.superCallout && window.Starlight.FX) {
+      ctx.save();
+      if (this.mapInfo.practice) ctx.translate(this._edgePad().left - 20, 0); // 연습장에서는 안내판에 가리지 않게
       window.Starlight.FX.drawSuperCallout(ctx, this.width, this.height, this.superCallout, this._myScreenPos());
+      ctx.restore();
     }
     if (this.superTotal) window.Starlight.FX.drawSuperTotal(ctx, this.width, this.height, this.superTotal);
     if (isTeam && meRow && meRow.el && meRow.rs && this.myFallHold < 0.8) this._drawRespawnNotice(ctx, meRow);
@@ -2376,6 +2379,46 @@ window.Starlight.MPRenderer = class MPRenderer {
     return false;
   }
 
+  // 연습장의 허수아비. (0, 0)이 말뚝의 밑동이다
+  _drawDummy(ctx, flash) {
+    if (!this._dummyArt) this._dummyArt = [false, true].map((white) => {
+      const cv = document.createElement('canvas');
+      cv.width = 240; cv.height = 280;
+      const c = cv.getContext('2d');
+      c.scale(2, 2); c.translate(60, 132);
+      c.lineJoin = c.lineCap = 'round'; c.strokeStyle = '#2a2136'; c.lineWidth = 3.4;
+      const shape = (fill, draw) => { c.beginPath(); draw(); c.closePath(); c.fillStyle = fill; c.fill(); c.stroke(); };
+      const straw = (x, y, dir) => shape('#ffd766', () => { c.moveTo(x, y - 6); for (let i = 0; i < 4; i++) { c.lineTo(x + dir * 14, y - 9 + i * 6); c.lineTo(x + dir * 8, y - 6 + i * 6); } c.lineTo(x, y + 7); });
+      shape('#a8743f', () => c.rect(-5, -40, 10, 40)); // 말뚝
+      shape('#a8743f', () => c.rect(-42, -66, 84, 9)); // 가로대
+      straw(-40, -62, -1); straw(40, -62, 1);
+      shape('#e2574c', () => { c.moveTo(-36, -72); c.lineTo(36, -72); c.lineTo(36, -53); c.lineTo(21, -52); c.lineTo(23, -24); c.lineTo(-23, -24); c.lineTo(-21, -52); c.lineTo(-36, -53); }); // 윗옷
+      shape('#ffd766', () => { c.moveTo(-21, -25); for (let i = 0; i < 6; i++) { c.lineTo(-17 + i * 7, -13); c.lineTo(-14 + i * 7, -21); } c.lineTo(21, -25); });
+      for (const [q, col] of [[14, '#fff6dc'], [9, '#ff8a2a'], [4, '#fff6dc']]) { c.beginPath(); c.arc(0, -47, q, 0, 7); c.fillStyle = col; c.fill(); c.lineWidth = 2; c.stroke(); } // 과녁
+      c.lineWidth = 3.4;
+      shape('#f0d9a4', () => c.ellipse(0, -89, 20, 18, 0, 0, 7)); // 머리
+      c.fillStyle = '#2a2136';
+      for (const x of [-7, 7]) { c.beginPath(); c.arc(x, -90, 3, 0, 7); c.fill(); }
+      c.lineWidth = 2.4; c.beginPath(); c.arc(0, -86, 7, 0.3, Math.PI - 0.3); c.stroke();
+      c.lineWidth = 3.4;
+      shape('#e0a63f', () => c.ellipse(0, -102, 32, 7, 0, 0, 7)); // 밀짚모자
+      shape('#f2c14e', () => { c.moveTo(-18, -104); c.quadraticCurveTo(-13, -126, 0, -126); c.quadraticCurveTo(13, -126, 18, -104); });
+      if (white) { c.globalCompositeOperation = 'source-in'; c.fillStyle = '#fff'; c.fillRect(-60, -132, 120, 140); }
+      return cv;
+    });
+    ctx.drawImage(this._dummyArt[flash ? 1 : 0], -54, -118.800, 108, 126);
+  }
+
+  _drawFallenDummy(ctx, fl) {
+    const k = Math.min(1, fl.t / 0.35);
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, (fl.dur - fl.t) / 0.4));
+    ctx.translate(fl.x + (fl.tx - fl.x) * k, fl.y + (fl.ty - fl.y) * k + fl.radius);
+    ctx.rotate(fl.dir * k * k * 1.45);
+    this._drawDummy(ctx, false);
+    ctx.restore();
+  }
+
   _drawPlayer(ctx, p, ip, isDeg, isBR = false) {
     const ch = window.Starlight.getCharacterById(p.ch);
     const Sprites = window.Starlight.Sprites;
@@ -2482,7 +2525,13 @@ window.Starlight.MPRenderer = class MPRenderer {
       ctx.restore();
     }
 
-    if (sheet) {
+    if (p.dm) {
+      ctx.save();
+      ctx.translate(0, r);
+      ctx.rotate((ip.flinchX || 0) * 0.03 + Math.sin(this.time * 2 + (ip.phaseSeed || 0)) * 0.02);
+      this._drawDummy(ctx, isHitFlash);
+      ctx.restore();
+    } else if (sheet) {
       const size = r * 3.45;
       ctx.save();
       ctx.translate(act.offsetX, act.offsetY);
@@ -2552,7 +2601,7 @@ window.Starlight.MPRenderer = class MPRenderer {
       ctx.globalAlpha = bushAlpha * (isOtherAlly ? (teamCol ? 0.88 : 0.92) : (this.spectateMode ? 0.9 : 1));
       const barW = isMe ? 58 : (isOtherAlly ? 40 : 50);
       const barH = isMe ? 9.5 : (isOtherAlly ? 6.5 : 8);
-      const barY = -r - 32 - z;
+      const barY = -r - (p.dm ? 82 : 32) - z; // 허수아비는 모자 위에
       ctx.textAlign = 'center';
       this._text(ctx, p.n, 0, barY - 5, isMe ? '900 13.5px ' + GF : (isOtherAlly ? '700 12px sans-serif' : '700 11px sans-serif'),
         isMe ? '#fef08a' : ((teamCol ? p.tm === 2 : isRival) ? '#fecdd3' : '#e0f2fe'), 'rgba(15, 23, 42, 0.92)', isMe ? 4 : 2.6);
@@ -3313,7 +3362,7 @@ window.Starlight.MPRenderer = class MPRenderer {
     const k = this._uiScale();
     const boards = this.width > 700 && this.height > 460;
     const raid = !this.mapInfo.mode || this.mapInfo.mode === 'boss_raid';
-    return { left: boards && raid ? 140 * k : 0, right: this.width >= 560 ? 128 * k : 0, top: 34 * k, bottom: 72 * k };
+    return { left: this.mapInfo.practice ? 345 * k : boards && raid ? 140 * k : 0, right: this.width >= 560 ? 128 * k : 0, top: 34 * k, bottom: 72 * k };
   }
 
   // 화면 크기에 따른 배율. css/battle.css의 --u와 같은 값이다

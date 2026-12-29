@@ -120,6 +120,7 @@
     </section>
 
     <div class="sl-keys sl-ink" aria-label="조작 방법">
+      <button id="btn-practice" class="sl-practice sl-ink"><svg class="sl-ico" aria-hidden="true"><use href="#i-shot"/></svg><span>조작 연습하기</span></button>
       <div class="sl-key mouse"><svg viewBox="0 0 84 56"><g fill="#f5efe2" stroke="#2a2136" stroke-width="3"><rect x="29" y="2" width="26" height="25" rx="5"/><rect x="1.5" y="29" width="26" height="25" rx="5"/><rect x="29" y="29" width="26" height="25" rx="5"/><rect x="56.5" y="29" width="26" height="25" rx="5"/></g><g font-size="15" font-weight="900" fill="#3a2558" text-anchor="middle" style="text-shadow:none"><text x="42" y="20">W</text><text x="14.5" y="47">A</text><text x="42" y="47">S</text><text x="69.5" y="47">D</text></g></svg>이동</div>
       <div class="sl-key mouse"><svg viewBox="0 0 84 56"><g fill="#f5efe2" stroke="#2a2136" stroke-width="3"><rect x="29" y="2" width="26" height="25" rx="5"/><rect x="1.5" y="29" width="26" height="25" rx="5"/><rect x="29" y="29" width="26" height="25" rx="5"/><rect x="56.5" y="29" width="26" height="25" rx="5"/></g><path d="M36 17l6-6 6 6M18 36l-6 6 6 6M36 39l6 6 6-6M67 36l6 6-6 6" fill="none" stroke="#3a2558" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>공격</div>
       <div class="sl-key mouse"><svg viewBox="0 0 34 56"><rect x="2" y="24" width="30" height="28" rx="6" fill="#f5efe2" stroke="#2a2136" stroke-width="3"/><text x="17" y="44" font-size="16" font-weight="900" fill="#3a2558" text-anchor="middle" style="text-shadow:none">J</text></svg>자동</div>
@@ -247,6 +248,17 @@
         <button id="btn-touch-super" class="touch-circle-btn touch-super" aria-label="궁극기" disabled><svg class="sl-ico" aria-hidden="true"><use href="#i-super"/></svg></button>
       </div>
     </div>
+
+    <!-- 대기실의 조작 연습장 안내 (js/practice.js) -->
+    <section id="practice-guide" class="pg bt-panel hidden" aria-label="조작 연습">
+      <div id="pg-now" class="pg-now" role="status"></div>
+      <ol id="pg-list" class="pg-list"></ol>
+      <p id="pg-note" class="pg-note"></p>
+      <div class="pg-btns">
+        <button id="pg-again" class="bt-next hidden">처음부터 다시</button>
+        <button id="pg-exit" class="bt-next">대기실로</button>
+      </div>
+    </section>
   </div>
 
   <!-- 2-B. K.O.!! 0.9초 중앙 펀치-인 배너 오버레이 -->
@@ -405,6 +417,7 @@
   <script src="js/card_scene.js"></script>
   <script src="js/net_unpack.js"></script>
   <script src="js/auto_aim.js"></script>
+  <script src="js/practice.js"></script>
   <script src="js/mp_client.js"></script>
 </body>
 </html>

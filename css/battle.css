@@ -28,6 +28,39 @@
 .hud .sl-round { width: calc(42 * var(--u)); height: calc(42 * var(--u)); font-size: calc(24 * var(--u)) !important; margin: calc(7 * var(--u)) calc(7 * var(--u)) 0; box-shadow: 0 0 0 calc(2.5 * var(--u)) var(--ink), 0 0 0 calc(5 * var(--u)) var(--gold2), 0 0 0 calc(7.5 * var(--u)) var(--ink), 0 calc(4 * var(--u)) 0 calc(6.5 * var(--u)) var(--ink); }
 .hud .sl-round:active { box-shadow: 0 0 0 calc(2.5 * var(--u)) var(--ink), 0 0 0 calc(5 * var(--u)) var(--gold2), 0 0 0 calc(7.5 * var(--u)) var(--ink), 0 calc(1 * var(--u)) 0 calc(6.5 * var(--u)) var(--ink); }
 
+/* 대기실의 조작 연습장 (js/practice.js) */
+.hud.practice .bt-board, .hud.practice .rank-side, .hud.practice .bt-quiz { display: none !important; }
+.pg { position: absolute; left: calc(14 * var(--u)); top: calc(12 * var(--u)); width: calc(318 * var(--u)); padding: calc(14 * var(--u)); text-align: center; z-index: 13; }
+.pg p, .pg h2, .pg ol { margin: 0; padding: 0; }
+.pg-now { min-height: calc(268 * var(--u)); display: flex; flex-direction: column; align-items: center; }
+.pg-now.all { min-height: 0; padding: calc(8 * var(--u)) 0; }
+.pg-no { font-size: calc(15 * var(--u)); font-weight: 900; color: var(--gold1); }
+.pg h2 { font-size: calc(28 * var(--u)); line-height: 1.25; }
+.pg-keys { display: flex; justify-content: center; align-items: center; flex: 1; gap: calc(8 * var(--u)); padding: calc(6 * var(--u)) 0 calc(12 * var(--u)); }
+.pg-keys.pad { display: grid; grid-template-columns: repeat(3, auto); }
+.pg-keys.pad .pg-key:first-child { grid-column: 2; }
+.pg-keys.pad .pg-key:nth-child(2) { grid-column: 1; }
+.pg-key { position: relative; min-width: calc(76 * var(--u)); height: calc(66 * var(--u)); padding: 0 calc(20 * var(--u)); display: grid; place-items: center; font-family: inherit; font-size: calc(36 * var(--u)); font-weight: 900; line-height: 1; color: var(--ink); background: linear-gradient(180deg, #fffaf0, #e6dcc6); border: calc(3 * var(--u)) solid var(--ink); border-radius: calc(11 * var(--u)); box-shadow: 0 calc(7 * var(--u)) 0 #a89c86, 0 calc(10 * var(--u)) 0 var(--ink); }
+.pad .pg-key { padding: 0; }
+.pg-key.ok { background: linear-gradient(180deg, #a5f7cd, #35cf88); box-shadow: 0 calc(7 * var(--u)) 0 #14905a, 0 calc(10 * var(--u)) 0 var(--ink); }
+.pg-key.ok::after { content: '✓'; position: absolute; right: calc(-8 * var(--u)); top: calc(-10 * var(--u)); width: calc(24 * var(--u)); height: calc(24 * var(--u)); display: grid; place-items: center; font-size: calc(16 * var(--u)); color: #fff; background: #0b8f58; border: calc(2 * var(--u)) solid var(--ink); border-radius: 50%; }
+.pg-key.down { transform: translateY(calc(6 * var(--u))); box-shadow: 0 calc(1 * var(--u)) 0 #a89c86, 0 calc(4 * var(--u)) 0 var(--ink); }
+.pg-tip { font-size: calc(17 * var(--u)); font-weight: 700; line-height: 1.35; word-break: keep-all; }
+.pg-now.good h2 { color: #8dffc4; }
+.pg-list { list-style: none; margin: calc(10 * var(--u)) 0 !important; display: grid; gap: calc(3 * var(--u)); }
+.pg-list li { display: flex; align-items: center; gap: calc(8 * var(--u)); padding: calc(2 * var(--u)) calc(9 * var(--u)); font-size: calc(15 * var(--u)); font-weight: 700; border-radius: calc(7 * var(--u)); color: #c9cbee; }
+.pg-list b { flex: none; width: calc(88 * var(--u)); text-align: left; white-space: nowrap; }
+.pg-list li::after { content: ''; margin-left: auto; }
+.pg-list li.now { background: rgba(255, 224, 138, 0.2); color: #fff; }
+.pg-list li.ok { color: #8dffc4; }
+.pg-list li.ok::after { content: '✓'; font-weight: 900; }
+.pg-note { font-size: calc(14 * var(--u)); font-weight: 700; color: var(--gold1); word-break: keep-all; }
+.pg-btns { display: flex; justify-content: center; gap: calc(8 * var(--u)); margin-top: calc(9 * var(--u)); }
+.pg button { pointer-events: auto; }
+/* 손가락으로 할 때는 조이스틱을 가리지 않게 목록을 뺀다 */
+.hud.touch .pg-list { display: none; }
+.hud.touch .pg-now { min-height: calc(190 * var(--u)); }
+
 /* 가운데 위 점수판 */
 .bt-board { display: flex; align-items: center; position: relative; }
 .bt-boss { width: calc(560 * var(--u)); max-width: 62vw; padding: calc(8 * var(--u)) calc(16 * var(--u)) calc(11 * var(--u)) calc(70 * var(--u)); margin-left: calc(22 * var(--u)); }

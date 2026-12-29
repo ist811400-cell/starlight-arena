@@ -13,7 +13,8 @@ const PORT = Number(process.env.PORT) || 3000;
 const TEACHER_PIN = String(process.env.TEACHER_PIN || '1111').trim();
 const ROOT_DIR = path.resolve(__dirname);
 
-const ALLOWED_ROOT_FILES = new Set(['/play.html', '/teacher.html', '/index.html', '/favicon.ico']);
+// 전투 계산 파일은 대기실의 연습장(js/practice.js)이 받아 간다. 퀴즈 정답 같은 비밀은 들어 있지 않다. 다른 server/ 파일은 계속 막는다
+const ALLOWED_ROOT_FILES = new Set(['/play.html', '/teacher.html', '/index.html', '/favicon.ico', '/server/raid_sim.js']);
 const ALLOWED_PREFIXES = ['/js/', '/css/', '/assets/'];
 
 const MIME = {
@@ -170,7 +171,7 @@ const httpServer = http.createServer(async (req, res) => {
   let cleanUrl = urlPath === '/' ? '/play.html' : urlPath;
   if (cleanUrl === '/teacher') cleanUrl = '/teacher.html';
 
-  // 보안 화이트리스트: /server/*, /render.yaml, /server.js, .git 등 서버·설정 파일 외부 열람 원천 차단!
+  // 보안 화이트리스트: /server/*(raid_sim.js 제외), /render.yaml, /server.js, .git 등 서버·설정 파일 외부 열람 원천 차단!
   if (!isAllowedStaticPath(cleanUrl)) {
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('404 Not Found');

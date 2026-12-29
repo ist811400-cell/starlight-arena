@@ -1,6 +1,6 @@
 // 별빛 아레나 — 학생용 16인+ 멀티플레이 클라이언트 컨트롤러
 (() => {
-  const { CHARACTERS, getCharacterById, Audio, MPRenderer, CardScene, AutoAim } = window.Starlight;
+  const { CHARACTERS, getCharacterById, Audio, MPRenderer, CardScene, AutoAim, Practice } = window.Starlight;
 
   const canvas = document.getElementById('game-canvas');
   const renderer = new MPRenderer(canvas, { spectateMode: false });
@@ -207,6 +207,7 @@
     pauseTitle: document.getElementById('stu-pause-title'),
     pauseSub: document.getElementById('stu-pause-sub'),
     btnKickedBack: document.getElementById('btn-stu-kicked-back'),
+    btnPractice: document.getElementById('btn-practice'),
     resModal: document.getElementById('stu-result-modal'),
     resIcon: document.getElementById('stu-res-icon'),
     resStage: document.getElementById('stu-res-stage'),
@@ -386,6 +387,7 @@
   let mySeat = ''; // 팀전 대기실에서 내가 앉은 팀 (팀전이 아니면 빈칸)
 
   function updateJoinUi() {
+    Practice.guide.setJoined(joined);
     const curName = el.nameInput.value.trim();
     const renaming = joined && (curName || '학생') !== sentName;
     el.btnJoin.classList.toggle('wait', !connected);
@@ -593,6 +595,7 @@
   }
 
   function enterGameUI() {
+    if (practice) { stopPractice(); changeScene(setupGameUI); return; }
     if (sceneJob && sceneJob.apply === setupGameUI) return;
     const fromOther = el.lobby.classList.contains('active') || !el.resModal.classList.contains('hidden');
     if (fromOther || sceneJob) changeScene(setupGameUI);
@@ -640,6 +643,7 @@
     input.usingTouch = next;
     input.byTouch = next;
     el.hud.classList.toggle('touch', next);
+    Practice.guide.setTouch(next);
     const showControls = next && el.spectateBar.classList.contains('hidden');
     el.touchJoy.classList.toggle('hidden', !showControls);
     el.touchActions.classList.toggle('hidden', !showControls);
@@ -673,7 +677,65 @@
     else changeScene(setupLobbyUI);
   }
 
+  // ===== 조작 연습장: 이 기기 안에서만 도는 경기 (js/practice.js) =====
+  let practice = null;    // 연습하는 중이면 { input, rename, stop, map }
+  let matchMap = null;    // 연습하는 동안 서버가 알려 준 경기 지도
+  let aimBefore = true;   // 연습하기 전의 자동 조준. 연습하며 끈 채로 경기에 들어가지 않게 되돌린다
+  async function openPractice() {
+    if (practice || sceneJob || el.btnPractice.disabled) return;
+    const label = el.btnPractice.querySelector('span');
+    el.btnPractice.disabled = true;
+    label.textContent = '준비하는 중...';
+    try {
+      const Sim = await Practice.load();
+      // 받는 사이에 경기가 시작됐으면 그만둔다
+      if (el.lobby.classList.contains('active') && !sceneJob && !CardScene.isOpen) changeScene(() => setupPractice(Sim));
+      label.textContent = '조작 연습하기';
+    } catch (e) {
+      console.error(e);
+      label.textContent = '다시 눌러 주세요';
+    }
+    el.btnPractice.disabled = false;
+  }
+  function setupPractice(Sim) {
+    if (!myId) myId = 'me';
+    matchMap = renderer.mapInfo;
+    aimBefore = autoAim;
+    practice = Practice.start({
+      Sim, id: myId, name: el.nameInput.value.trim(), charId: selectedCharId, pick: pickOf(selectedCharId),
+      onSnap: takeSnap, onFail: enterLobbyUI
+    });
+    freshArena(practice.map);
+    setupGameUI();
+    el.hud.classList.add('practice');
+    Practice.guide.open({ quiz: quizEnabled, touch: input.usingTouch, sound: () => { if (soundOn) Audio.playQuizCorrect(); } });
+    Practice.guide.setJoined(joined);
+  }
+  function stopPractice() {
+    practice.stop();
+    practice = null;
+    Practice.guide.close();
+    el.hud.classList.remove('practice');
+    freshArena(matchMap);
+    setAutoAim(aimBefore);
+  }
+  // 지도를 바꾸고, 앞 경기장에 남은 것을 모두 치운다
+  function freshArena(map) {
+    latestSnap = null;
+    clearHeldInputs();
+    shots = [];
+    gunReadyAt = 0;
+    AutoAim.reset();
+    renderer.myPlayerId = myId;
+    renderer.setMapInfo(map);
+    renderer.resetMatch();
+    renderer.pred = null;
+    renderer.interpPlayers.clear();
+    renderer.fallen = [];
+  }
+
   function setupLobbyUI() {
+    if (practice) stopPractice();
     el.hud.classList.add('hidden');
     el.pqModal.classList.add('hidden');
     el.gqModal.classList.add('hidden');
@@ -730,11 +792,35 @@
     });
   }
 
+  // 경기 장면 하나를 화면에 옮긴다 (서버가 보낸 것이거나, 연습장이 만든 것)
+  function takeSnap(msg) {
+    renderer.hydrateSnap(msg);
+    latestSnap = msg;
+    if (msg.rk) { lastRanks = msg.rk; renderRanks(); }
+    renderer.onSnapshot(msg, performance.now());
+    AutoAim.observe(msg, performance.now());
+    renderer.ingestEvents(msg.ev, !!msg.angDeg);
+    ackShots(msg.ev);
+    handleSfx(msg.ev);
+    robotSfx(msg.rb);
+    updateHudFromSnap(msg);
+  }
+
   function handleServerMsg(msg) {
+    // 연습하는 동안에는 경기 화면에 손대지 않는다. 입장한 학생이면 경기가 시작될 때 연습을 끝내고 들어간다
+    if (practice) {
+      if (msg.type === 'map_info') { matchMap = msg.map || matchMap; return; }
+      if (msg.type === 'return_lobby') return;
+      if (msg.type === 'match_started' || msg.type === 'boss_intro' || msg.type === 'snap') {
+        if (!joined) return;
+        enterGameUI();
+      }
+    }
     if (msg.type === 'welcome') {
       myId = msg.clientId;
       renderer.myPlayerId = myId;
-      renderer.setMapInfo(msg.map);
+      if (practice) { matchMap = msg.map; practice.rename(myId); }
+      else renderer.setMapInfo(msg.map);
       if (msg.lobby) applyLobbyState(msg.lobby);
       return;
     }
@@ -895,22 +981,13 @@
     }
 
     if (msg.type === 'snap') {
-      renderer.hydrateSnap(msg);
-      latestSnap = msg;
-      if (msg.rk) { lastRanks = msg.rk; renderRanks(); }
-      renderer.onSnapshot(msg, performance.now());
-      AutoAim.observe(msg, performance.now());
-      renderer.ingestEvents(msg.ev, !!msg.angDeg);
-      ackShots(msg.ev);
-      handleSfx(msg.ev);
-      robotSfx(msg.rb);
+      takeSnap(msg);
       if (joined && el.lobby.classList.contains('active') && (msg.st === 'boss_intro' || msg.st === 'playing' || msg.st === 'global_quiz')) {
         enterGameUI();
       }
       if (msg.st === 'playing' && !el.bossIntroModal.classList.contains('hidden')) {
         hideBossIntro();
       }
-      updateHudFromSnap(msg);
       return;
     }
 
@@ -1612,6 +1689,9 @@
     el.btnKickedBack.addEventListener('click', () => location.reload());
   }
 
+  el.btnPractice.addEventListener('click', () => { el.btnPractice.blur(); Audio.unlock(); Audio.playClick(); openPractice(); });
+  document.getElementById('pg-exit').addEventListener('click', () => { Audio.playClick(); enterLobbyUI(); });
+
   function toggleFullscreen(btn) {
     if (btn) btn.blur();
     try {
@@ -1831,7 +1911,7 @@
     arrow.tap = !arrow.sent && isPlayingLive();
     if (arrow.tap) sendInput();
   }
-  const isPlayingLive = () => joined && latestSnap && latestSnap.st === 'playing'
+  const isPlayingLive = () => (joined || practice) && latestSnap && latestSnap.st === 'playing'
     && !activePQ && !activeGQ && !CardScene.isOpen
     && (!el.passportModal || el.passportModal.classList.contains('hidden'))
     && el.lobby.classList.contains('hidden')
@@ -1867,7 +1947,7 @@
       e.preventDefault();
       if (!e.repeat) pressStart('space', true);
     } else if (e.code === 'KeyQ' && !e.repeat) {
-      send({ type: 'open_personal_quiz' });
+      if (!practice) send({ type: 'open_personal_quiz' });
     } else if (e.code === 'KeyJ') {
       input.fire = true; // 트랙패드를 누르며 움직이기 어려운 크롬북용 공격 키
       if (!e.repeat) sendInput();
@@ -2028,7 +2108,7 @@
 
   // 16.7Hz(60ms) 경량 정수 입력 전송 + 60fps 렌더 루프
   function sendInput() {
-    if (!joined || !latestSnap || latestSnap.st !== 'playing') return;
+    if (!(joined || practice) || !latestSnap || latestSnap.st !== 'playing') return;
     let kx = 0, ky = 0;
     if (keys.KeyW) ky -= 1;
     if (keys.KeyS) ky += 1;
@@ -2064,7 +2144,7 @@
 
     showShot(now, input.fire || arrowFire);
 
-    send({
+    (practice ? practice.input : send)({
       type: 'input',
       mx: input.mx,
       my: input.my,
