@@ -117,10 +117,9 @@
 
 .hud-banner { margin-top: calc(14 * var(--u)); background: linear-gradient(180deg, var(--slate1), var(--slate2)); border: calc(3 * var(--u)) solid var(--ink); outline-width: calc(2.5 * var(--u)); outline-offset: calc(-6 * var(--u)); border-radius: calc(10 * var(--u)); padding: calc(8 * var(--u)) calc(22 * var(--u)); font-size: calc(16 * var(--u)); max-width: min(calc(520 * var(--u)), 88vw); box-shadow: 0 calc(4 * var(--u)) 0 var(--ink); }
 
-/* 양옆 순위판과 팀전 공헌도 판 */
+/* 내 순위와 팀전 공헌도 판 */
 .hud .rank-side { gap: calc(8 * var(--u)); }
-.hud .rank-left { left: calc(14 * var(--u)); top: calc(16 * var(--u)); width: calc(188 * var(--u)); max-height: calc(var(--vh) - 36 * var(--u)); overflow-y: auto; scrollbar-width: none; }
-.hud .rank-right { right: calc(14 * var(--u)); top: calc(var(--mm, 204px) + 9 * var(--u)); width: calc(188 * var(--u)); max-height: calc(var(--vh) - var(--mm, 204px) - 22 * var(--u)); overflow-y: auto; scrollbar-width: none; }
+.hud .rank-right { right: calc(14 * var(--u)); top: calc(var(--mm, 204px) + 9 * var(--u)); width: calc(156 * var(--u)); max-height: calc(var(--vh) - var(--mm, 204px) - 22 * var(--u)); overflow-y: auto; scrollbar-width: none; }
 .hud.touch .rank-right { max-height: calc(var(--vh) - var(--mm, 204px) - 130 * var(--u)); }
 .hud-conn-banner { margin-top: calc(8 * var(--u)); padding: calc(6 * var(--u)) calc(18 * var(--u)); border-radius: calc(10 * var(--u)); background: linear-gradient(180deg, #fb7185, #be123c); color: #fff; font-size: calc(15 * var(--u)); font-weight: 900; border: calc(2.5 * var(--u)) solid var(--ink); box-shadow: 0 calc(3 * var(--u)) 0 var(--ink); }
 .hud-conn-banner.hidden { display: none; }
@@ -129,20 +128,14 @@
 .rank-title .sl-ico { font-size: calc(17 * var(--u)); }
 .hud .rank-row { font-size: calc(12.5 * var(--u)); gap: calc(4 * var(--u)); padding: calc(1.5 * var(--u)) calc(4 * var(--u)); border-radius: calc(5 * var(--u)); line-height: 1.3; }
 .hud .rank-row { margin-top: calc(2 * var(--u)); background: rgba(16, 16, 48, 0.34); }
-.hud .rank-row.me { background: linear-gradient(180deg, #ffe58a, #ffbe3d); color: #3a2558; box-shadow: 0 0 0 calc(2 * var(--u)) var(--ink), 0 0 0 calc(3.5 * var(--u)) #fff3c4; margin-block: calc(5 * var(--u)) calc(4 * var(--u)); }
 .rank-no { width: calc(18 * var(--u)); height: calc(18 * var(--u)); line-height: calc(18 * var(--u)); font-size: calc(11.5 * var(--u)); border-radius: 50%; }
-/* 터치 기기는 오른쪽 아래에 공격 단추가 있어 줄을 낮춘다 */
-.hud.touch .rank-right .rank-row { margin-top: calc(1 * var(--u)); padding-block: 0; }
-.hud.touch .rank-right .rank-row.me { margin-block: calc(3 * var(--u)); }
-.hud.touch .rank-right .rank-no { transform: scale(0.86); }
-.hud.touch .rank-right .rank-face { width: calc(18 * var(--u)); height: calc(18 * var(--u)); }
 /* 1~3등 메달 */
-.rank-no.m1, .rank-no.m2, .rank-no.m3 { color: #3a2558; box-shadow: 0 0 0 calc(1.5 * var(--u)) var(--ink), inset 0 calc(-2 * var(--u)) 0 rgba(58, 37, 88, 0.28), inset 0 calc(1.5 * var(--u)) 0 rgba(255, 255, 255, 0.75); }
-.rank-no.m1 { background: #ffd23f; }
-.rank-no.m2 { background: #d3dbea; }
-.rank-no.m3 { background: #e79a5c; }
-.rank-face { flex: none; width: calc(24 * var(--u)); height: calc(24 * var(--u)); border-radius: 50%; overflow: hidden; background: radial-gradient(circle at 50% 35%, #8ecbff, #3b62c4 80%); box-shadow: 0 0 0 calc(1.5 * var(--u)) var(--ink); }
-.rank-face img { display: block; width: 150%; margin: 4% 0 0 -25%; }
+.hud .rank-row .sl-ico { flex: none; font-size: calc(17 * var(--u)); }
+.rank-pos { flex: none; min-width: calc(30 * var(--u)); padding: 0 calc(4 * var(--u)); border-radius: calc(9 * var(--u)); text-align: center; color: #fff; }
+.rank-pos.m1, .rank-pos.m2, .rank-pos.m3 { color: #3a2558; box-shadow: 0 0 0 calc(1.5 * var(--u)) var(--ink), inset 0 calc(-2 * var(--u)) 0 rgba(58, 37, 88, 0.28), inset 0 calc(1.5 * var(--u)) 0 rgba(255, 255, 255, 0.75); }
+.rank-pos.m1 { background: #ffd23f; }
+.rank-pos.m2 { background: #d3dbea; }
+.rank-pos.m3 { background: #e79a5c; }
 .rank-empty { font-size: calc(12 * var(--u)); padding: 0 calc(5 * var(--u)); color: #d5d3f5; }
 .tc-sum { display: grid; gap: calc(3 * var(--u)); }
 .tc-line { display: grid; grid-template-columns: 1fr calc(17 * var(--u)) 1fr; align-items: center; column-gap: calc(5 * var(--u)); font-size: calc(12.5 * var(--u)); font-weight: 900; line-height: 1.25; }
@@ -151,8 +144,6 @@
 .tc-line .r { color: #ffc1c8; }
 .tc-bar { grid-column: 1 / -1; height: calc(6 * var(--u)); border-radius: calc(3 * var(--u)); overflow: hidden; background: #ff6a74; border: calc(1 * var(--u)) solid var(--ink); }
 .tc-bar i { display: block; height: 100%; background: #4aa8f5; border-right: calc(1.5 * var(--u)) solid var(--ink); }
-.tc-card .rank-title { margin-top: calc(5 * var(--u)); }
-.tc-card .rank-title:first-child { margin-top: 0; }
 
 /* 보스가 말하며 오른쪽에서 등장하는 동안에는 순위판(교사 화면은 중계판)을 숨긴다 */
 .rank-right, .th-live { transition: opacity 0.15s; }
@@ -200,6 +191,13 @@
 .bt-quiz.chance.ready .g-ring { transform-origin: 50% 100%; animation: bt-chance 0.42s ease-in-out infinite alternate; }
 .bt-quiz.chance.ready .g-ring::before { background: radial-gradient(circle at 50% 32%, #ffd257, #e0361f 72%); }
 .bt-quiz.chance .g-name { color: #ffe27a; }
+/* 퀴즈를 풀면 좋은 점을 가끔 알려 주는 말풍선. 눌러서 쏘는 데 걸리지 않게 마우스를 받지 않는다 */
+.quiz-tip { position: absolute; left: calc(4 * var(--u)); bottom: calc(100% + 13 * var(--u)); display: flex; flex-direction: column; align-items: flex-start; padding: calc(7 * var(--u)) calc(14 * var(--u)) calc(8 * var(--u)); text-align: left; white-space: nowrap; color: var(--ink); background: var(--cream1); border: calc(3 * var(--u)) solid var(--ink); border-radius: calc(12 * var(--u)); box-shadow: 0 calc(4 * var(--u)) 0 var(--ink); pointer-events: none; animation: tip-in 0.22s ease-out; }
+.quiz-tip.hidden { display: none; }
+.quiz-tip small { font-size: calc(14 * var(--u)); font-weight: 700; color: #6a5a4a; }
+.quiz-tip b { font-size: calc(19 * var(--u)); line-height: 1.25; color: #0b6b4f; }
+.quiz-tip::after { content: ''; position: absolute; left: calc(32 * var(--u)); bottom: calc(-10 * var(--u)); width: calc(14 * var(--u)); height: calc(14 * var(--u)); background: var(--cream1); border: solid var(--ink); border-width: 0 calc(3 * var(--u)) calc(3 * var(--u)) 0; transform: rotate(45deg); }
+@keyframes tip-in { from { opacity: 0; transform: translateY(calc(8 * var(--u))); } }
 @keyframes bt-chance { from { transform: scale(1.12); } to { transform: scale(1.34); } }
 
 .hud .hud-buff-bar { gap: calc(8 * var(--u)); bottom: calc(100% + 12 * var(--u)); }

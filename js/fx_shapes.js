@@ -143,8 +143,8 @@ window.Starlight.FX = (() => {
     ctx.save();
     ctx.globalAlpha = a;
     if (isDanger) softDisc(ctx, x, y, r * 1.12, '225, 29, 72', 0.62 + Math.sin(time * 7.5) * 0.1);
-    else softDisc(ctx, x, y, r * 1.06, heal ? '34, 197, 94' : '16, 20, 52', heal ? 0.26 : 0.2);
-    drawZonePicture(ctx, z, time, z.simplified ? 0.5 : 0.95);
+    else softDisc(ctx, x, y, r * 1.06, heal ? '34, 197, 94' : '16, 20, 52', (heal ? 0.26 : 0.2) * (z.fade || 1));
+    drawZonePicture(ctx, z, time, z.fade || (z.simplified ? 0.5 : 0.95)); // fade: 함께하기의 학생 화면에서 정한 진하기
     if (isDanger) {
       const b = kind === 'paint' ? ['⚠️ 적 페인트', 'rgba(69, 10, 10, 0.9)', '#fde047'] : ZONE_BADGE[hazardStyle(z)];
       drawBadge(ctx, x, y, b[0], b[1], b[2], '#fef08a');

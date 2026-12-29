@@ -482,12 +482,10 @@
 
 /* 보스전 학생 화면 양쪽의 딜·힐량·구조 순위 */
 .rank-side { position: fixed; width: 172px; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
-.rank-left { left: 14px; top: 84px; }
 .rank-right { right: 14px; top: 214px; width: 156px; }
 .rank-card { background: rgba(15, 23, 42, 0.74); border: 2px solid rgba(255, 255, 255, 0.2); border-radius: 12px; padding: 6px 7px; }
 .rank-title { font-size: 12.5px; font-weight: 900; color: #fef08a; margin: 0 2px 4px; }
 .rank-row { display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; color: #f1f5f9; padding: 2px 5px; border-radius: 7px; }
-.rank-row.me { background: #fde047; color: #0f172a; }
 .rank-no { flex: none; width: 15px; font-weight: 900; text-align: center; }
 .rank-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rank-val { flex: none; font-weight: 900; font-variant-numeric: tabular-nums; }

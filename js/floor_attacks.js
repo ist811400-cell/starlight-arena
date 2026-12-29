@@ -19,35 +19,35 @@
   // power: 보스 피해에 곱하는 값, rest: 공격 사이 쉬는 시간에 곱하는 값, more: 한꺼번에 떨어지는 동그라미를 더하거나 빼는 수
   // overlap: 탄환 고리나 바닥 공격과 함께 학생 자리에 떨어뜨리는 동그라미 수(16명 기준, 인원에 맞춰 늘고 준다), save: 처음 갇혔을 때 구조에 걸리는 시간(초)
   // warn: 동그라미, 바닥 공격, 돌진의 예고 시간에 곱하는 값(크면 피하기 쉽다)
-  // quiz, hp: 퀴즈를 켜고 할 때 보스 피해와 체력에 더 곱하는 값. 정답률 75%로 퀴즈를 풀며 1단계부터 이어서 할 때 고르게 어려워지게 맞췄다
+  // quiz, hp: 퀴즈를 켜고 할 때 보스 피해와 체력에 더 곱하는 값. 퀴즈를 하나도 안 풀어도 이길 수 있고, 풀면 훨씬 쉬워지게 맞췄다
   // off: 퀴즈를 끄고 할 때 보스 피해에 곱하는 값(없으면 1)
   // charge: 돌진 예고만 따로 정할 때(없으면 warn과 같다), orbs: 보스 탄환이 끊기는 가장 긴 시간(초). 작을수록 자주 쏜다
   const LADDER = [
-    { power: 1.3, rest: 0.7, more: 0, overlap: 5, save: 4, warn: 0.92, orbs: 4, quiz: 1.21, hp: 1.55 },
-    { power: 1.12, rest: 0.6, more: 0, overlap: 5, warn: 0.78, charge: 0.85, orbs: 3.8, quiz: 1.28, off: 0.9, hp: 2.07 },
-    { power: 1.2, rest: 0.6, more: 0, overlap: 3, warn: 0.78, charge: 0.92, orbs: 3.7, quiz: 1.2, off: 0.82, hp: 1.98 },
-    { power: 1.02, rest: 0.66, more: 2, overlap: 5, warn: 1.04, orbs: 3.6, quiz: 1.78, hp: 1.88 },
-    { power: 0.93, rest: 0.79, more: -1, overlap: 5, warn: 1.04, orbs: 3.5, quiz: 2.17, hp: 2.03 },
-    { power: 0.82, rest: 0.79, more: 1, overlap: 5, warn: 0.97, orbs: 3.4, quiz: 1.69, hp: 2.31 }
+    { power: 1.3, rest: 0.7, more: 0, overlap: 3, save: 4, warn: 1.05, orbs: 4, quiz: 1, hp: 1.5 },
+    { power: 1.12, rest: 0.6, more: 0, overlap: 3, warn: 1, orbs: 3.8, quiz: 1, off: 0.9, hp: 1.85 },
+    { power: 1.2, rest: 0.6, more: 0, overlap: 3, warn: 1, orbs: 3.7, quiz: 0.92, off: 0.82, hp: 1.65 },
+    { power: 1.02, rest: 0.66, more: 1, overlap: 3, warn: 1.1, orbs: 3.6, quiz: 1.3, hp: 1.7 },
+    { power: 0.93, rest: 0.79, more: -1, overlap: 3, warn: 1.1, orbs: 3.5, quiz: 1.5, hp: 1.8 },
+    { power: 0.82, rest: 0.79, more: 1, overlap: 3, warn: 1.08, orbs: 3.4, quiz: 1.2, hp: 1.75 }
   ];
   const ladderOf = (stage) => LADDER[Math.min(LADDER.length, Math.max(1, stage || 1)) - 1];
 
   // reach: 보스에서 닿는 거리, turns: 모양이 바뀌는 가짓수, beats: 1페이즈와 2페이즈부터의 박자 수, power: 강한 공격(heavyDamage)에 곱하는 값
   const KINDS = {
-    slime:  { banner: '🌊 물결 고리! 안 빨간 고리로 옮겨요!', reach: 500, turns: 2, beats: [2, 3], power: 1.0, band: 100 },
-    storm:  { banner: '⚡ 번개 줄무늬! 옆 칸으로 옮겨요!', reach: 468, turns: 2, beats: [2, 3], power: 1.1, band: 104 },
-    lava:   { banner: '🌋 등딱지 벌집! 안 빨간 칸으로 옮겨요!', reach: 470, turns: 3, beats: [3, 4], power: 1.15, cell: 64 },
-    frost:  { banner: '❄️ 얼음 부채꼴! 옆 조각으로 옮겨요!', reach: 460, turns: 2, beats: [2, 3], power: 0.6, slices: 12 },
-    dragon: { banner: '🌌 은하 소용돌이! 도는 쪽을 보고 피해요!', reach: 480, turns: 4, beats: [3, 4], power: 0.85, arms: 3, twist: 230, duty: 0.45 },
+    slime:  { banner: '🌊 물결 고리! 안 빨간 곳으로!', reach: 500, turns: 2, beats: [2, 3], power: 1.0, band: 100 },
+    storm:  { banner: '⚡ 번개 줄무늬! 옆 칸으로!', reach: 468, turns: 2, beats: [2, 3], power: 1.1, band: 104 },
+    lava:   { banner: '🌋 벌집! 안 빨간 칸으로!', reach: 470, turns: 3, beats: [3, 4], power: 1.15, cell: 64 },
+    frost:  { banner: '❄️ 얼음 부채꼴! 옆 조각으로!', reach: 460, turns: 2, beats: [2, 3], power: 0.6, slices: 12 },
+    dragon: { banner: '🌌 소용돌이! 안 빨간 곳으로!', reach: 480, turns: 4, beats: [3, 4], power: 0.85, arms: 3, twist: 230, duty: 0.45 },
     // 거신: 외친 말에 따라 보스 곁(0) 또는 먼 곳(1)이 위험하다. edge: 곁과 먼 곳의 경계
     giant:  {
-      lines: ['📢 「내 곁에 폭풍이 몰아친다!」 밖으로 나가요!', '📢 「저 멀리 벼락이 쏟아진다!」 보스 곁으로 붙어요!', '📢 「번개여, 땅을 갈라라!」 노란 줄 사이 빈칸으로 가요!', '📢 「폭풍아, 돌아라!」 화살표 쪽으로 함께 돌아요!'],
+      lines: ['📢 「내 곁에 폭풍!」 밖으로 나가요!', '📢 「저 멀리 벼락!」 보스 곁으로!', '📢 번개 줄! 빈칸으로 가요!', '📢 회전 번개! 화살표 쪽으로!'],
       // 회전 번개(3): 보스에서 뻗은 번개 줄기가 시곗바늘처럼 돈다. arms: 1페이즈와 2페이즈부터의 줄기 수, half: 줄기 폭의 절반, speed: 도는 빠르기(1초에 라디안), sec: 도는 시간, again: 같은 사람이 다시 맞기까지(초)
       spin: { arms: [2, 3], half: 34, speed: 0.62, sec: 5, again: 1.0, power: 1.0, warn: 1.5 },
       // 교차 번개(2): 경기장 전체에 번개 줄이 박자마다 다르게 깔린다. count: 1페이즈와 2페이즈부터의 줄 수, half: 줄 폭의 절반, near: 학생이 서 있는 자리를 지나는 줄 수, walk: 어디서든 이 거리(px) 안에 빈칸이 있다
       beams: { count: [6, 7], half: 46, near: 4, walk: 150, beats: [2, 3], power: 1.0, pace: 0.8, warn: 1.2, next: 1.0 },
       // 함께하기에서 사람이 많을수록 거신이 거세진다(crowdOf가 0일 때는 그대로). rush: 공격 사이 쉬는 시간이 줄어드는 비율, ring: 교차 번개가 칠 때 보스가 사방으로 쏘는 탄환 수, more: 늘어나는 줄 수, power: 교차 번개가 세지는 비율
-      crowd: { from: 12, full: 20, rush: 0.5, ring: 16, more: 3, power: 0.5 },
+      crowd: { from: 12, full: 20, rush: 0.5, ring: 10, more: 3, power: 0.5 },
       reach: 620, turns: 2, beats: [2, 2], power: 1.0, edge: 215, warn: 1.3, find: 312
     }
   };

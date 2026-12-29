@@ -190,7 +190,6 @@
     </div>
 
     <!-- 순위판: 보스전은 양쪽, 팀전 공헌도는 오른쪽 -->
-    <div id="stu-rank-left" class="rank-side rank-left hidden"></div>
     <div id="stu-rank-right" class="rank-side rank-right hidden"></div>
 
     <div class="hud-bottom">
@@ -224,6 +223,7 @@
         <button id="btn-stu-quiz" class="bt-gauge bt-quiz" aria-label="개인 퀴즈">
           <span class="g-ring"><svg class="sl-ico" aria-hidden="true"><use href="#i-book"/></svg><b id="stu-quiz-cd" class="g-val sl-ink">준비 중</b></span>
           <span class="g-name sl-ink"><span id="stu-quiz-name">퀴즈</span> <kbd class="g-key">Q</kbd></span>
+          <span id="stu-quiz-tip" class="quiz-tip hidden" aria-hidden="true"><small>퀴즈를 맞히면</small><b></b></span>
         </button>
 
         <button id="btn-stu-aim" class="bt-gauge bt-aim" aria-label="자동 조준 켜기/끄기" aria-pressed="true">

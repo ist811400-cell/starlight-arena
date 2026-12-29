@@ -285,14 +285,8 @@ window.Starlight.MPRenderer = class MPRenderer {
     return f;
   }
 
-  // 회복 숫자는 사람마다 하나만 띄우고, 잇달아 회복하면 그 숫자가 커진다. 남의 회복은 작고 흐리게 보인다
-  _healFloater(x, y, amount) {
-    let pid = null, best = 90;
-    for (const [id, ip] of this.interpPlayers) {
-      const d = Math.hypot(ip.x - x, ip.y - 20 - y);
-      if (d < best) { best = d; pid = id; }
-    }
-    if (!pid) return;
+  // 회복 숫자는 사람마다 하나만 띄우고, 잇달아 회복하면 그 숫자가 커진다. 내가 회복시킨 친구의 숫자는 작고 흐리게 보인다
+  _healFloater(pid, x, y, amount) {
     const mine = pid === this.myPlayerId;
     if (!this._healSeen(pid)) return;
     let f = this.floaters.find((o) => o.healOf === pid && o.life > 0);
@@ -325,7 +319,7 @@ window.Starlight.MPRenderer = class MPRenderer {
       const p = (snap.pl || []).find((o) => o.id === pid);
       if (p && this._isFoe(p)) return { a: 0.5, under: false };
     }
-    return { a: 0.3, under: true };
+    return { a: 0.18, under: true };
   }
 
   _flushBossDamageBuckets(dt) {
@@ -345,7 +339,7 @@ window.Starlight.MPRenderer = class MPRenderer {
       if (this._allyBossDmg.timer <= 0) {
         const a = this._allyBossDmg;
         this._spawnFloater(a.x, a.y - 6, `-${a.sum.toLocaleString()}`, '#cbd5e1', {
-          size: 13, isBig: false, isDmg: true, alphaMult: this.spectateMode ? 0.85 : 0.62
+          size: 13, isBig: false, isDmg: true, alphaMult: 0.85
         });
         a.sum = 0; a.timer = 0;
       }
@@ -797,9 +791,12 @@ window.Starlight.MPRenderer = class MPRenderer {
 
     for (const ev of events) {
       if (ev.k === 'flt') {
+        // o: 이 글자의 주인들. 학생 화면에는 나와 관련된 글자만 띄우고, 내 글자에서는 내 이름을 뺀다
+        if (ev.o && !this.spectateMode && !ev.o.includes(this.myPlayerId)) continue;
         const heal = /^\+(\d+)$/.exec(ev.t);
-        if (heal) this._healFloater(ev.x, ev.y, Number(heal[1]));
-        else this._spawnFloater(ev.x, ev.y, ev.t, ev.c || '#fff', { isBig: !!ev.bg });
+        if (heal && ev.o) { this._healFloater(ev.o[0], ev.x, ev.y, Number(heal[1])); continue; }
+        const mine = !this.spectateMode && this._cdSnap && (this._cdSnap.pl || []).find((p) => p.id === this.myPlayerId);
+        this._spawnFloater(ev.x, ev.y, mine ? ev.t.replace(` ${mine.n} `, ' ') : ev.t, ev.c || '#fff', { isBig: !!ev.bg });
       } else if (ev.k === 'cast') {
         if (this.spectateMode || ev.to !== this.myPlayerId) continue;
         if (!this._castRec || this._castRec.id !== ev.id) this._castRec = { id: ev.id, best: this.superBest };
@@ -903,7 +900,7 @@ window.Starlight.MPRenderer = class MPRenderer {
         this.spawnIns.set(ev.rs, { t: 0, team: ev.c === '#fb7185' ? 'red' : 'blue' });
       } else if (ev.gp && window.Starlight.FX.pixelFxSheet('pick')) {
         // 아이템을 먹었다. 범위가 넓은 것은 고리도 함께 보여 준다
-        const vis = ev.gp === this.myPlayerId || this.spectateMode ? 1 : 0.5;
+        const vis = ev.gp === this.myPlayerId || this.spectateMode ? 1 : 0.3;
         if (this.superFx.length < this.MAX_SUPER_FX) this.superFx.push(window.Starlight.FX.makePickBurst(ev.x, ev.y, ev.c, vis));
         if (ev.r > 100 && this.shockwaves.length < this.MAX_SHOCKWAVES) {
           this.shockwaves.push({ x: ev.x, y: ev.y, maxR: ev.r, color: ev.c, alphaMult: vis, life: 0.3, maxLife: 0.3, lineWidth: 4.6 });
@@ -975,7 +972,7 @@ window.Starlight.MPRenderer = class MPRenderer {
               this._myBossDmg.x = ev.x;
               this._myBossDmg.y = ev.y;
               if (isBig) this._myBossDmg.big = true;
-            } else {
+            } else if (this.spectateMode) { // 친구들이 준 피해는 교사 화면에만 띄운다
               if (this._allyBossDmg.sum === 0) this._allyBossDmg.timer = 0.15;
               this._allyBossDmg.sum += ev.d;
               this._allyBossDmg.x = ev.x;
@@ -1090,7 +1087,7 @@ window.Starlight.MPRenderer = class MPRenderer {
         if (this.superFx.length < this.MAX_SUPER_FX) {
           const life = ev.fk === 'bloom_mandala' ? window.Starlight.FX.fxLife('bloom', 0.62) : ev.fk === 'king_splat' ? 0.7 : ev.fk === 'garden_bloom' ? 0.85 : 0.62;
           if ((ev.fk === 'king_splat' || ev.fk === 'nut_boom' || ev.fk === 'geyser_burst') && (ev.pid === this.myPlayerId || this.spectateMode)) this.shake = Math.max(this.shake, this.spectateMode ? 7 : 16);
-          this.superFx.push({ kind: ev.fk, x: ev.x, y: ev.y, radius: ev.r || 120, color: ev.c || '#38bdf8', alphaMult: supAlpha, under, life, maxLife: life });
+          this.superFx.push({ kind: ev.fk, x: ev.x, y: ev.y, radius: ev.r || 120, color: ev.c || '#38bdf8', alphaMult: ev.fk === 'king_splat' ? supAlpha * (supAlpha < 1 ? 0.6 : 1) : supAlpha, under, life, maxLife: life }); // 남의 물감은 넓게 덮어서 더 옅게
         }
       } else if (ev.k === 'ig_hit') {
         // 이글루가 대신 맞았다
@@ -1685,7 +1682,9 @@ window.Starlight.MPRenderer = class MPRenderer {
     this._drawFloorAttack(ctx, snap);
     this._drawBossCharge(ctx, snap);
     const Moves = window.Starlight.BossMoves; // 보스의 특별 공격 (js/boss_moves.js)
-    this.bossMove = Moves.follow(this.bossMove, snap.mv, dt);
+    const { grid, tileSize } = this.mapInfo;
+    const solid = (c, r) => !grid[r] || grid[r][c] === undefined || grid[r][c] === 1 || (snap.cr || []).some((k) => k[0] === c && k[1] === r);
+    this.bossMove = Moves.follow(this.bossMove, snap.mv, dt, { tile: tileSize, solid });
     const meId = this.spectateMode ? null : this.myPlayerId;
     Moves.drawFloor(ctx, this.bossMove, this._floorArea(), this.time, meId);
     this._drawSlams(ctx);
@@ -1747,6 +1746,7 @@ window.Starlight.MPRenderer = class MPRenderer {
     if (this.saying !== !!this.bossSay) document.body.classList.toggle('boss-say', this.saying = !!this.bossSay); // 말하는 동안 오른쪽 순위판을 숨긴다
 
     const drawables = [];
+    let drawMe = null; // 내 캐릭터는 다른 캐릭터와 물감, 궁극기 효과보다 나중에, 맨 위에 그린다
     for (const fl of this.fallen) {
       fl.t += dt;
       if (!fl.landed && fl.t >= 0.42) {
@@ -1769,7 +1769,9 @@ window.Starlight.MPRenderer = class MPRenderer {
       if (cull && (ip.x < cull.minX || ip.x > cull.maxX || ip.y < cull.minY || ip.y > cull.maxY)) continue;
       const body = () => this._drawPlayer(ctx, p, ip, isDeg, pvp);
       const si = this.spawnIns.get(p.id);
-      drawables.push({ y: ip.y, fn: si ? () => window.Starlight.FX.drawSpawnIn(ctx, si.t, si.team, ip.x, ip.y, body) : body });
+      const fn = si ? () => window.Starlight.FX.drawSpawnIn(ctx, si.t, si.team, ip.x, ip.y, body) : body;
+      if (p.id === this.myPlayerId && !this.spectateMode) drawMe = fn;
+      else drawables.push({ y: ip.y, fn });
     }
     const showDefeatingBoss = snap.b && defeatTimer > 0 && !snap.dc;
     if (snap.b && (!snap.b.dead || showDefeatingBoss)) {
@@ -1813,6 +1815,7 @@ window.Starlight.MPRenderer = class MPRenderer {
     this._drawDebris(ctx, dt);
     this._drawParticles(ctx, dt, cull);
     this._drawSuperEffects(ctx, dt, false);
+    if (drawMe) drawMe();
     if (finale) BF.drawFront(ctx, finale);
     this._drawShockwaves(ctx, dt);
     this._drawImpactSparks(ctx, dt);
@@ -2131,10 +2134,13 @@ window.Starlight.MPRenderer = class MPRenderer {
     const FX = window.Starlight.FX;
     const zones = snap.zn || [];
     const crowded = zones.length > 6;
-    // Pass 1: 아군 스킬 영역
+    // Pass 1: 아군 스킬 영역. 학생 화면에서는 같은 자리에 겹친 물감일수록 옅게 칠해서 바닥이 물감으로 덮이지 않게 한다
+    const laid = [];
     for (const z of zones) {
       if (z.k === 'hazard') continue;
-      const alpha = isDeg ? (z.a || 100) / 100 : (z.a ?? 1);
+      const under = this.spectateMode ? 0 : laid.filter((o) => Math.hypot(o.x - z.x, o.y - z.y) < z.r * 0.8).length;
+      laid.push(z);
+      const alpha = (isDeg ? (z.a || 100) / 100 : (z.a ?? 1)) / (1 + under);
       // 쇼다운에서는 남이 깐 물감과 꽃밭에 들어가면 다친다
       const rivalZone = snap.gm === 'br' && !this.spectateMode && z.ow && z.ow !== this.myPlayerId && (!z.tm || this._isFoe(z));
       if (rivalZone || (snap.gm === 'team' && (this.spectateMode || this._isFoe(z)))) {
@@ -2147,7 +2153,8 @@ window.Starlight.MPRenderer = class MPRenderer {
         kind: z.k, style: z.st || '',
         team: 'blue',
         color: z.c, icon: z.ic || '', alpha, bud: (z.bd || 0) / 100,
-        simplified: isOtherAllyZone
+        simplified: isOtherAllyZone,
+        fade: this.spectateMode ? 0 : isOtherAllyZone ? 0.28 : 0.6
       }, this.time);
     }
     // Pass 2: 보스 위험 장판 (항상 아군 장판 위 레이어!)
@@ -2170,10 +2177,11 @@ window.Starlight.MPRenderer = class MPRenderer {
     ctx.save();
     ctx.globalAlpha = alpha;
     const FX = window.Starlight.FX;
-    // 어느 편 장판인지는 테두리 대신 팀 색 빛으로 보여 준다
-    FX.softDisc(ctx, z.x, z.y, z.r * 1.14, c, 0.75);
-    FX.drawZonePicture(ctx, { x: z.x, y: z.y, radius: z.r, kind: z.k, color: z.c }, this.time, 0.7);
-    FX.softDisc(ctx, z.x, z.y, z.r * 1.04, c, 0.42);
+    // 어느 편 장판인지는 테두리 대신 팀 색 빛으로 보여 준다. 여러 장이 겹쳐도 캐릭터가 보이도록 학생 화면에서는 옅게 칠한다
+    const k = this.spectateMode ? 1 : 0.55;
+    FX.softDisc(ctx, z.x, z.y, z.r * 1.14, c, 0.75 * k);
+    FX.drawZonePicture(ctx, { x: z.x, y: z.y, radius: z.r, kind: z.k, color: z.c }, this.time, 0.7 * k);
+    FX.softDisc(ctx, z.x, z.y, z.r * 1.04, c, 0.42 * k);
     if (this.spectateMode) { ctx.restore(); return; }
     this._text(ctx, '⚠️ 상대 영역', z.x, z.y + 5, '900 13px ' + GF, '#ffffff', 'rgba(15, 23, 42, 0.92)', 4);
     ctx.restore();
@@ -2603,6 +2611,8 @@ window.Starlight.MPRenderer = class MPRenderer {
       const barH = isMe ? 9.5 : (isOtherAlly ? 6.5 : 8);
       const barY = -r - (p.dm ? 82 : 32) - z; // 허수아비는 모자 위에
       ctx.textAlign = 'center';
+      const nameAlpha = ctx.globalAlpha;
+      if (isOtherAlly) ctx.globalAlpha *= 0.5; // 친구들의 이름은 흐리게 해서 내 캐릭터를 가리지 않게 한다
       this._text(ctx, p.n, 0, barY - 5, isMe ? '900 13.5px ' + GF : (isOtherAlly ? '700 12px sans-serif' : '700 11px sans-serif'),
         isMe ? '#fef08a' : ((teamCol ? p.tm === 2 : isRival) ? '#fecdd3' : '#e0f2fe'), 'rgba(15, 23, 42, 0.92)', isMe ? 4 : 2.6);
 
@@ -2610,6 +2620,7 @@ window.Starlight.MPRenderer = class MPRenderer {
       if (p.tl) {
         this._text(ctx, `✦ ${p.tl}`, 0, barY - 19, '800 10px sans-serif', '#fde68a', 'rgba(15, 23, 42, 0.92)', 3);
       }
+      ctx.globalAlpha = nameAlpha;
 
       if (p.qk >= 2) {
         ctx.save();
@@ -3360,9 +3371,7 @@ window.Starlight.MPRenderer = class MPRenderer {
   _edgePad() {
     if (this.spectateMode || !this.mapInfo) return { left: 0, right: 0, top: 0, bottom: 0 };
     const k = this._uiScale();
-    const boards = this.width > 700 && this.height > 460;
-    const raid = !this.mapInfo.mode || this.mapInfo.mode === 'boss_raid';
-    return { left: this.mapInfo.practice ? 345 * k : boards && raid ? 140 * k : 0, right: this.width >= 560 ? 128 * k : 0, top: 34 * k, bottom: 72 * k };
+    return { left: this.mapInfo.practice ? 345 * k : 0, right: this.width >= 560 ? 128 * k : 0, top: 34 * k, bottom: 72 * k };
   }
 
   // 화면 크기에 따른 배율. css/battle.css의 --u와 같은 값이다

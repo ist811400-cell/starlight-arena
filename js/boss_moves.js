@@ -9,40 +9,40 @@
   // mix: 겹쳐 나오는 공격. drops: 학생 자리에 떨어지는 동그라미 수(16명 기준), ring: 보스에게서 나가는 탄환 수, at: 시작한 뒤 첫 번째까지, every: 그다음까지, until: 이때까지만(초)
   const KINDS = {
     slime: {
-      name: '튕기는 물방울', banner: '💧 튕기는 물방울! 벽에 튕겨 나올 쪽을 보고 피해요!', color: '#7dd3fc',
+      name: '튕기는 물방울', banner: '💧 튕기는 물방울! 벽 쪽을 조심해요!', color: '#7dd3fc',
       warn: 0.9, sec: 5.2, power: 1, count: [2, 3], per: 4, max: 9, r: 40, speed: 235, again: 1.2,
-      mix: { drops: 3, at: 0.6, every: 2.4, until: 4 }
+      mix: { drops: 2, at: 0.6, every: 2.4, until: 4 }
     },
     storm: {
-      name: '따라오는 비구름', banner: '🌧️ 비구름이 따라와요! 친구에게서 떨어졌다가 얼른 빠져나와요!', color: '#fde047',
+      name: '따라오는 비구름', banner: '🌧️ 비구름! 멈추면 빠져나와요!', color: '#fde047',
       warn: 0.6, sec: 2.3, power: 1.05, count: [2, 3], per: 4, max: 8, r: 92, speed: 250, strike: 0.9,
-      mix: { ring: 12, at: 0.4, every: 1.5, until: 2.2 }
+      mix: { ring: 8, at: 0.4, every: 1.5, until: 2.2 }
     },
     lava: {
-      name: '용암 파도', banner: '🌊 용암 파도! 파도 사이 빈틈으로 들어가요!', color: '#fdba74',
+      name: '용암 파도', banner: '🌊 용암 파도! 빈틈으로 들어가요!', color: '#fdba74',
       warn: 1.5, power: 1, waves: [1, 2], every: 1.3, half: 30, speed: 640, gaps: 4, gap: 150,
-      mix: { ring: 10, at: 0.4, every: 1.6, until: 3.4 }
+      mix: { ring: 7, at: 0.4, every: 1.6, until: 3.4 }
     },
     frost: {
-      name: '구르는 눈덩이', banner: '⛄ 구르는 눈덩이! 벽 뒤에 숨거나 길에서 비켜요!', color: '#e0f2fe',
+      name: '구르는 눈덩이', banner: '⛄ 눈덩이! 벽 뒤에 숨거나 비켜요!', color: '#e0f2fe',
       warn: 0.85, power: 1, count: [1, 2], per: 4, max: 8, volleys: [2, 3], every: 1.25, r: [30, 84], grow: 620, speed: [270, 470],
-      mix: { drops: 3, at: 0.5, every: 1.9, until: 3 }
+      mix: { drops: 2, at: 0.5, every: 1.9, until: 3 }
     },
     dragon: {
-      name: '블랙홀', banner: '🕳️ 블랙홀! 끌려가지 않게 바깥으로 계속 걸어요!', color: '#e9d5ff',
+      name: '블랙홀', banner: '🕳️ 블랙홀! 바깥으로 계속 걸어요!', color: '#e9d5ff',
       warn: 0.8, sec: 2.8, power: 1.2, holes: [1, 2], r: 175, reach: 390, pull: 118,
-      mix: { ring: 12, at: 0.3, every: 1.1, until: 2.4 }
+      mix: { ring: 8, at: 0.3, every: 1.1, until: 2.4 }
     },
     // 탄막: 탄환 하나하나를 보내지 않고 시작 각도(a), 도는 쪽(d), 세기(hard)만 보낸다. 서버와 화면이 plan()으로 똑같은 탄환을 만든다
-    // reach: 탄환이 날아가는 거리, r: 보이는 크기, touch: 맞는 크기(보이는 것보다 작아 스치면 봐준다), again: 같은 사람이 다시 맞기까지(초), bend: 날아가며 휘는 정도
+    // 벽과 상자에 막히므로 뒤에 숨을 수 있다. reach: 탄환이 날아가는 거리, r: 보이는 크기, touch: 맞는 크기(보이는 것보다 작아 스치면 봐준다), again: 같은 사람이 다시 맞기까지(초), bend: 날아가며 휘는 정도
     giant: {
-      name: '천둥 탄막', banner: '🌩️ 천둥 탄막! 탄환 사이 빈틈으로 빠져나가요!', color: '#fde047',
+      name: '천둥 탄막', banner: '🌩️ 천둥 탄막! 벽 뒤나 빈틈으로!', color: '#fde047',
       lines: ['피할 수 있다면 피해 보아라!', '온 하늘이 나의 천둥이다!'], dark: '#4338ca', // 보스가 등장하며 하는 말과 띠 색
       warn: 2.1, power: 0.5, reach: 860, r: 15, touch: 8, again: 0.75, bend: 0.35
     }
   };
   // 비구름이 멈춘 뒤 번개가 치기까지. 빠른 단계에서도 걸어 나올 시간은 남긴다
-  const strikeSec = (field) => Math.max(0.78, KINDS.storm.strike * (field.slow || 1));
+  const strikeSec = (field) => Math.max(field.least || 0.78, KINDS.storm.strike * (field.slow || 1));
   const has = (style) => !!KINDS[style];
 
   // 탄막의 탄환 목록 [나오는 때(초), 각도, 빠르기, 휘는 쪽, 색]. 소용돌이 → 엇갈리는 꽃 → 사방으로 터지는 고리
@@ -52,31 +52,44 @@
     if (plans.has(key)) return plans.get(key);
     const list = [];
     const base = a * TAU / 360;
-    const arms = 7 + hard;
-    for (let i = 0; i < 19; i++) for (let j = 0; j < arms; j++) list.push([i * 0.15, base + d * i * 0.17 + j * TAU / arms, 205, d, 0]);
-    const petals = 6 + hard;
-    for (let i = 0; i < 12; i++) {
+    // 초등학생이 빈틈을 보고 걸어 들어갈 수 있을 만큼만 쏜다
+    const arms = 5 + hard;
+    for (let i = 0; i < 14; i++) for (let j = 0; j < arms; j++) list.push([i * 0.21, base + d * i * 0.238 + j * TAU / arms, 205, d, 0]);
+    const petals = 4 + hard;
+    for (let i = 0; i < 8; i++) {
       for (let j = 0; j < petals; j++) {
-        list.push([3 + i * 0.2, base + i * 0.17 + j * TAU / petals, 190, 1, 1]);
-        list.push([3 + i * 0.2, base - i * 0.17 + (j + 0.5) * TAU / petals, 190, -1, 0]);
+        list.push([3 + i * 0.3, base + i * 0.255 + j * TAU / petals, 190, 1, 1]);
+        list.push([3 + i * 0.3, base - i * 0.255 + (j + 0.5) * TAU / petals, 190, -1, 0]);
       }
     }
-    const ring = 32 + hard * 4;
-    for (let i = 0; i < 4; i++) for (let j = 0; j < ring; j++) list.push([5.8 + i * 0.5, base + (j + (i % 2) * 0.5) * TAU / ring, 245, 0, 2]);
+    const ring = 18 + hard * 2;
+    for (let i = 0; i < 3; i++) for (let j = 0; j < ring; j++) list.push([5.8 + i * 0.75, base + (j + (i % 2) * 0.5) * TAU / ring, 245, 0, 2]);
     list.sort((p, q) => p[0] - q[0]);
     list.end = list[list.length - 1][0];
     if (plans.size > 12) plans.clear();
     plans.set(key, list);
     return list;
   }
+  // 탄환이 벽이나 상자에 막히는 거리. 휘어 가는 길을 따라 짚어 본다. solid(칸, 줄): 막힌 칸인지
+  function stopAt(m, s) {
+    const k = KINDS.giant;
+    for (let far = 46; far < k.reach; far += 10) {
+      const ang = s[1] + s[3] * k.bend * far / k.reach;
+      if (m.solid(Math.floor((m.x + Math.cos(ang) * far) / m.tile), Math.floor((m.y + Math.sin(ang) * far) / m.tile))) return far;
+    }
+    return k.reach;
+  }
   // 탄막이 시작되고 t초 뒤에 날고 있는 탄환마다 fn(x, y, 탄환, 날아간 거리)을 부른다. fn이 true를 돌려주면 멈춘다
   function eachShot(m, t, fn) {
     const k = KINDS.giant;
-    for (const s of plan(m.a, m.d, m.hard)) {
+    const list = plan(m.a, m.d, m.hard);
+    for (let i = 0; i < list.length; i++) {
+      const s = list[i];
       const age = t - s[0];
       if (age < 0) return;
       const far = 46 + age * s[2];
       if (far > k.reach) continue;
+      if (m.solid && far > (m.stops[i] ??= stopAt(m, s))) continue; // 처음 나올 때 한 번만 짚는다
       const ang = s[1] + s[3] * k.bend * far / k.reach;
       if (fn(m.x + Math.cos(ang) * far, m.y + Math.sin(ang) * far, s, far)) return;
     }
@@ -91,12 +104,12 @@
   };
   const howMany = (k, hard, n) => clamp(k.count[hard] + Math.round(n / k.per), 2, k.max);
 
-  // field: { w, h, tile, solid(col, row): 벽이나 상자인지, wall(col, row): 벽인지, walkable(x, y), open(x, y): 둘레에 벽도 덤불도 없는지, people: 싸우는 학생들, n: 모두 몇 명, slow: 예고 시간 배율 }
+  // field: { w, h, tile, solid(col, row): 벽이나 상자인지, wall(col, row): 벽인지, walkable(x, y), open(x, y): 둘레에 벽도 덤불도 없는지, people: 싸우는 학생들, n: 모두 몇 명, slow: 예고 시간 배율, least: 가장 짧은 예고(초) }
   function begin(boss, field) {
     const style = boss.spec.patternStyle;
     const k = KINDS[style];
     const hard = boss.phase >= 2 ? 1 : 0;
-    const mv = { style, t: 0, hard, warn: k.warn * (field.slow || 1), items: [], hit: new Map(), next: 1, left: 0, done: false };
+    const mv = { style, t: 0, hard, warn: Math.max(field.least || 0, k.warn * (field.slow || 1)), items: [], hit: new Map(), next: 1, left: 0, done: false };
     if (style === 'slime') {
       const n = howMany(k, hard, field.n);
       const off = Math.random() * TAU;
@@ -121,7 +134,7 @@
       mv.left = k.volleys[hard];
       addVolley(mv, boss, field);
     } else if (style === 'giant') {
-      Object.assign(mv, { x: boss.x, y: boss.y, a: Math.floor(Math.random() * 360), d: Math.random() < 0.5 ? 1 : -1, warn: k.warn, beat: 0 });
+      Object.assign(mv, { x: boss.x, y: boss.y, a: Math.floor(Math.random() * 360), d: Math.random() < 0.5 ? 1 : -1, warn: k.warn, beat: 0, solid: field.solid, tile: field.tile, stops: [] });
     } else {
       const list = shuffle(field.people);
       for (let i = 0; i < k.holes[hard] && list.length; i++) {
@@ -287,7 +300,7 @@
       if (!mv.items.length && (mv.left <= 0 || !field.people.length)) mv.done = true;
     } else if (mv.style === 'giant') {
       const t = mv.t - mv.warn;
-      for (const at of [0, 1.5, 3, 4.2, 5.8, 6.3, 6.8, 7.3]) if (before - mv.warn < at && t >= at) out.push({ k: 'go' }); // 소리와 몸짓
+      for (const at of [0, 1.5, 3, 4.2, 5.8, 6.55, 7.3]) if (before - mv.warn < at && t >= at) out.push({ k: 'go' }); // 소리와 몸짓
       if (t > plan(mv.a, mv.d, mv.hard).end + (k.reach - 46) / 245) mv.done = true;
     } else {
       if (started) { out.push({ k: 'go' }); for (const it of mv.items) it.st = 1; }
@@ -481,15 +494,15 @@
 
   // ───────── 화면 ─────────
 
-  // 받은 값 사이를 이어 매끄럽게 움직인다. old: 지난번에 돌려받은 값
-  function follow(old, snap, dt) {
+  // 받은 값 사이를 이어 매끄럽게 움직인다. old: 지난번에 돌려받은 값, map: { solid(칸, 줄), tile } 탄막이 막히는 벽
+  function follow(old, snap, dt, map) {
     if (!snap) return null;
     const now = snap.t / 100;
     const same = old && old.style === snap.s && now >= old.got - 0.05;
     const fresh = !same || snap !== old.src;
     const v = { style: snap.s, src: snap, got: now, warn: snap.w / 100, t: same ? old.t + dt + (now - old.t - dt) * 0.12 : now, items: [] };
     if (Math.abs(v.t - now) > 0.3) v.t = now;
-    if (snap.s === 'giant') return Object.assign(v, { x: snap.x, y: snap.y, a: snap.a, d: snap.d, hard: snap.h });
+    if (snap.s === 'giant') return Object.assign(v, { x: snap.x, y: snap.y, a: snap.a, d: snap.d, hard: snap.h, stops: same ? old.stops : [] }, map);
     for (const s of snap.i) {
       const was = same ? old.items.find((q) => q.id === s.id) : null;
       const it = { ...s };

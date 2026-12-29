@@ -13,8 +13,8 @@
   // half: 길 폭의 절반, sec: 달리는 시간(초), warn: 예고 시간(초), power: 강한 공격(heavyDamage)에 곱하는 값
   // path(side): 지나가는 길. 보스 자리가 (0, 0), 겨눈 쪽이 +x, side(1 또는 -1)는 휘는 쪽
   const KINDS = {
-    slime: { banner: '💧 통통 점프! 착지하는 동그라미를 피해요!', half: 92, sec: 1.0, warn: 1.2, power: 1, hops: 3, path: () => [[0, 0], [190, 0], [380, 0], [570, 0]] },
-    storm: { banner: '⚡ 지그재그 돌진! 꺾인 길 안쪽으로!', half: 68, sec: 0.88, warn: 1.1, power: 1, path: (s) => [[0, 0], [150, -135 * s], [400, 135 * s], [560, 0]] },
+    slime: { banner: '💧 통통 점프! 동그라미를 피해요!', half: 92, sec: 1.0, warn: 1.2, power: 1, hops: 3, path: () => [[0, 0], [190, 0], [380, 0], [570, 0]] },
+    storm: { banner: '⚡ 지그재그! 꺾인 길 안쪽으로!', half: 68, sec: 0.88, warn: 1.1, power: 1, path: (s) => [[0, 0], [150, -135 * s], [400, 135 * s], [560, 0]] },
     lava: { banner: '🐢 넓은 돌진! 멀리 비켜요!', half: 146, sec: 1.48, warn: 1.0, power: 1, steady: true, fixed: true, path: () => [[0, 0], [660, 0]] },
     frost: {
       banner: '❄️ 휘어지는 돌진! 휘는 쪽 반대로!', half: 78, sec: 1.0, warn: 0.9, power: 1,
@@ -25,8 +25,8 @@
       path: (s) => Array.from({ length: 49 }, (_, i) => { const a = Math.PI + s * i / 48 * TAU; return [178 + Math.cos(a) * 178, Math.sin(a) * 178]; })
     },
     // 거신은 화면 위로 높이 뛰어올라 넓은 동그라미에 떨어진다. 2페이즈부터는 꺾어서 세 번
-    giant: { banner: '🔨 대도약! 큰 동그라미에서 얼른 나와요!', half: 150, sec: 1.6, warn: 1.35, power: 1, hops: 2, high: 330, path: () => [[0, 0], [320, 0], [640, 0]] },
-    giant3: { banner: '🔨 3연속 대도약! 1, 2, 3 차례로 떨어져요!', half: 150, sec: 2.4, warn: 1.35, power: 1, hops: 3, high: 330, path: (s) => [[0, 0], [310, 0], [465, 268 * s], [155, 268 * s]] },
+    giant: { banner: '🔨 대도약! 동그라미에서 나와요!', half: 150, sec: 1.6, warn: 1.35, power: 1, hops: 2, high: 330, path: () => [[0, 0], [320, 0], [640, 0]] },
+    giant3: { banner: '🔨 3연속 대도약! 1, 2, 3 차례로!', half: 150, sec: 2.4, warn: 1.35, power: 1, hops: 3, high: 330, path: (s) => [[0, 0], [310, 0], [465, 268 * s], [155, 268 * s]] },
     // 용의 두 번째 돌진. 한 바퀴가 길어서 이어지는 돌진은 짧게 곧장 간다
     short: { banner: '💨 한 번 더! 곧은 돌진!', half: 75, sec: 0.63, warn: 0.8, power: 1, path: () => [[0, 0], [420, 0]] }
   };

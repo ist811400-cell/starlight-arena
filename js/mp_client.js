@@ -115,7 +115,6 @@
     teamR: document.getElementById('stu-team-r'),
     teamTimer: document.getElementById('stu-team-timer'),
     teamGoal: document.getElementById('stu-team-goal'),
-    rankLeft: document.getElementById('stu-rank-left'),
     rankRight: document.getElementById('stu-rank-right'),
     playerDock: document.getElementById('stu-player-dock'),
     guessBox: document.getElementById('stu-guess'),
@@ -180,6 +179,7 @@
     pqReward: document.getElementById('pq-reward'),
     pqChance: document.getElementById('pq-chance'),
     quizName: document.getElementById('stu-quiz-name'),
+    quizTip: document.getElementById('stu-quiz-tip'),
     pqTimerFill: document.getElementById('pq-timer-fill'),
     pqQuestion: document.getElementById('pq-question'),
     pqChoices: document.getElementById('pq-choices'),
@@ -474,27 +474,23 @@
     el.bossBoard.classList.toggle('hidden', kind !== 'raid');
     el.royaleBoard.classList.toggle('hidden', kind !== 'br');
     el.teamBoard.classList.toggle('hidden', kind !== 'team');
-    el.rankLeft.classList.toggle('hidden', kind !== 'raid');
     el.rankRight.classList.toggle('hidden', kind === 'br');
     el.hud.style.setProperty('--mm', `${renderer.minimapBottom()}px`);
   }
 
-  // 순위 줄: 앞의 몇 명과, 그 안에 없으면 내 순위를 함께 보여 준다. idx는 0 딜, 1 힐, 2 구조(팀전은 처치)
-  function rankRows(idx, topN, unit, only) {
+  // 내 순위: 기록마다 내가 몇 위인지 한 줄씩. 전체 순위는 교사 화면에 있다. idx는 0 딜, 1 힐, 2 구조(팀전은 처치)
+  function myRankCard(title, rows, only) {
     const people = new Map((latestSnap.pl || []).map((p) => [p.id, p]));
-    const list = Object.entries(lastRanks)
-      .filter(([id, v]) => v[idx] > 0 && people.has(id) && (!only || only(people.get(id))))
-      .sort((a, b) => b[1][idx] - a[1][idx]);
-    const row = ([id, v], i) => `<div class="rank-row${id === myId ? ' me' : ''}"><span class="rank-no${i < 3 ? ` m${i + 1}` : ''}">${i + 1}</span><span class="rank-face"><img src="${window.Starlight.Sprites.getCharPath(people.get(id).ch)}" alt="" /></span><span class="rank-name">${esc(people.get(id).n)}</span><span class="rank-val">${v[idx].toLocaleString()}${unit}</span></div>`;
-    const html = list.slice(0, topN).map(row);
-    const mine = list.findIndex(([id]) => id === myId);
-    if (mine >= topN) html.push(row(list[mine], mine));
-    return html.join('') || '<div class="rank-empty">아직 없어요</div>';
+    const mine = lastRanks[myId] || [0, 0, 0];
+    const line = ([ic, text, unit = ''], idx) => {
+      const val = mine[idx];
+      const above = Object.entries(lastRanks).filter(([id, v]) => v[idx] > val && people.has(id) && (!only || only(people.get(id)))).length;
+      return `<div class="rank-row">${icon(ic)}<span class="rank-name">${text}</span><span class="rank-val">${val > 0 ? val.toLocaleString() + unit : '-'}</span><b class="rank-pos${val > 0 && above < 3 ? ` m${above + 1}` : ''}">${val > 0 ? `${above + 1}위` : '-'}</b></div>`;
+    };
+    return `<div class="rank-card"><div class="rank-title">${title}</div>${rows.map(line).join('')}</div>`;
   }
-  const rankTitle = (ic, text) => `<div class="rank-title">${icon(ic)}${text}</div>`;
-  const rankCard = (ic, text, idx, topN, unit) => `<div class="rank-card">${rankTitle(ic, text)}${rankRows(idx, topN, unit)}</div>`;
 
-  // 팀전 공헌도: 두 팀의 합계(파랑 : 빨강)와 우리 팀의 딜·힐·킬 순위
+  // 팀전 공헌도: 두 팀의 합계(파랑 : 빨강)와 우리 팀에서 내 순위
   function teamBoardHtml() {
     const pl = latestSnap.pl || [];
     const me = pl.find((p) => p.id === myId);
@@ -509,10 +505,8 @@
       const share = b + r > 0 ? Math.round((b / (b + r)) * 100) : 50;
       return `<div class="tc-line"><span class="b">${b.toLocaleString()}</span>${icon(ic)}<span class="r">${r.toLocaleString()}</span><div class="tc-bar"><i style="width:${share}%"></i></div></div>`;
     };
-    const ours = (p) => p.tm === myTm;
-    const top = input.usingTouch ? 2 : 3; // 터치 기기는 오른쪽 아래에 공격 단추가 있어 짧게 보인다
     return `<div class="rank-card tc-sum">${line('power', 0)}${line('support', 1)}${line('ko', 2)}</div>`
-      + `<div class="rank-card tc-card">${rankTitle('power', '우리 팀 딜')}${rankRows(0, top, '', ours)}${rankTitle('support', '우리 팀 힐')}${rankRows(1, top, '', ours)}${rankTitle('ko', '우리 팀 처치')}${rankRows(2, top, '번', ours)}</div>`;
+      + myRankCard('우리 팀에서 나는', [['power', '딜'], ['support', '힐'], ['ko', '처치', '번']], (p) => p.tm === myTm);
   }
 
   // 달라진 글자와 그림만 바꾼다. 통째로 다시 만들면 얼굴 그림이 깜빡일 수 있다
@@ -536,12 +530,8 @@
 
   let lastRanks = {};
   function renderRanks() {
-    if (latestSnap.gm === 'team') {
-      patchHtml(el.rankRight, teamBoardHtml());
-      return;
-    }
-    patchHtml(el.rankLeft, rankCard('power', '딜 순위', 0, 5, ''));
-    patchHtml(el.rankRight, rankCard('support', '힐 순위', 1, 3, '') + rankCard('hand', '구조 순위', 2, 3, '번'));
+    patchHtml(el.rankRight, latestSnap.gm === 'team' ? teamBoardHtml()
+      : myRankCard('내 순위', [['power', '딜'], ['support', '힐'], ['hand', '구조', '번']]));
   }
 
   // ===== 강화 카드 =====
@@ -875,7 +865,6 @@
       if (msg.gameMode) currentGameMode = msg.gameMode;
       renderer.resetMatch();
       lastRanks = {};
-      el.rankLeft.innerHTML = '';
       el.rankRight.innerHTML = '';
       if (el.resWrong) {
         el.resWrong.classList.add('hidden');
@@ -1553,7 +1542,7 @@
 
     setStuText('alive', el.alive, `${alive}/${pl.length}`);
 
-    if (snap.bn) {
+    if (snap.bn && (!snap.bn.o || snap.bn.o === myId)) { // o가 있으면 그 학생에게만 보이는 알림
       const changed = stuHudCache.bnT !== snap.bn.t;
       if (stuHudCache.bnHide !== false) { stuHudCache.bnHide = false; el.banner.classList.remove('hidden'); }
       setStuText('bnT', el.banner, snap.bn.t);
@@ -1656,7 +1645,41 @@
       setStuText('qNm', el.quizName, chance ? '역전 찬스!' : '퀴즈');
       if (activePQ) setQuizChance(chance);
     }
+    updateQuizTip(me, snap, qReady && !chance && !activePQ && !practice, isBR, snap.gm === 'team');
     setStuText('qCd', el.quizCd, brFinalLock ? '결승전' : (holdingCrown ? '왕관 보유 중' : (holdingStar ? '별 보유 중' : me.sb ? '풀이 중' : (qReady ? '열기!' : (me.el ? '잠시 뒤' : `${me.qc || 0}초`)))));
+  }
+
+  // 퀴즈를 풀 수 있는데 안 풀고 있으면 좋은 점을 말풍선으로 가끔 알려 준다. 갇혔을 때는 바로 알려 준다
+  const TIP = { first: 8, show: 5, gap: 25, trapped: 1.2 };
+  const tip = { ready: 0, next: TIP.first, until: 0, n: 0, last: 0 };
+  function quizTipText(me, snap, isBR, isTeam) {
+    const low = me.hp < me.mhp * 0.5;
+    if (isBR) return low ? '체력이 40% 차요!' : ['파워 스타 +1!', '최대 체력이 늘어요!', '방패나 빨라지는 힘을 받아요!'][tip.n % 3];
+    if (me.tr) return '바로 풀려나요!';
+    if (!isTeam && (snap.pl || []).some((p) => p.tr)) return '갇힌 친구를 구해요!';
+    if (low) return isTeam ? '체력이 40% 차요!' : '체력이 20% 차요!';
+    const list = isTeam ? ['발이 빨라져요!'] : ['내 공격이 세져요!', '피버가 차요! 다 차면 모두 난사!'];
+    list.push('3번 이어서 맞히면 별조각!', '푸는 동안엔 다치지 않아요!');
+    if (me.sp < 100) list.unshift('궁극기가 바로 100%!');
+    return list[tip.n % list.length];
+  }
+  function updateQuizTip(me, snap, open, isBR, isTeam) {
+    const now = performance.now() / 1000;
+    const dt = Math.min(0.5, now - tip.last);
+    tip.last = now;
+    if (!open) { tip.ready = 0; tip.next = TIP.first; tip.until = 0; } // 풀었거나 아직 못 푸는 때면 처음부터 다시 센다
+    else tip.ready += dt;
+    const quiet = (snap.bn && (!snap.bn.o || snap.bn.o === myId)) || snap.cd > 0; // 피하라는 알림이 떠 있을 때는 새로 띄우지 않는다
+    if (open && me.tr && !tip.trapped) tip.next = Math.min(tip.next, tip.ready + TIP.trapped);
+    tip.trapped = !!me.tr;
+    if (open && !quiet && now > tip.until && tip.ready >= tip.next) {
+      el.quizTip.lastElementChild.textContent = quizTipText(me, snap, isBR, isTeam);
+      tip.n++;
+      tip.until = now + TIP.show;
+      tip.next = tip.ready + TIP.show + TIP.gap;
+    }
+    const on = open && now < tip.until;
+    if (stuHudCache.tip !== on) { stuHudCache.tip = on; el.quizTip.classList.toggle('hidden', !on); }
   }
 
   // ===== 버튼 & 입력 =====
