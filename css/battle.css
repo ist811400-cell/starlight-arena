@@ -138,6 +138,10 @@
 .bt-dock .dock-ammo-row { gap: calc(5 * var(--u)); }
 .bt-dock .ammo-slot { height: calc(15 * var(--u)); border: 0; border-radius: 0; background: var(--ink); clip-path: polygon(7% 0, 93% 0, 100% 50%, 93% 100%, 7% 100%, 0 50%); padding: calc(2.5 * var(--u)) calc(4 * var(--u)); }
 .bt-dock .ammo-fill { background: linear-gradient(180deg, #fff0b0, #ffb13b 45%, #f07a18); }
+.bt-dock .dock-ammo-row.empty { animation: ammo-empty 0.36s; }
+.bt-dock .dock-ammo-row.empty .ammo-slot { animation: ammo-empty-red 0.36s; }
+@keyframes ammo-empty { 20%, 60% { transform: translateX(-4px); } 40%, 80% { transform: translateX(4px); } }
+@keyframes ammo-empty-red { 0%, 70% { background: #ef4444; } }
 
 .bt-gauge { position: relative; display: flex; flex-direction: column; align-items: center; width: calc(92 * var(--u)); }
 .g-ring { --p: 0; position: relative; display: block; width: calc(82 * var(--u)); height: calc(82 * var(--u)); border-radius: 50%; border: calc(3 * var(--u)) solid var(--ink); background: conic-gradient(var(--g, #ffc83a) calc(var(--p) * 1%), #171a3f 0); box-shadow: 0 0 0 calc(3 * var(--u)) var(--gold3), 0 0 0 calc(5.5 * var(--u)) var(--ink), 0 calc(5 * var(--u)) 0 calc(5 * var(--u)) var(--ink); transition: transform 0.08s, box-shadow 0.08s; }

@@ -52,6 +52,8 @@ window.Starlight.MPRenderer = class MPRenderer {
     this.hitMarkers = [];
     this.shockwaves = [];
     this.muzzleFlashes = [];
+    this.myShots = []; // 서버보다 먼저 보여 준 내 총구 불빛의 시각
+    this.emptyFlash = 0; // 탄이 없는데 공격을 눌렀을 때 탄 표시가 빨갛게 빛나는 시간
     this.impactSparks = [];
     this.lightningFx = [];
     this.superFx = [];
@@ -806,27 +808,11 @@ window.Starlight.MPRenderer = class MPRenderer {
       } else if (ev.k === 'warp') {
         if (!this.spectateMode && ev.to === this.myPlayerId) { this.camera.x = ev.x; this.camera.y = ev.y; }
       } else if (ev.k === 'mf') {
-        const ang = this._angToRad(ev.a, degFlag);
-        const isOtherAlly = !this.spectateMode && ev.pid && ev.pid !== this.myPlayerId;
-        if (this.muzzleFlashes.length < this.MAX_MUZZLE_FLASHES) {
-          this.muzzleFlashes.push({
-            x: ev.x, y: ev.y, angle: ang, color: ev.c || '#fef08a',
-            size: (ev.s || 18) * 1.18, alphaMult: isOtherAlly ? 0.35 : 1, life: 0.145, maxLife: 0.145
-          });
+        if (ev.pid === this.myPlayerId && !this.spectateMode) {
+          while (this.myShots.length && performance.now() - this.myShots[0] > 1200) this.myShots.shift();
+          if (this.myShots.length) { this.myShots.shift(); continue; }
         }
-        // 공격(Attack): 타겟 방향으로 6~10px 묵직하게 튀어나갔다 복귀하는 런지 모션!
-        const ip = ev.pid ? this.interpPlayers.get(ev.pid) : null;
-        if (ip) {
-          const dx = Math.cos(ang), dy = Math.sin(ang);
-          ip.lungeTimer = 0.28;
-          ip.lungeDur = 0.28;
-          ip.lungeDx = dx;
-          ip.lungeDy = dy;
-          ip.lungeAmp = (ev.s || 18) >= 26 ? 10 : 9.5;
-          ip.attackAnimTimer = Math.max(ip.attackAnimTimer || 0, (ev.s || 18) >= 26 ? 0.72 : 0.54);
-          if (dx < -0.1) ip.facingLeft = true;
-          else if (dx > 0.1) ip.facingLeft = false;
-        }
+        this._muzzle(ev.pid, ev.x, ev.y, this._angToRad(ev.a, degFlag), ev.c, ev.s);
       } else if (ev.k === 'rod') {
         // 나비의 휘두르기
         const ang = this._angToRad(ev.a, degFlag);
@@ -1320,6 +1306,7 @@ window.Starlight.MPRenderer = class MPRenderer {
     if (this.bossHitFlash > 0) this.bossHitFlash = Math.max(0, this.bossHitFlash - dt);
     this.kickX *= Math.pow(0.0005, dt);
     this.kickY *= Math.pow(0.0005, dt);
+    if (this.emptyFlash > 0) this.emptyFlash = Math.max(0, this.emptyFlash - dt);
     if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 24);
 
     // 1) 플레이어 선형 보간 + 절차적 모션 상태 갱신
@@ -2263,15 +2250,22 @@ window.Starlight.MPRenderer = class MPRenderer {
         ctx.beginPath(); ctx.arc(tx, ty, ch.superRadius, 0, Math.PI * 2); ctx.fill(); line();
       } else {
         ctx.rotate(angle);
-        this._roundRect(ctx, 22, -17, ch.superRange - 22, 34, 17); ctx.fill(); line();
+        const d = ch.id === 'luna' ? ch.superRange : Math.max(56, this._reach(ip.x, ip.y, angle, ch.superRange)); // 유성만 벽을 지난다
+        this._roundRect(ctx, 22, -17, d - 22, 34, 17); ctx.fill(); line();
       }
     } else if (ch.aimType === 'cone') {
       const range = window.Starlight.Supers.reach(ch, snap.gm === 'team') * far;
-      ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, range, angle - ch.aimSpread / 2, angle + ch.aimSpread / 2); ctx.closePath(); ctx.fill(); line();
-      if (ch.id === 'nabi' && me.sp >= 100) {
+      // 부채꼴을 여러 갈래로 나누어 벽에 가린 곳은 짧게 그린다
+      ctx.beginPath(); ctx.moveTo(0, 0);
+      for (let i = 0; i <= 16; i++) {
+        const a = angle + ch.aimSpread * (i / 16 - 0.5), d = this._reach(ip.x, ip.y, a, range);
+        ctx.lineTo(Math.cos(a) * d, Math.sin(a) * d);
+      }
+      ctx.closePath(); ctx.fill(); line();
+      if (ch.id === 'nabi' && me.sp >= 100 && this._reach(ip.x, ip.y, angle, range) >= range) {
         // 궁극기가 준비되면 빨판이 날아갈 길을 함께 보여 준다
         ctx.setLineDash([10, 8]);
-        ctx.beginPath(); ctx.moveTo(Math.cos(angle) * range, Math.sin(angle) * range); ctx.lineTo(Math.cos(angle) * ch.superRange, Math.sin(angle) * ch.superRange); line();
+        ctx.beginPath(); ctx.moveTo(Math.cos(angle) * range, Math.sin(angle) * range); const d = this._reach(ip.x, ip.y, angle, ch.superRange); ctx.lineTo(Math.cos(angle) * d, Math.sin(angle) * d); line();
         ctx.setLineDash([]);
       }
     } else if (ch.aimType === 'lob') {
@@ -2282,7 +2276,8 @@ window.Starlight.MPRenderer = class MPRenderer {
     } else {
       ctx.rotate(angle);
       const w = ch.aimWidth || 24;
-      this._roundRect(ctx, 22, -w / 2, ch.attackRange * far - 22, w, w / 2); ctx.fill(); line();
+      const d = Math.max(22 + w, this._reach(ip.x, ip.y, angle, ch.attackRange * far));
+      this._roundRect(ctx, 22, -w / 2, d - 22, w, w / 2); ctx.fill(); line();
       if (ch.id === 'luna' && me.sp >= 100) {
         // 궁극기가 준비되면 유성이 날아갈 길을 함께 보여 준다
         ctx.setLineDash([10, 8]);
@@ -2310,6 +2305,48 @@ window.Starlight.MPRenderer = class MPRenderer {
     ctx.strokeStyle = 'rgba(16, 20, 52, 0.7)'; ctx.lineWidth = 8; ctx.stroke();
     ctx.strokeStyle = t.friend ? '#4ade80' : t.locked ? '#fde047' : '#ffffff'; ctx.lineWidth = 4; ctx.stroke();
     ctx.restore();
+  }
+
+  // 내 공격을 서버의 답보다 먼저 보여 준다. 뒤따라 오는 서버의 첫 불빛은 건너뛴다
+  showMyShot(charId, angle) {
+    const look = {
+      splash: ['#7dd3fc', 24], spark: ['#fef08a', 17], bloom: ['#fbcfe8', 21], dash: ['#6ee7b7', 20],
+      popo: ['#c4b5fd', 18], volt: ['#fdba74', 21], snow: ['#e3efff', 20], luna: ['#e0e7ff', 22]
+    }[charId]; // server/raid_sim.js의 emitMuzzle과 같은 색과 크기. 나비는 불빛이 없다
+    const ip = this.interpPlayers.get(this.myPlayerId);
+    if (!look || !ip) return;
+    this._muzzle(this.myPlayerId, ip.x + Math.cos(angle) * 28, ip.y + Math.sin(angle) * 28, angle, look[0], look[1]);
+    this.myShots.push(performance.now());
+  }
+
+  _muzzle(pid, x, y, ang, color, size) {
+    const isOtherAlly = !this.spectateMode && pid && pid !== this.myPlayerId;
+    if (this.muzzleFlashes.length < this.MAX_MUZZLE_FLASHES) {
+      this.muzzleFlashes.push({
+        x, y, angle: ang, color: color || '#fef08a',
+        size: (size || 18) * 1.18, alphaMult: isOtherAlly ? 0.35 : 1, life: 0.145, maxLife: 0.145
+      });
+    }
+    // 공격(Attack): 타겟 방향으로 6~10px 묵직하게 튀어나갔다 복귀하는 런지 모션!
+    const ip = pid ? this.interpPlayers.get(pid) : null;
+    if (ip) {
+      const dx = Math.cos(ang), dy = Math.sin(ang);
+      ip.lungeTimer = 0.28;
+      ip.lungeDur = 0.28;
+      ip.lungeDx = dx;
+      ip.lungeDy = dy;
+      ip.lungeAmp = (size || 18) >= 26 ? 10 : 9.5;
+      ip.attackAnimTimer = Math.max(ip.attackAnimTimer || 0, (size || 18) >= 26 ? 0.72 : 0.54);
+      if (dx < -0.1) ip.facingLeft = true;
+      else if (dx > 0.1) ip.facingLeft = false;
+    }
+  }
+
+  // 조준선이 벽이나 상자에 닿기까지의 거리
+  _reach(x, y, angle, max) {
+    const m = this.mapInfo, crates = this.pred ? this.pred.crates : null;
+    if (!m) return max;
+    return window.Starlight.Supers.rayLen(x, y, angle, max, m.tileSize, (c, r) => !m.grid[r] || m.grid[r][c] === undefined || m.grid[r][c] === 1 || !!(crates && crates.has(r * m.cols + c)));
   }
 
   // 브롤스타즈식 수풀 은신 판정 (배틀로얄 학생 화면: 완전 비표시 / 교사 전자칠판: 칠판 컨닝 방지, 타 생존자 135px 접근 시에만 공개!)
@@ -2613,7 +2650,7 @@ window.Starlight.MPRenderer = class MPRenderer {
         const slotW = (barW - (slots - 1) * 2) / slots;
         for (let i = 0; i < slots; i++) {
           const fill = Math.max(0, Math.min(1, ammoVal - i));
-          ctx.fillStyle = 'rgba(15, 23, 42, 0.88)'; ctx.fillRect(-barW / 2 + i * (slotW + 2), barY + barH + 2, slotW, 5);
+          ctx.fillStyle = this.emptyFlash > 0 ? '#ef4444' : 'rgba(15, 23, 42, 0.88)'; ctx.fillRect(-barW / 2 + i * (slotW + 2), barY + barH + 2, slotW, 5);
           ctx.fillStyle = fill >= 1 ? '#fb923c' : '#fde68a'; ctx.fillRect(-barW / 2 + i * (slotW + 2), barY + barH + 2, slotW * fill, 5);
         }
       }

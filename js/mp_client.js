@@ -55,7 +55,8 @@
     shot: 0, // 손을 떼어 쏘는 한 발 (1: 자동 조준, 2: 직접 겨눔)
     cursorAt: 0, movedAt: 0, fromX: 0, fromY: 0, // 커서를 마지막으로 겨누듯 움직인 때와, 움직이기 시작한 때와 자리
     manualUntil: 0, // 직접 쏜 뒤 이때까지는 겨눈 쪽을 그대로 본다
-    target: null // 자동 조준이 겨누는 대상
+    target: null, // 자동 조준이 겨누는 대상
+    hand: true, aimAt: null // 커서나 손가락을 따라가는 중인지, 아니면 자동으로 겨누는 자리
   };
   // 방향키 공격. at: 누르기 시작한 때(0이면 안 누름), turnAt: 한 키만 뗀 때, until: 뗀 뒤에도 그쪽을 보는 때까지, tap: 짧게 눌렀다 뗌
   const arrow = { angle: 0, at: 0, turnAt: 0, until: 0, sent: false, tap: false };
@@ -649,6 +650,7 @@
     press = null;
     arrow.at = arrow.turnAt = arrow.until = 0;
     arrow.tap = false;
+    wantShot = null;
     input.fire = false;
     input.shot = 0;
     input.superReq = false;
@@ -899,6 +901,7 @@
       renderer.onSnapshot(msg, performance.now());
       AutoAim.observe(msg, performance.now());
       renderer.ingestEvents(msg.ev, !!msg.angDeg);
+      ackShots(msg.ev);
       handleSfx(msg.ev);
       robotSfx(msg.rb);
       if (joined && el.lobby.classList.contains('active') && (msg.st === 'boss_intro' || msg.st === 'playing' || msg.st === 'global_quiz')) {
@@ -1262,7 +1265,7 @@
       const isMine = (ev.to && ev.to === myId) || (ev.ow && ev.ow === myId);
       if (ev.n.startsWith('shoot_')) {
         // 다른 동료들의 일반 공격 소리는 절대 재생하지 않음!
-        if (ev.to === myId) Audio.playShoot(ev.n.slice(6));
+        if (ev.to === myId && !ev.seen) Audio.playShoot(ev.n.slice(6));
       } else if (ev.n.startsWith('super_')) {
         if (isMine) Audio.playSuperCast(ev.n.slice(6));
       } else if (ev.n.startsWith('sup_imp_')) {
@@ -1768,6 +1771,24 @@
       if (press) press.back = input.aimDist < PRESS.back;
     }
   }
+  // 화면에 그리는 조준선. 입력은 0.06초마다 보내지만 선은 장면마다 움직인다
+  // 커서와 끄는 손가락은 바로 따라가고, 자동 조준과 방향키는 약 0.1초 동안 돌아간다. 탄은 언제나 input의 정확한 방향으로 나간다
+  const line = { angle: 0, dist: 280, snap: false }; // snap: 쏘는 순간 선도 탄이 나가는 쪽에 바로 맞춘다
+  function moveLine(dt) {
+    const me = renderer.interpPlayers.get(myId);
+    if (input.hand) aimByHand();
+    let angle = input.aimAngle, dist = input.aimDist;
+    if (input.aimAt && me && !line.snap) {
+      // 내가 움직이는 만큼도 장면마다 다시 셈한다
+      const dx = input.aimAt.x - me.x, dy = input.aimAt.y - me.y, d = Math.hypot(dx, dy);
+      if (d > 24) { angle = Math.atan2(dy, dx); dist = d; }
+    }
+    const now = line.snap || (input.hand && (!input.byTouch || (press && press.manual)));
+    const k = now ? 1 : 1 - Math.exp(-dt / 0.035);
+    line.angle += Math.atan2(Math.sin(angle - line.angle), Math.cos(angle - line.angle)) * k;
+    line.dist += (dist - line.dist) * k;
+    line.snap = false;
+  }
   el.btnAim.addEventListener('click', () => { el.btnAim.blur(); Audio.playClick(); setAutoAim(!autoAim); });
 
   el.btnSuper.addEventListener('click', () => { el.btnSuper.blur(); input.superReq = true; });
@@ -1786,13 +1807,17 @@
   const MOVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD']);
   // 방향키는 누른 쪽으로 쏜다. 두 개를 함께 누르면 대각선
   const ARROW_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
-  const ARROW_WAIT = 50; // 두 키를 똑같이 누르거나 떼기는 어려우니 이만큼 기다렸다가 방향을 정한다(밀리초)
+  const ARROW_WAIT = 40; // 두 키를 똑같이 누르거나 떼기는 어려우니 이만큼 기다렸다가 방향을 정한다(밀리초)
   function arrowDir() {
     const x = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0), y = (keys.ArrowDown ? 1 : 0) - (keys.ArrowUp ? 1 : 0);
     return x || y ? Math.atan2(y, x) : arrow.angle;
   }
   function arrowDown() {
-    if (!arrow.at) { arrow.at = performance.now(); arrow.sent = false; }
+    if (!arrow.at) {
+      arrow.at = performance.now();
+      arrow.sent = false;
+      setTimeout(sendInput, ARROW_WAIT + 1); // 정기 전송을 기다리지 않는다
+    }
     arrow.angle = arrowDir();
     arrow.turnAt = 0;
     input.cursorAt = 0;
@@ -1845,6 +1870,7 @@
       send({ type: 'open_personal_quiz' });
     } else if (e.code === 'KeyJ') {
       input.fire = true; // 트랙패드를 누르며 움직이기 어려운 크롬북용 공격 키
+      if (!e.repeat) sendInput();
     } else if (e.code === 'KeyE' && !e.repeat) {
       const view = autoAim && aimView();
       if (view) AutoAim.next(view);
@@ -1885,7 +1911,10 @@
         const view = aimView(), at = renderer.screenToWorld(e.clientX, e.clientY);
         const picked = view && AutoAim.pickAt(view, at.x, at.y); // 상대를 바로 누르면 그 상대를 자동으로 겨눈다
         pressStart('left', false, !picked && byCursor());
-      } else input.fire = true; // 자동 조준을 끄면 누르는 동안 커서 쪽으로 이어서 쏜다
+      } else {
+        input.fire = true; // 자동 조준을 끄면 누르는 동안 커서 쪽으로 이어서 쏜다
+        sendInput();
+      }
     }
     else if (e.button === 2) pressStart('right', true, true);
   });
@@ -1950,6 +1979,53 @@
     el.hud.style.setProperty('--mm', `${renderer.minimapBottom()}px`);
   });
 
+  // ===== 쏘는 모습 먼저 보여 주기 =====
+  // 서버의 답을 기다리지 않고 소리·불빛·동작을 바로 낸다. 탄이 나가고 맞는 것은 언제나 서버가 정한다
+  const SHOT = { keep: 700, ack: 1200 }; // 못 쏜 한 발을 기억하는 시간(서버의 SHOT_KEEP), 서버의 답을 기다리는 시간(밀리초)
+  let shots = [];      // 먼저 보여 줬지만 아직 서버의 답이 오지 않은 공격의 시각
+  let gunReadyAt = 0;  // 다음 공격을 할 수 있는 때
+  let wantShot = null; // 아직 나가지 않은 한 발 { angle, until }
+  let wasFiring = false;
+  let emptyAt = 0;
+  // 서버가 내 공격을 알려 오면, 먼저 보여 준 것은 다시 내지 않게 표시한다
+  function ackShots(events) {
+    for (const ev of events || []) {
+      if (ev.k !== 'sfx' || ev.to !== myId || !ev.n.startsWith('shoot_')) continue;
+      if (shots.length) { shots.shift(); ev.seen = true; } else line.snap = true;
+    }
+  }
+  function showShot(now, firing) {
+    const snap = latestSnap, me = (snap.pl || []).find((p) => p.id === myId);
+    const pressed = !!input.shot || (firing && !wasFiring);
+    wasFiring = firing;
+    if (input.shot) wantShot = { angle: input.aimAngle, until: now + SHOT.keep };
+    if (wantShot && now > wantShot.until) wantShot = null;
+    while (shots.length && now - shots[0] > SHOT.ack) shots.shift();
+    if (!me || (!firing && !wantShot)) return;
+    // 갇힘·퀴즈·도약·돌진·궁극기 도중이나 시작 전에는 쏠 수 없다. 별빛 난사는 간격이 달라 서버에 맡긴다
+    if (me.el || me.tr || me.sb || me.lt || me.fm || me.bm || me.ln || me.hk || me.bz || snap.cd > 0) return;
+    const ammo = (snap.angDeg ? (me.am || 0) / 100 : me.am || 0) - shots.length;
+    if (ammo < 1) {
+      if (pressed && ammo < 0.75 && now - emptyAt > 250) {
+        emptyAt = now;
+        if (soundOn) Audio.playEmpty();
+        renderer.emptyFlash = 0.4;
+        const row = el.ammo[0].parentElement.parentElement;
+        row.classList.remove('empty');
+        void row.offsetWidth; // 이어서 눌러도 처음부터 다시 흔들리게 한다
+        row.classList.add('empty');
+      }
+      return;
+    }
+    if (now < gunReadyAt) return;
+    gunReadyAt = now + ((renderer.mapInfo && renderer.mapInfo.gap) || 600);
+    shots.push(now);
+    if (soundOn) Audio.playShoot(me.ch);
+    renderer.showMyShot(me.ch, wantShot ? wantShot.angle : input.aimAngle);
+    line.snap = true;
+    wantShot = null;
+  }
+
   // 16.7Hz(60ms) 경량 정수 입력 전송 + 60fps 렌더 루프
   function sendInput() {
     if (!joined || !latestSnap || latestSnap.st !== 'playing') return;
@@ -1979,9 +2055,14 @@
     aimByHand();
     if (byArrow) { input.aimAngle = arrow.angle; input.aimDist = 280; }
     const view = autoAim && (byArrow || !byHand) ? aimView(input.superReq || (press && press.sup)) : null;
+    if (view) view.firing = input.fire || arrowFire || !!input.shot;
     const auto = view && (byArrow ? AutoAim.toward(view, arrow.angle, now) : AutoAim.aim(view, now));
     input.target = auto ? auto.target : null;
     if (auto) { input.aimAngle = auto.angle; input.aimDist = auto.dist; }
+    input.aimAt = auto ? { x: view.x + Math.cos(auto.angle) * auto.dist, y: view.y + Math.sin(auto.angle) * auto.dist } : null;
+    input.hand = !auto && !byArrow;
+
+    showShot(now, input.fire || arrowFire);
 
     send({
       type: 'input',
@@ -2054,7 +2135,8 @@
       && !CardScene.isOpen;
     if (canvasVisible) {
       if (latestSnap && latestSnap.st === 'playing') watchSpeed(gap);
-      renderer.render(latestSnap, dt, { angle: input.aimAngle, dist: input.aimDist, target: input.target, hand: press && press.manual ? (press.back ? 'back' : press.sup ? 'super' : 'fire') : null });
+      moveLine(dt);
+      renderer.render(latestSnap, dt, { angle: line.angle, dist: line.dist, target: input.target, hand: press && press.manual ? (press.back ? 'back' : press.sup ? 'super' : 'fire') : null });
     }
     requestAnimationFrame(frame);
   }

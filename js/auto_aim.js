@@ -11,14 +11,19 @@ window.Starlight.AutoAim = (() => {
   const FAR = 130;          // 사거리보다 이만큼 멀리 있는 상대까지는 미리 겨눈다
   const STICK = 60;         // 겨누던 상대를 이만큼 더 가깝게 쳐서, 조준이 왔다 갔다 하지 않게 한다
   const CLICK = 45;         // 상대에게서 이만큼 떨어진 곳을 눌러도 고른 것으로 본다
+  const HOLD = 400;         // 더 나은 상대가 이만큼(밀리초) 이어서 있어야 조준을 옮긴다
+  const NEAR = 100;         // 이보다 가까이 온 상대에게는 기다리지 않고 바로 옮긴다
   const CONE = 0.56;        // 방향키로 쏠 때, 누른 쪽에서 이 각도(라디안, 약 32도) 안에 있는 상대에게 맞춰 준다
+  const CONE_KEEP = 0.79;   // 이미 맞춰 주던 상대는 이 각도(약 45도)를 벗어날 때까지 놓지 않는다
   const HURT = { raid: 0.68, team: 0.55 }; // 블룸이 친구를 먼저 겨누는 체력
 
   let track = new Map(); // id -> { x, y, t, vx, vy }
   let current = null;    // 지금 겨누는 대상의 id
   let locked = null;     // 학생이 직접 고른 대상의 id
+  let waitAt = 0;        // 더 나은 상대가 나타난 때 (0이면 없음)
+  let arrowAt = null;    // 방향키로 상대를 맞춰 주고 있는 방향 (아니면 null)
 
-  function reset() { track = new Map(); current = locked = null; }
+  function reset() { track = new Map(); current = locked = arrowAt = null; waitAt = 0; }
 
   // 스냅샷이 올 때마다 불러서 상대가 움직이는 속도를 알아 둔다
   function observe(snap, now) {
@@ -48,7 +53,7 @@ window.Starlight.AutoAim = (() => {
   }
 
   // 겨눌 수 있는 것들을 좋은 차례로. 작은 점수가 먼저다
-  // w: { snap, me, x, y, char, range, shot(탄 빠르기 배율), tileSize, solid(c, r), visible(p) }
+  // w: { snap, me, x, y, char, range, firing(지금 쏘는지), shot(탄 빠르기 배율), tileSize, solid(c, r), visible(p) }
   function list(w) {
     const { snap, me } = w;
     const out = [];
@@ -61,7 +66,7 @@ window.Starlight.AutoAim = (() => {
       if (d > w.range) score += 3000;
       else if (blocked) score += 1500;
       if (id === current) score -= STICK;
-      out.push({ id, x, y, r, score, blocked, crate: tier === 1000 });
+      out.push({ id, x, y, r, d, score, blocked, crate: tier === 1000 });
     };
     const truce = snap.gm === 'br' && snap.tc > 0; // 공격 금지 시간에는 상자를 겨눈다
     if (snap.gm === 'raid') {
@@ -82,27 +87,43 @@ window.Starlight.AutoAim = (() => {
       for (const p of snap.pl || []) {
         const hp = p.hp / Math.max(1, p.mhp);
         if (p.id === me.id || p.el || p.tr || p.sb || hp >= HURT[snap.gm] || (snap.gm === 'team' && p.tm !== me.tm)) continue;
-        if (Math.hypot(p.x - w.x, p.y - w.y) <= w.range + 30) out.push({ id: p.id, x: p.x, y: p.y, r: 20, score: -5000 + hp * 100, friend: true });
+        if (Math.hypot(p.x - w.x, p.y - w.y) <= w.range + 30) out.push({ id: p.id, x: p.x, y: p.y, r: 20, d: 0, score: -5000 + hp * 100, friend: true });
       }
     }
     return out.sort((a, b) => a.score - b.score);
+  }
+
+  // 겨누던 상대(cur)를 조금 더 붙잡는다. 더 나은 상대(best)로는 HOLD만큼 지나야 옮긴다
+  function settle(w, cur, best, now) {
+    if (!cur || cur === best) { waitAt = 0; return best; }
+    // 맞힐 수 있는 상대가 코앞에 왔거나, 겨누던 것이 상자이거나 사거리를 벗어났으면 바로 옮긴다. 다친 친구도 바로 겨눈다
+    // 쏘는 중에 벽에 가렸을 때도 바로 옮긴다 (탄을 벽에 버리지 않게)
+    const canHit = best && !best.blocked && best.d <= w.range;
+    if (canHit && (best.d < NEAR || cur.d > w.range || (w.firing && cur.blocked) || (cur.crate && !best.crate) || (best.friend && !cur.friend))) { waitAt = 0; return best; }
+    if (!waitAt) waitAt = now;
+    if (now - waitAt < HOLD) return cur;
+    waitAt = 0;
+    return best;
   }
 
   // 지금 겨눌 방향. 겨눌 것이 없으면 null (그때는 커서 쪽으로 쏜다)
   function aim(w, now) {
     const all = list(w);
     let t = locked && all.find((o) => o.id === locked);
-    if (!t) { locked = null; t = all[0]; }
+    if (t) waitAt = 0;
+    else { locked = null; t = settle(w, all.find((o) => o.id === current), all[0], now); }
+    arrowAt = null;
     current = t ? t.id : null;
     return t ? lead(w, t, now) : null;
   }
 
   // 누른 방향 근처에 맞힐 수 있는 것이 있으면 그쪽으로 맞춰 준다. 없으면 null (그때는 누른 방향 그대로 쏜다)
   function toward(w, angle, now) {
-    const t = list(w).find((o) => {
-      const off = Math.atan2(o.y - w.y, o.x - w.x) - angle;
-      return !o.blocked && Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) <= CONE;
-    });
+    const off = (o) => { const a = Math.atan2(o.y - w.y, o.x - w.x) - angle; return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))); };
+    const all = list(w);
+    const held = arrowAt === angle ? all.find((o) => o.id === current && off(o) <= CONE_KEEP) : null;
+    const t = settle(w, held, all.find((o) => !o.blocked && off(o) <= (o === held ? CONE_KEEP : CONE)), now);
+    arrowAt = t ? angle : null;
     if (!t) return null;
     current = t.id;
     return lead(w, t, now);

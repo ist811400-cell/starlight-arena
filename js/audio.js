@@ -2250,6 +2250,11 @@ window.Starlight.Audio = (() => {
 
     scheduleFanfare, // 소리 점검용 (OfflineAudioContext로 미리 계산해 볼 수 있다)
 
+    // 탄이 없는데 공격을 눌렀을 때의 '틱'
+    playEmpty() {
+      playSample('ui_click', { vol: 0.34, rate: 1.9, fallback: () => punchBody(820, 610, 0.03, 0.08) });
+      return true;
+    },
     playClick() {
       if (!acquireSfxSlot('click')) return false;
       withPitchJitter(0.08, () => {

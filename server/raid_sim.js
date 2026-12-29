@@ -628,6 +628,7 @@ class ClassroomRaidSim {
       worldWidth: this.worldWidth || cols * TILE_SIZE,
       worldHeight: this.worldHeight || rows * TILE_SIZE,
       shot: (TEMPOS[this.settings.tempo] || TEMPOS.calm).bulletMult, // 자동 조준이 앞을 얼마나 겨눌지 셈한다
+      gap: Math.round(FIRE_GAP * 1000), // 학생 화면이 쏘는 모습을 먼저 보여 줄 때 쓴다
       grid: this.baseMap.grid
     };
   }
