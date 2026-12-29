@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="css/cards.css" />
   <link rel="stylesheet" href="css/font.css" />
   <link rel="stylesheet" href="css/boss_intro.css" />
+  <link rel="stylesheet" href="css/match_scene.css" />
   <link rel="preload" href="assets/fonts/jua-korean-400-normal.woff2" as="font" type="font/woff2" crossorigin />
 </head>
 <body>
@@ -140,6 +141,8 @@
   <div id="student-hud" class="hud hidden">
     <div class="hud-top">
       <div class="hud-top-left">
+        <button id="btn-stu-emote" class="emote-btn hidden" aria-label="감정 표현" aria-expanded="false"><kbd class="g-key">T</kbd></button>
+        <div id="stu-emotes" class="emote-pick bt-panel hidden" role="group" aria-label="감정 표현 고르기"></div>
       </div>
 
       <div class="hud-top-center">
@@ -413,6 +416,8 @@
   <script src="js/fx_shapes.js"></script>
   <script src="js/boss_intro.js"></script>
   <script src="js/characters.js"></script>
+  <script src="js/emotes.js"></script>
+  <script src="js/match_scene.js"></script>
   <script src="js/mp_renderer.js"></script>
   <script src="js/scene_wipe.js"></script>
   <script src="js/card_scene.js"></script>

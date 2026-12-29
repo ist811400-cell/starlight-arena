@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="css/font.css" />
   <link rel="stylesheet" href="css/teacher.css" />
   <link rel="stylesheet" href="css/boss_intro.css" />
+  <link rel="stylesheet" href="css/match_scene.css" />
   <link rel="preload" href="assets/fonts/jua-korean-400-normal.woff2" as="font" type="font/woff2" crossorigin />
 </head>
 <body class="mp-teacher-body">
@@ -155,6 +156,7 @@
             <button id="t-btn-lock" class="th-btn" aria-pressed="false" title="학생들이 모두 들어오면 방을 잠가 추가 입장을 막아요"><svg class="sl-ico" aria-hidden="true"><use href="#i-lock"/></svg><span>입장 열림</span></button>
             <button id="t-btn-shuffle" class="th-btn blue hidden"><svg class="sl-ico" aria-hidden="true"><use href="#i-swap"/></svg><span>팀 섞기</span></button>
             <button id="t-btn-teampick" class="th-btn hidden" aria-pressed="true"><svg class="sl-ico" aria-hidden="true"><use href="#i-hand"/></svg><span>학생이 고르기 켬</span></button>
+            <button id="t-btn-duo" class="th-btn blue hidden" aria-pressed="false" title="쇼다운을 둘씩 짝을 지어 해요"><svg class="sl-ico" aria-hidden="true"><use href="#i-people"/></svg><span>둘이 한 팀 끔</span></button>
             <button id="t-btn-add-bots" class="th-btn"><svg class="sl-ico" aria-hidden="true"><use href="#i-bot"/></svg><span>연습 봇 +5</span></button>
             <button id="t-btn-clear-bots" class="th-btn"><svg class="sl-ico" aria-hidden="true"><use href="#i-trash"/></svg><span>봇 비우기</span></button>
             <button id="t-btn-reset-cards" class="th-btn hidden" title="다음 반이 처음부터 모을 수 있게 강화 카드를 모두 비워요"><svg class="sl-ico" aria-hidden="true"><use href="#i-star"/></svg><span>강화 초기화</span></button>
@@ -315,6 +317,10 @@
         <div class="setting-row">
           <div><div class="setting-title">퀴즈 사용</div><div class="setting-desc">개인 퀴즈와 전원 협동 퀴즈를 켜고 꺼요</div></div>
           <label class="switch"><input type="checkbox" id="ts-quiz-on" checked aria-label="퀴즈 사용" /><span class="slider"></span></label>
+        </div>
+        <div class="setting-row">
+          <div><div class="setting-title">감정 표현</div><div class="setting-desc">학생이 경기 중에 머리 위로 표정 그림을 띄워요</div></div>
+          <label class="switch"><input type="checkbox" id="ts-emotes" checked aria-label="감정 표현" /><span class="slider"></span></label>
         </div>
         <div class="setting-row">
           <div><div class="setting-title">보스 패턴 안내 넘기기</div><div class="setting-desc">전투 전 그림 안내를 넘기는 방법</div></div>
@@ -478,6 +484,8 @@
   <script src="js/boss_intro.js"></script>
   <script src="js/characters.js"></script>
   <script src="js/qrcode_lite.js"></script>
+  <script src="js/emotes.js"></script>
+  <script src="js/match_scene.js"></script>
   <script src="js/mp_renderer.js"></script>
   <script src="js/scene_wipe.js"></script>
   <script src="js/net_unpack.js"></script>

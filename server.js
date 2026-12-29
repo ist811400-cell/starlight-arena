@@ -474,6 +474,11 @@ function onMessage(client, msg) {
     return;
   }
 
+  if (msg.type === 'emote' && client.role === 'student') {
+    sim.sendEmote(client.id, msg.kind);
+    return;
+  }
+
   if (msg.type === 'guess_winner' && client.role === 'student') {
     sim.guessWinner(client.id, String(msg.id));
     return;
@@ -623,7 +628,10 @@ function broadcastSnapshots() {
     } else {
       // PvP(쇼다운·팀전): 수풀에 숨어 안 보이는 상대는 네트워크 패킷에서 아예 제외 (DevTools 치트 방지)
       const viewer = sim.players.get(c.id);
-      const canSeeAll = !viewer || viewer.eliminated;
+      // 2인 쇼다운에서 돌아오기를 기다리는 학생은 짝의 눈으로 본다. 숨은 상대를 짝에게 알려 줄 수 없다
+      const mate = viewer && viewer.eliminated && viewer.duoWait > 0 ? sim._mateOf(viewer) : null;
+      const eyes = mate || viewer;
+      const canSeeAll = !viewer || (viewer.eliminated && !mate);
       if (full && !pvpFullParts) pvpFullParts = buildSplit(pack.buildStudentBase(true));
       if (!full && !pvpParts) pvpParts = buildSplit(pack.buildStudentBase(false));
       const [head, tail] = full ? pvpFullParts : pvpParts;
@@ -635,7 +643,7 @@ function broadcastSnapshots() {
         const visible = [];
         for (let i = 0; i < pack.playerEntries.length; i++) {
           const entry = pack.playerEntries[i];
-          if (entry.p === viewer || !sim._isFoe(viewer, entry.p) || sim._isVisibleToPlayer(entry.p, viewer)) {
+          if (entry.p === viewer || !sim._isFoe(viewer, entry.p) || sim._isVisibleToPlayer(entry.p, eyes)) {
             visible.push(entry.json);
           }
         }

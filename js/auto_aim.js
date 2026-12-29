@@ -68,25 +68,29 @@ window.Starlight.AutoAim = (() => {
       if (id === current) score -= STICK;
       out.push({ id, x, y, r, d, score, blocked, crate: tier === 1000 });
     };
+    const duo = !!(snap.du && me.du); // 2인 쇼다운
+    const mateId = duo ? ((snap.pl || []).find((p) => p.du === me.du && p.id !== me.id) || {}).id : null;
+    const friend = (p) => (snap.gm === 'team' ? p.tm === me.tm : duo && p.id === mateId);
+    const hurt = duo ? HURT.team : HURT[snap.gm];
     const truce = snap.gm === 'br' && snap.tc > 0; // 공격 금지 시간에는 상자를 겨눈다
     if (snap.gm === 'raid') {
       for (const m of snap.mn || []) add(`m${m.id}`, m.x, m.y, m.r || 18, 0, w.range);
       if (snap.b && !snap.b.dead) add('boss', snap.b.x, snap.b.y, snap.b.r || 50, 0, Infinity);
     } else if (!truce) {
       for (const p of snap.pl || []) {
-        if (p.id === me.id || p.el || p.tr || p.sb || p.lt || (snap.gm === 'team' && p.tm === me.tm) || !w.visible(p)) continue;
+        if (p.id === me.id || p.el || p.tr || p.sb || p.lt || friend(p) || !w.visible(p)) continue;
         add(p.id, p.x, p.y, 20, 0, w.range + FAR);
       }
-      for (const b of snap.rb || []) if (b.h && b.ow !== me.id && (snap.gm !== 'team' || b.tm !== me.tm)) add(`r${b.id}`, b.x, b.y, 20, 400, w.range);
+      for (const b of snap.rb || []) if (b.h && b.ow !== me.id && !(duo && b.ow === mateId) && (snap.gm !== 'team' || b.tm !== me.tm)) add(`r${b.id}`, b.x, b.y, 20, 400, w.range);
     }
     if (snap.gm !== 'raid') {
       const near = snap.gm === 'team' ? Math.min(130, w.range) : w.range; // 팀전에서는 길을 막은 상자만
       for (const c of snap.cr || []) add(`k${c[0]},${c[1]}`, (c[0] + 0.5) * w.tileSize, (c[1] + 0.5) * w.tileSize, 24, 1000, near);
     }
-    if (w.char.id === 'bloom' && HURT[snap.gm]) {
+    if (w.char.id === 'bloom' && hurt) {
       for (const p of snap.pl || []) {
         const hp = p.hp / Math.max(1, p.mhp);
-        if (p.id === me.id || p.el || p.tr || p.sb || hp >= HURT[snap.gm] || (snap.gm === 'team' && p.tm !== me.tm)) continue;
+        if (p.id === me.id || p.el || p.tr || p.sb || hp >= hurt || (snap.gm !== 'raid' && !friend(p))) continue;
         if (Math.hypot(p.x - w.x, p.y - w.y) <= w.range + 30) out.push({ id: p.id, x: p.x, y: p.y, r: 20, d: 0, score: -5000 + hp * 100, friend: true });
       }
     }

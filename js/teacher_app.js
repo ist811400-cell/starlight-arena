@@ -88,6 +88,7 @@
     btnLock: document.getElementById('t-btn-lock'),
     btnShuffle: document.getElementById('t-btn-shuffle'),
     btnTeamPick: document.getElementById('t-btn-teampick'),
+    btnDuo: document.getElementById('t-btn-duo'),
     btnAddBots: document.getElementById('t-btn-add-bots'),
     btnClearBots: document.getElementById('t-btn-clear-bots'),
     btnResetCards: document.getElementById('t-btn-reset-cards'),
@@ -156,6 +157,7 @@
     tsIntroMode: document.getElementById('ts-intro-mode'),
     tsMutator: document.getElementById('ts-mutator'),
     tsMapVariant: document.getElementById('ts-map-variant'),
+    tsEmotes: document.getElementById('ts-emotes'),
     quizCount: document.getElementById('t-quiz-count'),
     quizList: document.getElementById('t-quiz-list'),
     tqSubject: document.getElementById('tq-subject'),
@@ -293,6 +295,8 @@
     el.spTeamBoard.classList.toggle('hidden', kind !== 'team');
   }
 
+  const MatchScene = window.Starlight.MatchScene; // 경기 시작 소개와 끝 장면
+
   // 장면은 셋: lobby(대기실) | match(경기 중계) | result(결과). 바뀔 때 별 모양으로 넘어간다
   let scene = 'lobby';
   let wiping = false;
@@ -392,7 +396,7 @@
       b.dataset.cleared = classLog.clearedBosses.includes(stg) ? '1' : '0';
     });
     const mutTxt = MUTATOR_LABELS[currentSettings.mutator] ? ` · ${MUTATOR_LABELS[currentSettings.mutator]}` : '';
-    el.modeLabel.textContent = ({ battle_royale: '16인 별빛 쇼다운', team_star: '별 모으기 팀전', team_kill: '처치 대결 팀전', team_zone: '별빛 거점 점령전' }[currentSettings.gameMode] || '학급 협동 레이드') + mutTxt;
+    el.modeLabel.textContent = ({ battle_royale: currentSettings.royaleDuo ? '2인 별빛 쇼다운' : '16인 별빛 쇼다운', team_star: '별 모으기 팀전', team_kill: '처치 대결 팀전', team_zone: '별빛 거점 점령전' }[currentSettings.gameMode] || '학급 협동 레이드') + mutTxt;
 
     const teamRule = currentSettings.gameMode === 'team_star'
       ? '가운데에서 나오는 별을 모아 끝까지 지키는 팀이 이겨요'
@@ -401,6 +405,8 @@
       : '상대를 쓰러뜨려 점수를 모아요. 막판 30초에는 점수가 두 배, 앞선 팀의 왕관을 잡으면 현상금! 끝날 때 앞선 팀이 이겨요';
     el.scaleHint.textContent = isTeam
       ? `${teamRule}. 이름을 누르면 다른 팀으로 옮기고 고정해요. 두 팀 인원이 다르면 봇이 채워요.`
+      : isBR && currentSettings.royaleDuo
+      ? '둘이 한 팀이에요. 짝은 판마다 저절로 섞이고, 한 명이 남으면 봇이 짝이 돼요. 쓰러져도 짝이 버티면 15초 뒤 (퀴즈를 맞히면 바로) 돌아와요.'
       : isBR
       ? '마지막까지 남는 한 명이 이겨요. 16명보다 적으면 빈자리는 봇이 채워요.'
       : (n > 0
@@ -434,6 +440,11 @@
     el.btnTeamPick.classList.toggle('off', !teamPick);
     el.btnTeamPick.setAttribute('aria-pressed', String(teamPick));
     el.btnTeamPick.querySelector('span').textContent = `학생이 고르기 ${teamPick ? '켬' : '끔'}`;
+    const duo = !!currentSettings.royaleDuo;
+    el.btnDuo.classList.toggle('hidden', !isBR);
+    el.btnDuo.classList.toggle('off', !duo);
+    el.btnDuo.setAttribute('aria-pressed', String(duo));
+    el.btnDuo.querySelector('span').textContent = `둘이 한 팀 ${duo ? '켬' : '끔'}`;
     renderRoster(roster, isTeam);
     el.btnResetCards.classList.toggle('hidden', !lobby.cardRound);
     const people = roster.filter((p) => !p.isBot);
@@ -548,7 +559,12 @@
       }
       return;
     }
+    if (msg.type === 'match_intro') {
+      if (authed) whenSceneReady(() => MatchScene.intro(msg));
+      return;
+    }
     if (msg.type === 'match_started') {
+      MatchScene.close();
       hideBossIntro();
       el.gqModal.classList.add('hidden');
       el.voteModal.classList.add('hidden');
@@ -594,6 +610,7 @@
       return;
     }
     if (msg.type === 'return_lobby') {
+      MatchScene.close();
       hideBossIntro();
       syncTeacherKoBanner(false);
       Audio.clearBgmDuck();
@@ -745,7 +762,7 @@
         } else el.resPill.textContent = `${r.gameMode === 'team_star' ? '모은 별' : '점수'} · 파랑 ${r.scores.blue} : ${r.scores.red} 빨강`;
       } else {
         el.resPill.textContent = isBR
-          ? `참여 ${r.playerCount}명 · 우승자 파워 스타 ${r.championStars || 0}개`
+          ? `참여 ${r.playerCount}명${r.duo ? ` ${r.teamCount}팀` : ''} · 우승${r.duo ? '팀' : '자'} 파워 스타 ${r.championStars || 0}개`
           : `참여 ${r.playerCount}명 · 대필살기 저지 ${r.bossShieldBreaks}회 · 최고 기록 ${r.bestRecord.clearedStages}단계`;
       }
       el.resBadges.innerHTML = (r.badges || []).map((b) => {
@@ -789,7 +806,17 @@
       el.btnAgain.classList.toggle('btn-primary', !canRetry);
       el.btnAgain.classList.toggle('btn-secondary', canRetry);
       el.btnAgain.querySelector('span').textContent = canRetry ? `${first}단계부터 하기` : '바로 다시 하기';
-      goScene('result');
+      const champs = r.champions || [];
+      const say = isBR ? { word: '우승!', sub: r.championName || '', heroes: champs.map((c) => c.charId) }
+        : r.gameMode === 'team_zone' ? {} // 경기 화면에서 이미 크게 보여 주었다
+          : isTeamGame(r.gameMode) ? { word: r.winner === 'draw' ? '무승부!' : `${r.winner === 'blue' ? '파랑 팀' : '빨강 팀'} ${r.comeback ? '역전승' : '승리'}!`, sub: `파랑 ${r.scores.blue} : ${r.scores.red} 빨강` }
+            : { word: r.clearedStages > 0 ? `${r.clearedStages}단계 클리어!` : '멋진 도전!', sub: r.clearedStages > 0 ? '우리 반이 함께 해냈어요!' : '다음에는 꼭 이겨 봐요!' };
+      whenSceneReady(() => MatchScene.outro({
+        heroes: resultHeroes(r).map((p) => p.ch), tone: win ? 'win' : 'good', ...say, today: r.today, onStar: () => { if (soundOn) Audio.playPowerStar(3); }
+      }, () => {
+        goScene('result');
+        whenSceneReady(() => MatchScene.close());
+      }));
     }
   }
 
@@ -799,7 +826,7 @@
   function resultHeroes(r) {
     const pl = (latestSnap && latestSnap.pl) || [];
     const names = [];
-    if (r.gameMode === 'battle_royale' && r.championName) names.push(r.championName);
+    if (r.gameMode === 'battle_royale') (r.champions || []).forEach((c) => names.push(c.name));
     (r.badges || []).forEach((b) => names.push(b.winner));
     let list = names.map((n) => pl.find((p) => p.n === n)).filter(Boolean);
     if (isTeamGame(r.gameMode) && r.winner !== 'draw' && r.members) {
@@ -898,7 +925,7 @@
     }
 
     if (isBR) {
-      setTHud('rAlive', el.spRoyaleAlive, `${snap.ra ?? 0} / ${snap.rt ?? 16}`);
+      setTHud('rAlive', el.spRoyaleAlive, `${snap.ra ?? 0} / ${snap.rt ?? 16}${snap.du ? '팀' : ''}`);
       const gasStr = (snap.tc || 0) > 0 ? `전투까지 ${snap.tc}초` : (snap.gd || 0) > 0 ? `독구름 ${snap.gd}초 뒤` : '독구름 좁혀 오는 중!';
       setTHud('rGas', el.spRoyaleGas, gasStr);
       const s = Math.max(0, Math.ceil(snap.tl || 0));
@@ -1058,6 +1085,10 @@
     Audio.playClick();
     sendHost('update_settings', { settings: { teamPick: currentSettings.teamPick === false } });
   });
+  el.btnDuo.addEventListener('click', () => {
+    Audio.playClick();
+    sendHost('update_settings', { settings: { royaleDuo: !currentSettings.royaleDuo } });
+  });
   el.btnAddBots.addEventListener('click', () => { Audio.playClick(); sendHost('add_bots', { count: 5 }); });
   el.btnResetCards.addEventListener('click', () => {
     Audio.playClick();
@@ -1118,6 +1149,7 @@
     el.tsDiff.value = currentSettings.difficulty;
     el.tsPassRate.value = String(currentSettings.coopPassRate);
     el.tsQuizOn.checked = currentSettings.quizEnabled;
+    el.tsEmotes.checked = currentSettings.emotes !== false;
     el.tsIntroMode.value = currentSettings.introMode || 'manual';
     if (el.tsMutator) el.tsMutator.value = currentSettings.mutator || 'none';
     if (el.tsMapVariant) el.tsMapVariant.value = String(currentSettings.mapVariant ?? 'auto');
@@ -1134,6 +1166,7 @@
         coopPassRate: Number(el.tsPassRate.value) || 65,
         quizSubject: el.tsSubject.value || '전체',
         quizEnabled: el.tsQuizOn.checked,
+        emotes: el.tsEmotes.checked,
         introMode: el.tsIntroMode.value || 'manual',
         mutator: el.tsMutator ? el.tsMutator.value : 'none',
         mapVariant: el.tsMapVariant ? el.tsMapVariant.value : 'auto'
@@ -1260,7 +1293,7 @@
       }
     }
     if (ts - lastGqDomTs >= 100) { lastGqDomTs = ts; tickGqTimer(); }
-    if (!el.spectateView.classList.contains('hidden')) {
+    if (!el.spectateView.classList.contains('hidden') && !MatchScene.covers) {
       renderer.render(latestSnap, dt);
     }
     requestAnimationFrame(frame);

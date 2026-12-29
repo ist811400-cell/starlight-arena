@@ -34,6 +34,9 @@
   let joined = false;
   let selectedCharId = 'spark';
   let soundOn = false;
+  let emotesOn = true; // 선생님이 감정 표현을 켜 두었는지
+  let emoteSent = -1e9;
+  const EMOTE_GAP = 4000; // 서버의 EMOTE.gap과 같다
   let bgmOn = false; // 내장스피커 교실 기본값: BGM OFF + 효과음 OFF (이어폰 착용 학생만 ON)
   let joinErrorMsg = '';
   Audio.setRoleProfile('student');
@@ -173,6 +176,8 @@
     touchJoy: document.getElementById('touch-joystick-zone'),
     joyKnob: document.getElementById('joystick-knob'),
     touchActions: document.getElementById('touch-actions'),
+    btnEmote: document.getElementById('btn-stu-emote'),
+    emotePick: document.getElementById('stu-emotes'),
     btnTouchFire: document.getElementById('btn-touch-fire'),
     btnTouchSuper: document.getElementById('btn-touch-super'),
 
@@ -580,6 +585,7 @@
       job.after.forEach((fn) => fn());
     });
   }
+  const MatchScene = window.Starlight.MatchScene; // 경기 시작 소개와 끝 장면
   // 전환 중이면 장면이 바뀐 뒤에, 아니면 바로 실행한다
   function whenSceneReady(fn) {
     if (sceneJob) sceneJob.after.push(fn);
@@ -596,6 +602,7 @@
 
   function setupGameUI() {
     CardScene.close();
+    MatchScene.close();
     if (el.passportModal) el.passportModal.classList.add('hidden');
     el.lobby.classList.add('hidden');
     el.lobby.classList.remove('active');
@@ -796,6 +803,7 @@
     handleSfx(msg.ev);
     robotSfx(msg.rb);
     updateHudFromSnap(msg);
+    MatchScene.tick(msg.cd || 0);
   }
 
   function handleServerMsg(msg) {
@@ -828,8 +836,10 @@
       el.touchJoy.classList.add('hidden');
       el.touchActions.classList.add('hidden');
       el.spectateBar.classList.remove('hidden');
-      watchOnly = !msg.placement;
+      watchOnly = !msg.placement && !msg.wait;
+      if (msg.wait) renderer.spectateTargetId = msg.mate;
       if (msg.comeback) el.spectateText.textContent = '아직 끝이 아니에요! 퀴즈를 맞히면 다시 나와요!';
+      else if (msg.wait) el.spectateText.textContent = '짝이 버티고 있어요! 조금 뒤 다시 나와요';
       else el.spectateText.textContent = watchOnly ? '지금은 구경해요 · 다음 판부터 함께해요' : `${msg.placement}위로 탈락!${msg.back ? '' : ` (${msg.killerName || '독구름'})`} · 친구 경기 관전 중`;
       return;
     }
@@ -872,6 +882,11 @@
       if (msg.state === 'boss_intro' || msg.state === 'playing' || msg.state === 'paused' || msg.state === 'global_quiz' || msg.state === 'stage_clear') {
         enterGameUI();
       }
+      return;
+    }
+
+    if (msg.type === 'match_intro') {
+      if (joined) whenSceneReady(() => { if (joined && !practice) MatchScene.intro(msg, myId); });
       return;
     }
 
@@ -942,6 +957,7 @@
     }
 
     if (msg.type === 'return_lobby') {
+      MatchScene.close();
       clearHeldInputs();
       enterLobbyUI();
       return;
@@ -1020,7 +1036,7 @@
       });
       const bubbleBanner = el.pqModal.querySelector('.study-bubble-banner');
       // out: 쇼다운에서 탈락한 뒤의 문제. 2 맞히면 부활, 1 응원 퀴즈
-      if (bubbleBanner) bubbleBanner.innerHTML = msg.out === 2 ? '한 번뿐인 기회! 맞히면 다시 싸우러 가요!' : msg.out ? '맞히면 경기장에 보급품이 떨어져요!' : '<span class="qbi qbi-sm qbi-shield" aria-hidden="true"></span> 무적 공부 보호막 가동 중! 문제를 푸는 동안에는 공격받지 않아요!';
+      if (bubbleBanner) bubbleBanner.innerHTML = msg.out === 2 ? (latestSnap && latestSnap.du ? '맞히면 바로 짝에게 돌아가요!' : '한 번뿐인 기회! 맞히면 다시 싸우러 가요!') : msg.out ? '맞히면 경기장에 보급품이 떨어져요!' : '<span class="qbi qbi-sm qbi-shield" aria-hidden="true"></span> 무적 공부 보호막 가동 중! 문제를 푸는 동안에는 공격받지 않아요!';
       el.pqReward.innerHTML = msg.out === 2 ? '부활!' : msg.out ? '보급품 + 별 조각' : '<span class="qbi qbi-sm qbi-boost" aria-hidden="true"></span> 궁극기 100% + <span class="qbi qbi-sm qbi-potion" aria-hidden="true"></span> 회복 & 구출!';
       setQuizChance(msg.chance > 0);
       el.pqModal.classList.remove('hidden');
@@ -1202,6 +1218,9 @@
       const isBR = r.gameMode === 'battle_royale';
       el.spectateBar.classList.add('hidden');
       el.guessBox.classList.add('hidden');
+      showEmotes(false);
+      if (r.places && !watchOnly) myPlacement = r.places[myId] || 0;
+      const champs = r.champions || [];
       const wonBR = isBR && !watchOnly && (myPlacement === 0 || myPlacement === 1);
       let resIcon = isBR ? (!watchOnly && myPlacement <= 3 ? 'trophy' : 'star') : (r.victory ? 'trophy' : 'star');
       let win = isBR ? wonBR : !!r.victory;
@@ -1211,7 +1230,7 @@
       el.resSub.textContent = r.subtitle;
       el.resPill.textContent = isBR
         ? (myPlacement > 0
-          ? `내 순위 ${myPlacement}위 / ${r.playerCount}명 · 우승자 파워 스타 ${r.championStars || 0}개`
+          ? `${r.duo ? '우리 팀' : '내'} 순위 ${myPlacement}위 / ${r.duo ? `${r.teamCount}팀` : `${r.playerCount}명`} · 우승${r.duo ? '팀' : '자'} 파워 스타 ${r.championStars || 0}개`
           : `${watchOnly ? '이번 판은 구경했어요' : '최후의 1인 우승!'} · 참여 ${r.playerCount}명 · 파워 스타 ${r.championStars || 0}개`)
         : `참여 ${r.playerCount}명 · 대필살기 저지 ${r.bossShieldBreaks}회 · 최고 기록 ${r.bestRecord.clearedStages}단계 클리어`;
       const myRow = ((latestSnap && latestSnap.pl) || []).find((p) => p.id === myId);
@@ -1219,7 +1238,7 @@
       el.resBadges.innerHTML = '';
       (r.badges || []).forEach((b) => {
         const card = document.createElement('div');
-        card.className = 'badge-card' + (b.winner === myName ? ' mine' : '');
+        card.className = 'badge-card' + (String(b.winner).split(' · ').includes(myName) ? ' mine' : '');
         card.innerHTML = `<div class="badge-icon">${esc(b.icon)}</div><div class="badge-title">${esc(b.title)}</div><div class="badge-winner">${esc(b.winner)}</div><div class="badge-detail">${esc(b.detail)}</div>`;
         el.resBadges.appendChild(card);
       });
@@ -1255,20 +1274,42 @@
         // 대기실의 돌 무대를 그대로 빌려 쓴다 (겹치지 않게 이름표만 바꾼다)
         el.resStage.insertAdjacentHTML('afterbegin', document.querySelector('#student-lobby .sl-floor').outerHTML.replace(/fl-/g, 'fr-'));
       }
-      changeScene(() => {
+      const say = outroWords(r, win, isBR);
+      const heroes = isBR && (watchOnly || (wonBR && r.duo)) ? champs.map((c) => c.charId) : [selectedCharId];
+      whenSceneReady(() => MatchScene.outro({
+        ...say, heroes, today: r.today, myId, onStar: () => { if (soundOn) Audio.playPowerStar(3); }
+      }, () => changeScene(() => {
+        MatchScene.close();
         el.resModal.classList.remove('hidden');
         CardScene.autoOpen(5000, cardsWelcome); // 별 조각을 받은 까닭까지 읽은 뒤 카드가 펼쳐진다
-      });
+      })));
     }
   }
 
+  // 끝 장면의 결과 한마디. 거점 점령전은 경기 화면에서 이미 크게 보여 주었다
+  function outroWords(r, win, isBR) {
+    if (isBR) {
+      const champ = `${r.championName} 우승!`;
+      if (watchOnly) return { word: '경기 끝!', sub: champ, tone: 'good' };
+      if (win) return { word: '우승!', sub: r.duo ? '짝과 함께 마지막까지 남았어요!' : '마지막까지 살아남았어요!', tone: 'win' };
+      return { word: `${myPlacement}위!`, sub: `${myPlacement <= 3 ? '정말 잘했어요!' : '끝까지 멋졌어요!'} · ${champ}`, tone: myPlacement <= 3 ? 'good' : 'end' };
+    }
+    if (r.gameMode === 'team_zone') return {};
+    if (isTeamGame(r.gameMode)) {
+      if (r.winner === 'draw') return { word: '무승부!', sub: '정말 팽팽했어요!', tone: 'good' };
+      return win ? { word: r.comeback ? '역전승!' : '승리!', sub: '우리 팀이 이겼어요!', tone: 'win' } : { word: '아쉬워요!', sub: '끝까지 잘 싸웠어요. 다음엔 이겨 봐요!', tone: 'end' };
+    }
+    return r.clearedStages > 0 ? { word: `${r.clearedStages}단계 클리어!`, sub: '우리 반이 함께 해냈어요!', tone: 'win' } : { word: '멋진 도전!', sub: '다음에는 꼭 이겨 봐요!', tone: 'good' };
+  }
+
   function applyLobbyState(lobby) {
+    emotesOn = !lobby.settings || lobby.settings.emotes !== false;
     quizEnabled = !!(lobby.settings && lobby.settings.quizEnabled);
     currentGameMode = (lobby.settings && lobby.settings.gameMode) || 'boss_raid';
     const isBR = currentGameMode === 'battle_royale';
     const teamLabel = { team_star: '별 모으기 팀전', team_kill: '처치 대결 팀전', team_zone: '별빛 거점 점령전' }[currentGameMode];
     const mutTag = lobby.settings && MUTATOR_NAMES[lobby.settings.mutator] ? ` · ${MUTATOR_NAMES[lobby.settings.mutator]}` : '';
-    el.modeLabel.textContent = (teamLabel || (isBR ? '16인 별빛 쇼다운' : '학급 협동 레이드')) + mutTag;
+    el.modeLabel.textContent = (teamLabel || (isBR ? (lobby.settings.royaleDuo ? '2인 별빛 쇼다운' : '16인 별빛 쇼다운') : '학급 협동 레이드')) + mutTag;
     const list = lobby.roster || [];
     el.rosterCount.textContent = String(list.length);
     el.rosterPills.classList.toggle('many', list.length > 8);
@@ -1472,8 +1513,16 @@
       if (pl[i].id === myId) me = pl[i];
     }
 
+    const canEmote = emotesOn && !practice && !!me && !me.el && !(snap.cd > 0);
+    if (stuHudCache.em !== canEmote) {
+      stuHudCache.em = canEmote;
+      el.btnEmote.classList.toggle('hidden', !canEmote);
+      if (!canEmote) showEmotes(false);
+    }
+    const unit = snap.du ? '팀' : '명';
+
     if (isBR) {
-      setStuText('rAl', el.royaleAlive, `${snap.ra ?? alive} / ${snap.rt ?? pl.length}`);
+      setStuText('rAl', el.royaleAlive, `${snap.ra ?? alive} / ${snap.rt ?? pl.length}${snap.du ? '팀' : ''}`);
       const ps = me ? (me.ps || 0) : 0;
       setStuText('rPs', el.royaleStars, ps > 0 ? `${ps} (+${ps * 10}%)` : '0');
       setStuText('rKl', el.royaleKills, String(me ? (me.kl || 0) : 0));
@@ -1490,14 +1539,17 @@
       if (me && me.el) {
         if (me.pc) myPlacement = me.pc; // 친구가 부활하면 내 등수가 밀린다
         const watched = pl.find((p) => p.id === renderer.spectateTargetId && !p.el);
-        const left = `생존 ${snap.ra ?? alive}명`;
+        const left = `${snap.du ? '남은 팀 ' : '생존 '}${snap.ra ?? alive}${snap.du ? '' : unit}`;
         const pick = me.gu && pl.find((p) => p.id === me.gu);
         const mine = watchOnly ? '다음 판부터 함께해요' : `${myPlacement || '?'}위 탈락`;
         let label = watched ? `${mine} · [${watched.n}] 관전 중 (${left})` : `${mine} · 친구 경기 관전 중 (${left})`;
         if (pick && pick.el) label = `응원하던 [${pick.n}] 탈락! 다음에 또 맞혀 봐요 (${left})`;
         else if (pick) label = watched && watched.id !== pick.id ? `[${watched.n}] 관전 중 · 우승 예상 [${pick.n}] (${left})` : `[${pick.n}] 우승 예상! 끝까지 응원해요 (${left})`;
-        if (me.cb) label = '아직 끝이 아니에요! 퀴즈를 맞히면 다시 나와요!';
+        if (me.dw) label = `짝이 버티고 있어요! ${me.dw > 1 ? `${me.dw}초 뒤` : '곧'} 다시 나와요`;
+        if (me.cb && me.dw) label = `퀴즈를 맞히면 바로 나와요! (${me.dw}초 뒤에는 그냥 나와요)`;
+        else if (me.cb) label = '아직 끝이 아니에요! 퀴즈를 맞히면 다시 나와요!';
         setStuText('spTxt', el.spectateText, label);
+        el.btnSpectateNext.classList.toggle('hidden', !!me.dw);
         const cheer = quizEnabled && !me.cb && (snap.ra ?? alive) > 1;
         const wait = me.qc > 0;
         el.btnCheer.classList.toggle('hidden', !cheer);
@@ -1791,6 +1843,35 @@
     renderer.spectateTargetId = next.id;
   });
 
+  // ===== 감정 표현: T나 단추로 펼치고, 1~6이나 그림을 눌러 보낸다 =====
+  el.btnEmote.insertAdjacentHTML('afterbegin', window.Starlight.Emotes.LIST[0].svg);
+  el.emotePick.innerHTML = window.Starlight.Emotes.LIST.map((e, i) => `<button data-i="${i}" aria-label="${e.name}">${e.svg}<span class="sl-ink">${e.name}</span><kbd class="g-key">${i + 1}</kbd></button>`).join('');
+  let emoteClose = 0;
+  function showEmotes(on) {
+    clearTimeout(emoteClose);
+    if (on) emoteClose = setTimeout(() => showEmotes(false), 6000); // 펼쳐 두고 잊으면 저절로 닫힌다
+    el.emotePick.classList.toggle('hidden', !on);
+    el.btnEmote.setAttribute('aria-expanded', String(on));
+  }
+  function toggleEmotes() {
+    if (el.btnEmote.classList.contains('hidden') || performance.now() - emoteSent < EMOTE_GAP) return;
+    showEmotes(el.emotePick.classList.contains('hidden'));
+  }
+  function sendEmote(i) {
+    showEmotes(false);
+    if (performance.now() - emoteSent < EMOTE_GAP) return;
+    emoteSent = performance.now();
+    send({ type: 'emote', kind: i });
+    Audio.playClick();
+    el.btnEmote.classList.add('wait');
+    setTimeout(() => el.btnEmote.classList.remove('wait'), EMOTE_GAP);
+  }
+  el.btnEmote.addEventListener('click', () => { el.btnEmote.blur(); toggleEmotes(); });
+  el.emotePick.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (b) { b.blur(); sendEmote(Number(b.dataset.i)); }
+  });
+
   if (el.btnPassport && el.passportModal) {
     el.btnPassport.addEventListener('click', () => {
       Audio.unlock(); Audio.playClick();
@@ -1988,6 +2069,10 @@
       return;
     }
     if (!isPlayingLive()) return;
+    if (/^Digit[1-6]$/.test(e.code) && !el.emotePick.classList.contains('hidden')) {
+      sendEmote(Number(e.code.slice(5)) - 1);
+      return;
+    }
     if (ARROW_KEYS.has(e.code)) {
       if (!e.repeat) arrowDown();
     } else if (e.code === 'Space') {
@@ -2003,6 +2088,8 @@
       if (view) AutoAim.next(view);
     } else if (e.code === 'KeyR' && !e.repeat) {
       setAutoAim(!autoAim);
+    } else if (e.code === 'KeyT' && !e.repeat) {
+      toggleEmotes();
     }
   });
   window.addEventListener('keyup', (e) => {
@@ -2277,7 +2364,8 @@
     const canvasVisible = el.lobby.classList.contains('hidden')
       && el.resModal.classList.contains('hidden')
       && el.bossIntroModal.classList.contains('hidden')
-      && !CardScene.isOpen;
+      && !CardScene.isOpen
+      && !MatchScene.covers;
     if (canvasVisible) {
       if (latestSnap && latestSnap.st === 'playing') watchSpeed(gap);
       moveLine(dt);

@@ -293,6 +293,10 @@ const ROYALE_POWER = { splash: 0.82, spark: 1.09, bloom: 1.65, dash: 0.86, popo:
 const COMEBACK = { open: 1.7, people: 4, stars: 0.5, shield: 4, guard: 2.4, room: 420 };
 // 탈락한 학생의 응원 퀴즈: 맞히면 모두가 먹을 수 있는 보급품이 떨어진다. wait, miss: 맞히거나 틀린 뒤 기다리는 시간(초), shard: 별 조각 1개를 받는 정답 수, max: 떨어져 있을 수 있는 보급품 수
 const CHEER = { wait: 12, miss: 16, shard: 2, max: 10 };
+// 2인 쇼다운: 쓰러져도 짝이 버티면 wait초 뒤 짝 옆으로 돌아온다. 퀴즈를 맞히면 바로 돌아온다. follow: 봇이 짝에게서 이만큼 멀어지면 따라간다
+const DUO = { wait: 15, follow: 230 };
+const EMOTE = { kinds: 6, show: 2.4, gap: 4 }; // 감정 표현: 가짓수, 보이는 시간(초), 다시 쓸 때까지(초). 그림은 js/emotes.js
+const INTRO_SEC = 3.6; // 학생끼리 겨루는 모드에서 3, 2, 1을 세기 전에 누가 나오는지 소개하는 시간(초)
 const GUESS_SEC = 12; // 쇼다운에서 탈락한 뒤 우승할 친구를 고를 수 있는 시간(초)
 // 쇼다운에서 상자에 줄 때만 더 곱하는 피해. 포포는 한 상자에 공격이 5번 들어 혼자 느렸다(이제 3번)
 // 루나는 가까이에서 약해 상자를 깨기 답답하다
@@ -451,6 +455,8 @@ class ClassroomRaidSim {
       quizSubject: '전체',
       coopPassRate: 65, // 학급 협동 퀴즈 통과 기준 (%)
       startStage: 1, // 협동 레이드를 시작할 보스 단계 (1~6)
+      royaleDuo: false, // 쇼다운을 둘씩 한 팀으로 하는지
+      emotes: true, // 감정 표현을 쓸 수 있는지
       teamPick: true, // 팀전 대기실에서 학생이 팀을 직접 바꿀 수 있는지
       introMode: 'manual', // manual (교사 직접 넘김) | auto10 (10초 자동) | auto6 (6초 자동)
       mutator: 'none', // none | super_fest | quiz_rush | loot_rain | random_terrain
@@ -548,6 +554,18 @@ class ClassroomRaidSim {
     return this.settings && this.settings.gameMode === 'battle_royale';
   }
 
+  // 2인 쇼다운인지. 경기를 시작할 때 정해져 도중에 바뀌지 않는다
+  isDuo() {
+    return !!this.duoOn && this.isBattleRoyale();
+  }
+
+  // 2인 쇼다운의 짝. 없으면 undefined
+  _mateOf(p) {
+    if (!p.duo || !this.isDuo()) return undefined;
+    for (const a of this.players.values()) if (a !== p && a.duo === p.duo) return a;
+    return undefined;
+  }
+
   // 두 팀으로 나누어 싸우는 모드인지 (별 모으기 / 처치 대결)
   isTeamMode() {
     return !!this.settings && TEAM_MATCH_TIME[this.settings.gameMode] > 0;
@@ -562,6 +580,7 @@ class ClassroomRaidSim {
   _isFoe(owner, other) {
     if (!owner) return true;
     if (owner.id === other.id) return false;
+    if (this.isDuo()) return !owner.duo || owner.duo !== other.duo;
     return !this.isTeamMode() || owner.team !== other.team;
   }
 
@@ -812,6 +831,10 @@ class ClassroomRaidSim {
       gems: 0,
       respawnTimer: 0,
       placement: 0,
+      duo: 0, // 2인 쇼다운의 팀 번호 (1부터)
+      duoWait: 0, // 쓰러진 뒤 짝 옆으로 돌아올 때까지 남은 시간
+      emote: 0,
+      emoteAt: 0,
       isTempBot: false,
       trapped: false,
       rescueProgress: 0,
@@ -870,8 +893,11 @@ class ClassroomRaidSim {
     if (this.isTeamMode() && !isBot && (this.state === 'playing' || this.state === 'paused')) this._joinTeamMidMatch(player);
     if (this.isBattleRoyale() && !isBot && (this.state === 'playing' || this.state === 'paused')) {
       if (this.startCountdown > 0 || this.royaleTruce > 0) { // 서로 공격할 수 없는 동안에는 함께 시작한다
-        this.royaleTotal += 1;
-        this.royaleAlive += 1;
+        if (this.isDuo()) this._joinDuo(player);
+        if (!player.eliminated) {
+          this.royaleTotal += 1;
+          this.royaleAlive += 1;
+        }
       } else player.eliminated = true; // 싸움이 시작된 뒤에 처음 온 학생은 다음 판까지 구경한다
     }
     this.broadcastLobby();
@@ -950,7 +976,8 @@ class ClassroomRaidSim {
     if (!p) return;
     const pKey = p.key || clientId;
     const tell = (msg) => this.cb.sendToPlayer(clientId, msg);
-    if (this.isBattleRoyale() && p.eliminated && this._inMatch()) {
+    if (p.duoWait > 0) this._tellOut(p, null);
+    else if (this.isBattleRoyale() && p.eliminated && this._inMatch()) {
       tell({ type: 'royale_eliminated', placement: p.placement, total: this.royaleTotal, killerName: '', alive: this.royaleAlive, back: true });
     }
     if (this.state === 'paused') tell({ type: 'pause_state', paused: true });
@@ -995,7 +1022,11 @@ class ClassroomRaidSim {
       this.broadcastLobby();
       return;
     }
-    if (this.isBattleRoyale() && this._inMatch() && !gone.eliminated) this.royaleAlive = Math.max(0, this.royaleAlive - 1);
+    if (this.isBattleRoyale() && this._inMatch() && !gone.eliminated) {
+      gone.eliminated = true;
+      const mate = this._mateOf(gone);
+      if (!mate || mate.eliminated) this._sideOut(gone, null);
+    }
     if (!gone.isBot && !kicked && this._inMatch()) {
       this._freeze(gone);
       const dead = gone.eliminated ? Math.max(0.1, gone.respawnTimer) : 0;
@@ -1239,9 +1270,14 @@ class ClassroomRaidSim {
     // 오늘의 별: 네 가지를 고루 잘한 한 명. 다음 판이 끝날 때까지 머리 위에 별을 단다
     const top = [...list].sort((a, b) => share.get(b) - share.get(a))[0];
     if (share.get(top) > 0) {
+      let why = { r: 0 }; // 무엇을 가장 잘했는지: 반에서 1등에 가까운 것
+      for (const [kind, val] of Object.entries(kinds)) {
+        const r = val(top) / Math.max(1, ...list.map(val));
+        if (r > 0 && r >= why.r) why = { r, kind, n: val(top) };
+      }
       top.deck.today = true;
       top.deck.gain.today = 1;
-      if (this.result) this.result.today = { id: top.id, name: top.name, charId: top.char.id };
+      if (this.result) this.result.today = { id: top.id, name: top.name, charId: top.char.id, why: why.kind, n: why.n };
     }
   }
 
@@ -1584,6 +1620,8 @@ class ClassroomRaidSim {
     if (patch.tempo && TEMPOS[patch.tempo]) this.settings.tempo = patch.tempo;
     if (patch.difficulty && DIFFICULTIES[patch.difficulty]) this.settings.difficulty = patch.difficulty;
     if (patch.startStage !== undefined && this.state === 'lobby') this.settings.startStage = Math.max(1, Math.min(6, Math.round(Number(patch.startStage)) || 1));
+    if (typeof patch.royaleDuo === 'boolean') this.settings.royaleDuo = patch.royaleDuo;
+    if (typeof patch.emotes === 'boolean') this.settings.emotes = patch.emotes;
     if (typeof patch.teamPick === 'boolean') this.settings.teamPick = patch.teamPick;
     if (typeof patch.quizEnabled === 'boolean') this.settings.quizEnabled = patch.quizEnabled;
     if (typeof patch.quizSubject === 'string') {
@@ -1685,10 +1723,11 @@ class ClassroomRaidSim {
     this.terrain = null;
     this.cb.broadcast({ type: 'map_info', map: this.getStaticMapInfo() });
 
+    this.duoOn = !!this.settings.royaleDuo;
     if (this.isBattleRoyale()) {
       // 16인 미만 접속 시 빈 자리를 스마트 AI 봇으로 자동 보충 (최대 30명 실접속 그대로 지원!)
       const charIds = Object.keys(CHARACTERS);
-      while (this.players.size < 16) {
+      while (this.players.size < 16 || (this.isDuo() && this.players.size % 2)) {
         const botId = `bot_${this.nextBotNum++}`;
         const bName = BOT_NAMES[(this.nextBotNum - 2) % BOT_NAMES.length] + '(봇)';
         const cid = charIds[this.players.size % charIds.length];
@@ -1746,6 +1785,9 @@ class ClassroomRaidSim {
       p.comeback = 0; // 쇼다운 퀴즈 부활: 문제가 열릴 때까지 남은 시간
       p.comebackQuiz = false; // 부활 문제를 푸는 중
       p.comebackUsed = false;
+      p.duo = 0;
+      p.duoWait = 0;
+      p.emoteAt = 0;
       p.cheers = 0; // 맞힌 응원 퀴즈 수
       p.powerStars = 0;
       p.eliminated = false;
@@ -1778,7 +1820,27 @@ class ClassroomRaidSim {
       this._giveStartBoosts(this.startStage);
       this.spawnBossStage(this.startStage);
     }
+    if (this.isPvp()) this._sendIntro();
     this.broadcastLobby();
+  }
+
+  // 경기 시작 소개: 누가 누구와 겨루는지 모든 화면에 알린다 (그림은 js/match_scene.js)
+  _sendIntro() {
+    const row = (p) => ({ id: p.id, n: p.name, ch: p.char.id });
+    const all = [...this.players.values()].filter((p) => !p.eliminated);
+    const sides = this.isTeamMode() ? ['blue', 'red'].map((t) => all.filter((p) => p.team === t).map(row))
+      : this.isDuo() ? Array.from({ length: this.royaleTotal }, (_, i) => all.filter((p) => p.duo === i + 1).map(row))
+        : all.map((p) => [row(p)]);
+    this.cb.broadcast({ type: 'match_intro', gameMode: this.settings.gameMode, duo: this.isDuo(), map: this.activeMapName, goal: this.teamGoal, sides });
+  }
+
+  // 감정 표현: 머리 위에 그림을 잠깐 띄운다. 덤불에 숨은 사람 것은 그 사람과 함께 가려진다
+  sendEmote(clientId, kind) {
+    const p = this.players.get(clientId);
+    if (!p || !this.settings.emotes || this.state !== 'playing' || p.eliminated || p.studyBubble) return;
+    if (!Number.isInteger(kind) || kind < 0 || kind >= EMOTE.kinds || Date.now() - p.emoteAt < EMOTE.gap * 1000) return;
+    p.emote = kind + 1;
+    p.emoteAt = Date.now();
   }
 
   // 중간 단계부터 시작하면, 앞 단계를 깨며 받았을 투표 보상을 공격력, 체력, 궁극기 차례로 받고 시작한다
@@ -1836,7 +1898,7 @@ class ClassroomRaidSim {
       ? Math.max(TEAM_STAR_GOAL, Math.min(15, Math.round((this.players.size / 2) * 1.2)))
       : this.isZoneMode() ? 100 : Math.max(10, Math.round(Math.ceil(this.players.size / 2) * TEAM_KILLS_PER_MEMBER));
     this.royaleTruce = 0;
-    this.startCountdown = ROYALE_COUNTDOWN_SEC;
+    this.startCountdown = INTRO_SEC + ROYALE_COUNTDOWN_SEC;
     this.lastStartBeep = 99;
     this.banner = null;
     this.pickupTimer = 8.0;
@@ -2410,9 +2472,10 @@ class ClassroomRaidSim {
   _startBattleRoyale() {
     this._clearArena();
     const spawns = [...this.baseMap.spawns].sort(() => Math.random() - 0.5);
+    const pairs = this._pairUp();
     let idx = 0;
     for (const p of this.players.values()) {
-      const sp = spawns[idx % spawns.length] || { x: this.worldWidth / 2, y: this.worldHeight / 2 };
+      const sp = spawns[(p.duo ? p.duo - 1 : idx) % spawns.length] || { x: this.worldWidth / 2, y: this.worldHeight / 2 };
       idx++;
       p.x = sp.x + (Math.random() - 0.5) * 20;
       p.y = sp.y + (Math.random() - 0.5) * 20;
@@ -2440,12 +2503,13 @@ class ClassroomRaidSim {
       p.hp = p.maxHp;
     }
 
-    this.royaleTotal = this.players.size;
-    this.royaleAlive = this.players.size;
+    for (const p of this.players.values()) if (p.duo) this._standBy(p, this._mateOf(p));
+    this.royaleTotal = pairs || this.players.size; // 2인 쇼다운에서는 팀 수를 센다
+    this.royaleAlive = this.royaleTotal;
     this.royaleGasDelay = 22.0;
     this.gasRush = 0; // 몇 명만 남은 뒤 지난 시간
     this.royaleTruce = ROYALE_TRUCE_SEC;
-    this.startCountdown = ROYALE_COUNTDOWN_SEC;
+    this.startCountdown = INTRO_SEC + ROYALE_COUNTDOWN_SEC;
     this.lastStartBeep = 99;
     this.banner = null;
     this.royaleGasWarned = false;
@@ -2467,6 +2531,77 @@ class ClassroomRaidSim {
     this.bossDefeatClimaxDone = false;
     this.koBannerActive = false;
     this.state = 'playing';
+  }
+
+  // ===== 2인 쇼다운 =====
+  // 판마다 짝을 새로 섞는다. 학생끼리 먼저 짝을 짓고, 한 명이 남으면 봇이 짝이 된다. 팀 수를 돌려준다
+  _pairUp() {
+    if (!this.isDuo()) return 0;
+    const order = [...this.players.values()]
+      .map((p) => ({ p, k: (p.isBot ? 1 : 0) + Math.random() * 0.9 }))
+      .sort((a, b) => a.k - b.k);
+    order.forEach(({ p }, i) => { p.duo = (i >> 1) + 1; });
+    return Math.ceil(order.length / 2);
+  }
+
+  // 싸움이 시작되기 전에 늦게 온 학생: 봇과 짝이 되어 함께 시작한다
+  _joinDuo(p) {
+    if (this.players.size >= MAX_HUMAN_PLAYERS) { p.eliminated = true; return; }
+    const mate = this._addTempBot();
+    p.duo = mate.duo = this.royaleTotal + 1;
+    mate.shieldTimer = p.shieldTimer;
+    this._standBy(mate, p);
+  }
+
+  // 짝 바로 옆, 벽이 아닌 자리에 세운다
+  _standBy(p, mate) {
+    if (!mate) return;
+    let spot = null;
+    for (let i = 0; i < 24 && !spot; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const d = 58 + i * 5;
+      const x = mate.x + Math.cos(a) * d;
+      const y = mate.y + Math.sin(a) * d;
+      if (this._isWalkable(x, y, 24) && this._isClearShot(mate.x, mate.y, x, y) && !this._isInStorm({ x, y })) spot = { x, y };
+    }
+    p.x = spot ? spot.x : mate.x;
+    p.y = spot ? spot.y : mate.y;
+  }
+
+  // 돌아와도 설 자리가 남아 있는지 (독구름이 거의 닫혔으면 부활이 없다)
+  _hasRoom() {
+    return Math.min(this.worldWidth || WORLD_WIDTH, this.worldHeight || WORLD_HEIGHT) / 2 - TILE_SIZE - this.stormInset > COMEBACK.room;
+  }
+
+  // 한 사람(2인 쇼다운은 짝까지 한 팀)이 완전히 탈락했다. 등수를 매긴다
+  _sideOut(target, attacker) {
+    const place = this.royaleAlive;
+    this.royaleAlive = Math.max(0, this.royaleAlive - 1);
+    target.placement = place;
+    const mate = this._mateOf(target);
+    if (!mate) return;
+    mate.placement = place;
+    mate.duoWait = 0;
+    if (mate.comeback > 0) mate.comeback = 0;
+    mate.guessLeft = mate.isBot ? 0 : GUESS_SEC;
+    this._tellOut(mate, attacker);
+  }
+
+  // 쓰러진 학생의 화면에 알린다. wait: 짝이 버티고 있어 돌아올 때까지 남은 시간
+  _tellOut(p, attacker, comeback = false) {
+    if (p.isBot) return;
+    const mate = this._mateOf(p);
+    this.cb.sendToPlayer(p.id, {
+      type: 'royale_eliminated',
+      placement: p.placement,
+      total: this.royaleTotal,
+      killerName: attacker ? attacker.name : '독구름',
+      comeback,
+      duo: this.isDuo() ? 1 : undefined,
+      wait: p.duoWait > 0 ? Math.ceil(p.duoWait) : undefined,
+      mate: mate ? mate.id : undefined,
+      alive: this.royaleAlive
+    });
   }
 
   // 1~30명 인원수 자동 보스 체력 스케일링 (16~30명 집중 사격에서도 40~65초 쫀득한 협동전 유지!)
@@ -2977,7 +3112,7 @@ class ClassroomRaidSim {
       p.stats.quizzesSolved += 1;
       p.quizStreak = (p.quizStreak || 0) + 1;
       this.pushSfx('quiz_ok', p.id);
-      returned = back && this.royaleAlive >= 2 && !this.endDelay;
+      returned = back && this.royaleAlive >= 2 && !this.endDelay && (!this.isDuo() || p.duoWait > 0);
       if (returned) {
         this._comeBack(p);
         feedback = `🎉 정답! 다시 싸우러 가요!${exp}`;
@@ -2992,16 +3127,22 @@ class ClassroomRaidSim {
       this.pushSfx('quiz_no', p.id);
       feedback = `💡 아쉬워요! 정답은 "${q.choices[q.answer]}"예요.${exp}`;
     }
-    if (back && !returned) p.guessLeft = GUESS_SEC; // 부활하지 못했으면 이제 우승할 친구를 고른다
+    if (p.duoWait > 0) feedback += ` ${Math.ceil(p.duoWait)}초 뒤 짝에게 돌아가요!`;
+    else if (back && !returned) p.guessLeft = GUESS_SEC; // 부활하지 못했으면 이제 우승할 친구를 고른다
     this.cb.sendToPlayer(p.id, { type: 'personal_quiz_result', correct, choiceIdx, correctIndex: q.answer, feedback, streak: p.quizStreak });
   }
 
   // 퀴즈를 맞혀 경기장으로 돌아온다. 독구름 밖에서 상대와 가장 먼 자리에 선다
   _comeBack(p) {
     // 나보다 나중에 탈락한 학생들의 등수를 한 칸씩 민다. 그래야 남은 학생의 등수와 겹치지 않는다
-    for (const a of this.players.values()) if (a !== p && a.eliminated && a.placement > 0 && a.placement < p.placement) a.placement += 1;
+    const mate = this._mateOf(p);
+    if (!mate) {
+      for (const a of this.players.values()) if (a !== p && a.eliminated && a.placement > 0 && a.placement < p.placement) a.placement += 1;
+      this.royaleAlive += 1;
+    }
     p.placement = 0;
-    this.royaleAlive += 1;
+    p.duoWait = 0;
+    p.comeback = 0;
     const ww = this.worldWidth || WORLD_WIDTH;
     const wh = this.worldHeight || WORLD_HEIGHT;
     const gas = TILE_SIZE + this.stormInset;
@@ -3016,7 +3157,8 @@ class ClassroomRaidSim {
       const near = Math.min(...foes.map((a) => Math.hypot(a.x - x, a.y - y)));
       if (near > best) { best = near; spot = { x, y }; }
     }
-    if (spot) { p.x = spot.x; p.y = spot.y; }
+    if (mate) this._standBy(p, mate);
+    else if (spot) { p.x = spot.x; p.y = spot.y; }
     p.eliminated = false;
     p.powerStars = Math.floor((p.powerStars || 0) * COMEBACK.stars);
     p.hp = p.maxHp;
@@ -3512,7 +3654,7 @@ class ClassroomRaidSim {
     // 쇼다운 시작 전 3·2·1: 모두 제자리에서 기다린다
     if (this.startCountdown > 0) {
       const sec = Math.ceil(this.startCountdown);
-      if (sec < this.lastStartBeep) {
+      if (sec <= ROYALE_COUNTDOWN_SEC && sec < this.lastStartBeep) {
         this.lastStartBeep = sec;
         this.pushSfx('start_count');
       }
@@ -4263,6 +4405,15 @@ class ClassroomRaidSim {
     if (p.guardTimer > 0) p.guardTimer -= dt;
     this._tickPassive(p, dt);
 
+    // 2인 쇼다운: 짝이 버티는 동안 돌아올 시간을 센다. 문제를 풀고 있거나 연결이 끊겼으면 끝날 때까지 기다린다
+    if (p.duoWait > 0) {
+      p.duoWait = Math.max(0.01, p.duoWait - dt);
+      if (p.duoWait <= 0.01 && !p.studyBubble && !p.away && !this.endDelay) {
+        this._comeBack(p);
+        return;
+      }
+    }
+
     // 개인 퀴즈 공부 보호막 타임아웃 체크
     if (p.studyBubble) {
       p.studyBubbleTimer -= dt;
@@ -4281,7 +4432,7 @@ class ClassroomRaidSim {
         p.quizCooldown = 0;
         p.comebackQuiz = true;
         this.openPersonalQuiz(p.id, p.isBot);
-        if (!p.studyBubble) { p.comebackQuiz = false; p.guessLeft = GUESS_SEC; } // 그 사이 승부가 났다
+        if (!p.studyBubble) { p.comebackQuiz = false; p.guessLeft = this.isDuo() ? 0 : GUESS_SEC; } // 그 사이 승부가 났다
       }
     }
     if (p.trapped || p.eliminated) return;
@@ -4653,7 +4804,7 @@ class ClassroomRaidSim {
         let nearRivalD = Infinity;
         let nearRivalScore = Infinity;
         for (const a of this.players.values()) {
-          if (a.id === bot.id || a.eliminated || a.trapped || a.studyBubble || this._isRoyaleTruce()) continue;
+          if (!this._isFoe(bot, a) || a.eliminated || a.trapped || a.studyBubble || this._isRoyaleTruce()) continue;
           if (!this._isVisibleToPlayer(a, bot)) continue;
           const d = Math.hypot(a.x - bot.x, a.y - bot.y);
           // 싸우던 상대를 조금 더 가깝게 쳐서, 비슷한 거리의 두 상대 사이에서 왔다 갔다 하지 않게 한다
@@ -4664,6 +4815,8 @@ class ClassroomRaidSim {
         const engageD = this._engageDist(bot, 290, 345);
         bot.ai.engaged = !!nearRival && nearRivalD <= engageD;
         const fever = this._feverGoal(bot);
+        const mate = this._mateOf(bot);
+        const farMate = mate && !mate.eliminated && Math.hypot(mate.x - bot.x, mate.y - bot.y) > DUO.follow ? mate : null;
         if (fever && bot.hp / bot.maxHp > 0.4) {
           goalX = fever.x;
           goalY = fever.y;
@@ -4674,6 +4827,9 @@ class ClassroomRaidSim {
           const away = Math.atan2(bot.y - nearRival.y, bot.x - nearRival.x);
           goalX = Math.max(safeMargin, Math.min(ww - safeMargin, bot.x + Math.cos(away) * 190));
           goalY = Math.max(safeMargin, Math.min(wh - safeMargin, bot.y + Math.sin(away) * 190));
+        } else if (!bot.ai.engaged && farMate && isSafePt(farMate.x, farMate.y)) {
+          goalX = farMate.x;
+          goalY = farMate.y;
         } else if (!bot.ai.engaged) {
           let bestCrate = null;
           let bestCrateD = 480;
@@ -4755,6 +4911,7 @@ class ClassroomRaidSim {
 
   // 같은 편 (나 포함)
   _mates(p) {
+    if (this.isDuo()) return [p, this._mateOf(p)].filter((a) => a && !a.eliminated);
     return this.isBattleRoyale() ? [p] : [...this.players.values()].filter((a) => a.team === p.team && !a.eliminated);
   }
 
@@ -4764,7 +4921,7 @@ class ClassroomRaidSim {
   }
 
   _findSmartAim(p) {
-    if (this.isTeamMode() && p.char.id === 'bloom') {
+    if ((this.isTeamMode() || this.isDuo()) && p.char.id === 'bloom') {
       const hurt = this._findHurtAlly(p, 0.55);
       if (hurt) return hurt;
     }
@@ -4839,7 +4996,7 @@ class ClassroomRaidSim {
   _findHurtAlly(p, lowR) {
     let best = null;
     for (const a of this.players.values()) {
-      if (a.id === p.id || a.team !== p.team || a.eliminated || a.trapped || a.studyBubble) continue;
+      if (a.id === p.id || a.team !== p.team || (this.isDuo() && a.duo !== p.duo) || a.eliminated || a.trapped || a.studyBubble) continue;
       const d = Math.hypot(a.x - p.x, a.y - p.y);
       if (d <= this._range(p) + 30 && a.hp / a.maxHp < lowR) { lowR = a.hp / a.maxHp; best = a; }
     }
@@ -4988,7 +5145,7 @@ class ClassroomRaidSim {
     for (const a of this.players.values()) {
       if (a.eliminated || a.studyBubble) continue;
       if (a === p || !this.isPvp() || !this._isFoe(p, a)) {
-        if (a === p || !this.isBattleRoyale()) allies.push({ x: a.x, y: a.y, need: a.trapped ? 0.1 : 1 - a.hp / a.maxHp });
+        if (a === p || !this.isBattleRoyale() || this.isDuo()) allies.push({ x: a.x, y: a.y, need: a.trapped ? 0.1 : 1 - a.hp / a.maxHp });
       } else if (!a.trapped && !a.leap && !this._isRoyaleTruce() && this._isVisibleToPlayer(a, p) && Math.hypot(a.x - p.x, a.y - p.y) < 760) add(a, 1.5 - a.hp / a.maxHp / 2);
     }
     if (!this.isPvp()) {
@@ -5909,14 +6066,15 @@ class ClassroomRaidSim {
         target.eliminated = true;
         target.blitzTimer = 0;
         this._pushFall(target, attacker);
-        target.placement = this.royaleAlive;
-        this.royaleAlive = Math.max(0, this.royaleAlive - 1);
-        const canReturn = !target.isBot && !target.away && !target.comebackUsed && this.settings.quizEnabled
-          && this.royaleTotal >= COMEBACK.people && this.royaleAlive * 2 >= this.royaleTotal
-          && Math.min(this.worldWidth || WORLD_WIDTH, this.worldHeight || WORLD_HEIGHT) / 2 - TILE_SIZE - this.stormInset > COMEBACK.room;
+        const mate = this._mateOf(target);
+        const held = !!mate && !mate.eliminated; // 짝이 버티고 있다
+        target.duoWait = held && this._hasRoom() ? DUO.wait : 0;
+        if (!held) this._sideOut(target, attacker);
+        const canReturn = !target.isBot && !target.away && this.settings.quizEnabled && (this.isDuo() ? target.duoWait > 0
+          : !target.comebackUsed && this.royaleTotal >= COMEBACK.people && this.royaleAlive * 2 >= this.royaleTotal && this._hasRoom());
         target.comeback = canReturn ? COMEBACK.open : 0;
         target.comebackUsed = target.comebackUsed || canReturn;
-        target.guessLeft = target.isBot || canReturn ? 0 : GUESS_SEC;
+        target.guessLeft = target.isBot || canReturn || held ? 0 : GUESS_SEC;
         target.quizCooldown = 0; // 탈락하면 응원 퀴즈를 바로 풀 수 있다
         target.pendingShots = [];
         target.leap = null;
@@ -5930,7 +6088,7 @@ class ClassroomRaidSim {
         }
         this.pushSfx('knockout', target.id);
         this.eventsQueue.push({ k: 'sw', x: Math.round(target.x), y: Math.round(target.y), r: 78, c: '#facc15' });
-        this.pushFloater(target.x, target.y - 24, `💥 ${target.name} 탈락!`, '#fb7185', false, attacker ? [attacker.id, target.id] : [target.id]);
+        this.pushFloater(target.x, target.y - 24, `💥 ${target.name} ${held ? '쓰러짐' : '탈락'}!`, '#fb7185', false, attacker ? [attacker.id, target.id] : [target.id]);
 
         // 보유 파워 스타 드롭 (1~5개)
         const dropStars = Math.min(5, 1 + Math.floor((target.powerStars || 0) / 2));
@@ -5941,20 +6099,11 @@ class ClassroomRaidSim {
           this._spawnPowerStar(safe.x, safe.y);
         }
 
-        if (!target.isBot) {
-          this.cb.sendToPlayer(target.id, {
-            type: 'royale_eliminated',
-            placement: target.placement,
-            total: this.royaleTotal,
-            killerName: attacker ? attacker.name : '독구름',
-            comeback: canReturn,
-            alive: this.royaleAlive
-          });
-        }
+        this._tellOut(target, attacker, canReturn);
         if (this.royaleAlive === 3 && !this.royaleTop3Announced) {
           this.royaleTop3Announced = true;
           this.pushSfx('top3_sting');
-          this.showBanner('🔥 3명 남았어요! 독구름이 빨라져요!', '#facc15', 2.5);
+          this.showBanner(`🔥 ${this.isDuo() ? '3팀' : '3명'} 남았어요! 독구름이 빨라져요!`, '#facc15', 2.5);
         }
         if (this.royaleAlive <= 1) this._queueEnd(1.7, () => this._endBattleRoyale(false));
         this._lastBlast(target);
@@ -6059,7 +6208,7 @@ class ClassroomRaidSim {
         }
       }
 
-      if (isTeam && p.healAlly > 0 && p.owner) {
+      if ((isTeam || this.isDuo()) && p.healAlly > 0 && p.owner) {
         for (const a of this.players.values()) {
           if (this._isFoe(p.owner, a) || a.id === p.ownerId || a.eliminated || a.studyBubble || p.healedIds.has(a.id) || a.hp >= a.maxHp) continue;
           if (Math.hypot(a.x - p.x, a.y - p.y) <= a.radius + p.radius) {
@@ -6815,9 +6964,26 @@ class ClassroomRaidSim {
     this.endDelay = null;
     for (const p of this.players.values()) { p.studyBubble = false; p.activePersonalQuiz = null; }
     const list = Array.from(this.players.values());
-    const survivors = list.filter((p) => !p.eliminated).sort((a, b) => ((b.powerStars || 0) - (a.powerStars || 0)) || (b.hp - a.hp));
-    const champion = survivors[0] || list.sort((a, b) => (a.placement || 99) - (b.placement || 99))[0];
-    if (champion) champion.placement = 1;
+    // 남은 사람들의 순서를 정한다: 스타가 많은 쪽, 같으면 체력이 많은 쪽. 2인 쇼다운은 짝의 것을 더한다
+    const duo = this.isDuo();
+    const sides = new Map();
+    for (const p of list) {
+      if (p.placement > 0 || (duo && !p.duo) || (!duo && p.eliminated)) continue;
+      const key = duo ? p.duo : p.id;
+      if (!sides.has(key)) sides.set(key, []);
+      sides.get(key).push(p);
+    }
+    const sum = (side, fn) => side.reduce((n, p) => n + (fn(p) || 0), 0);
+    const left = [...sides.values()].sort((a, b) => sum(b, (p) => p.powerStars) - sum(a, (p) => p.powerStars) || sum(b, (p) => (p.eliminated ? 0 : p.hp)) - sum(a, (p) => (p.eliminated ? 0 : p.hp)));
+    left.forEach((side, i) => side.forEach((p) => { p.placement = i + 1; }));
+    if (!left.length) { // 마지막에 함께 쓰러졌다
+      const top = Math.min(...list.map((p) => p.placement || 99));
+      list.filter((p) => p.placement === top).forEach((p) => { p.placement = 1; });
+    }
+    const champions = list.filter((p) => p.placement === 1).sort((a, b) => a.isBot - b.isBot);
+    const champion = champions[0];
+    const champNames = champions.map((p) => p.name).join(' · ');
+    const champStars = sum(champions, (p) => p.powerStars);
 
     const topBy = (fn) => {
       let best = null, val = 0;
@@ -6829,8 +6995,8 @@ class ClassroomRaidSim {
     if (champion) {
       badges.push({
         icon: '🏆', title: '별빛 쇼다운 챔피언',
-        winner: champion.name, charEmoji: champion.char.emoji,
-        detail: `최후의 1인 · 파워 스타 ⭐ ${champion.powerStars || 0}개!`
+        winner: champNames, charEmoji: champion.char.emoji,
+        detail: `${duo ? '최후의 한 팀' : '최후의 1인'} · 파워 스타 ⭐ ${champStars}개!`
       });
     }
     const starKing = topBy((a) => a.stats.starsCollected || a.powerStars || 0);
@@ -6846,12 +7012,16 @@ class ClassroomRaidSim {
       victory: true,
       gameMode: 'battle_royale',
       subtitle: champion
-        ? (byTimeout ? `⏰ 시간 종료! [${champion.name}] 학생이 최다 파워 스타로 우승했어요!` : `🏆 대단해요! [${champion.name}] 학생이 ${list.length}명 중 최후의 1인에 올랐어요!`)
+        ? (byTimeout ? `⏰ 시간 종료! [${champNames}] ${duo ? '팀이' : '학생이'} 최다 파워 스타로 우승했어요!` : `🏆 대단해요! [${champNames}] ${duo ? `팀이 ${this.royaleTotal}팀 중 마지막까지 남았어요!` : `학생이 ${list.length}명 중 최후의 1인에 올랐어요!`}`)
         : '🏆 별빛 쇼다운 경기가 종료되었습니다!',
       playerCount: list.length,
-      championName: champion ? champion.name : '',
+      duo,
+      teamCount: duo ? this.royaleTotal : undefined,
+      places: Object.fromEntries(list.filter((p) => p.placement > 0).map((p) => [p.id, p.placement])),
+      championName: champNames,
+      champions: champions.map((p) => ({ id: p.id, name: p.name, charId: p.char.id })),
       championEmoji: champion ? champion.char.emoji : '🏆',
-      championStars: champion ? (champion.powerStars || 0) : 0,
+      championStars: champStars,
       clearedStages: 0,
       reachedStage: 1,
       bossName: '',
@@ -7011,8 +7181,11 @@ class ClassroomRaidSim {
         row.el = 1;
         if (isBR && p.placement) row.pc = p.placement;
         if (isBR && (p.comeback > 0 || p.comebackQuiz)) row.cb = 1;
+        if (p.duoWait > 0) row.dw = Math.ceil(p.duoWait);
       }
       if (p.stats.kills) row.kl = p.stats.kills;
+      if (p.duo && isBR) row.du = p.duo;
+      if (p.emoteAt && !p.eliminated && Date.now() - p.emoteAt < EMOTE.show * 1000) row.em = p.emote;
 
       const pf = (p.hasteTimer > 0 ? 1 : 0) | (this._guard(p) ? 2 : 0) | (p.soakTimer > 0 ? 4 : 0) | (p.readyTimer > 0 || (p.lastReady && p.ammo >= 1 && p.ammo < 2 && this._card(p, 'lastshot')) || (p.twinCount === Cards.RULE.twinEvery - 1 && this._card(p, 'twin')) || this._moonReady(p) ? 8 : 0);
       if (pf && !p.trapped && !p.eliminated) row.pf = pf;
@@ -7148,6 +7321,7 @@ class ClassroomRaidSim {
         zn: this.isZoneMode() ? this.captureZones.map((z) => [z.x, z.y, z.r, Math.floor(z.blue / z.cap * 100), Math.floor(z.red / z.cap * 100), z.state]) : undefined,
         mp: Math.round((1 - Math.max(0, this.starTimer) / this._starInterval()) * 100)
       } : undefined,
+      du: this.isDuo() ? 1 : undefined,
       ra: isBR ? this.royaleAlive : undefined,
       rt: isBR ? this.royaleTotal : undefined,
       gd: isBR ? Math.ceil(this.royaleGasDelay) : undefined,

@@ -1,0 +1,74 @@
+/* 별빛 아레나 — 경기 시작 소개와 끝 장면 (학생·교사 화면 공용). 내용은 js/match_scene.js */
+.ms {
+  --u: min(100vw / 1366, var(--vh, 100vh) / 650);
+  --ink: #1b1430; --gold1: #ffe08a; --gold2: #f2ab2e;
+  position: fixed; inset: 0; z-index: 47; overflow: hidden; color: #fff; text-align: center; word-break: keep-all;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(10 * var(--u));
+  font-family: var(--font-game);
+  background: radial-gradient(circle at 50% 45%, #4a46b8, #241c5e 58%, #140e36);
+}
+.ms.hidden { display: none; }
+.ms.outro { cursor: pointer; }
+.ms.out { opacity: 0; transition: opacity 0.3s; pointer-events: none; }
+.mp-teacher-body .ms { z-index: 45; } /* 교사의 위쪽 단추는 계속 누를 수 있게 */
+.ms > * { position: relative; margin: 0; }
+/* 빛살은 움직이지 않는다: 화면보다 큰 그림을 돌리면 느린 크롬북이 버벅인다 */
+.ms .ms-rays { position: absolute; inset: 0; opacity: 0.13; background: repeating-conic-gradient(from 0deg at 50% 46%, #fff 0 7deg, transparent 7deg 18deg); }
+@keyframes ms-pop { 0% { transform: scale(0.3); opacity: 0; } 65% { transform: scale(1.1); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+@keyframes ms-left { from { transform: translateX(-70vw); } }
+@keyframes ms-right { from { transform: translateX(70vw); } }
+@keyframes ms-up { from { transform: translateY(calc(40 * var(--u))); opacity: 0; } }
+
+.ms-title { font-size: calc(46 * var(--u)); line-height: 1.15; color: var(--gold1); animation: ms-pop 0.4s both; }
+.ms-map { font-size: calc(20 * var(--u)); font-weight: 800; color: #d9d6ff; }
+.ms-map:empty { display: none; }
+.ms-line { font-size: calc(25 * var(--u)); animation: ms-up 0.4s 0.45s both; }
+
+.ms-face { position: relative; display: flex; flex-direction: column; align-items: center; min-width: 0; }
+.ms-face img { width: var(--s); height: var(--s); object-fit: contain; }
+.ms-face b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: max(11px, calc(var(--s) * 0.19)); line-height: 1.35; }
+
+/* 팀전: 두 팀이 양쪽에서 미끄러져 들어온다 */
+.ms-versus { display: flex; align-items: center; justify-content: center; gap: calc(14 * var(--u)); width: 100%; }
+.ms-side { flex: 0 1 calc(570 * var(--u)); min-height: calc(350 * var(--u)); padding: calc(12 * var(--u)); border: calc(4 * var(--u)) solid var(--ink); border-radius: calc(18 * var(--u)); }
+.ms-side.blue { background: linear-gradient(180deg, #4aa8f5, #1f58b8); animation: ms-left 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.1) both; }
+.ms-side.red { background: linear-gradient(180deg, #ff7a80, #b8263f); animation: ms-right 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.1) both; }
+.ms-side h3 { margin: 0 0 calc(8 * var(--u)); font-size: calc(30 * var(--u)); }
+.ms-side h3 small { margin-left: calc(10 * var(--u)); padding: calc(3 * var(--u)) calc(12 * var(--u)); border-radius: 99px; background: var(--gold1); color: var(--ink); font-size: calc(17 * var(--u)); vertical-align: middle; text-shadow: none; -webkit-text-stroke: 0; }
+.ms-faces { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(6 * var(--u)) calc(8 * var(--u)); }
+.ms-side { --s: calc(116 * var(--u)); }
+.ms-side[data-size='m'] { --s: calc(90 * var(--u)); }
+.ms-side[data-size='s'] { --s: calc(68 * var(--u)); }
+.ms-side .ms-face { width: calc(var(--s) * 1.28); }
+.ms-face.me { border-radius: calc(12 * var(--u)); background: rgba(255, 255, 255, 0.3); box-shadow: 0 0 0 calc(3 * var(--u)) var(--gold1); }
+.ms-vs { flex: none; font-size: calc(74 * var(--u)); color: var(--gold1); animation: ms-pop 0.4s 0.4s both; }
+
+/* 쇼다운: 나(와 내 짝)를 크게, 나머지는 작게 */
+.ms-mine { display: flex; justify-content: center; gap: calc(34 * var(--u)); --s: calc(220 * var(--u)); }
+.ms-mine .ms-face { width: calc(230 * var(--u)); animation: ms-pop 0.45s 0.1s both; }
+.ms-mine .ms-face + .ms-face { animation-delay: 0.3s; }
+.ms-mine .ms-face b { font-size: calc(28 * var(--u)); }
+.ms-mine em { position: absolute; z-index: 1; left: 0; top: calc(6 * var(--u)); padding: calc(3 * var(--u)) calc(14 * var(--u)); border: calc(3 * var(--u)) solid var(--ink); border-radius: 99px; background: #4ade80; color: var(--ink); font-size: calc(19 * var(--u)); font-style: normal; font-weight: 900; }
+.ms-mine .ms-face:first-child em { background: var(--gold1); }
+.ms-rest { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(7 * var(--u)); width: calc(1180 * var(--u)); animation: ms-up 0.4s 0.5s both; }
+.ms-rest[data-size='s'] { --s: calc(48 * var(--u)); }
+.ms-rest[data-size='l'] { --s: calc(82 * var(--u)); }
+.ms-rest[data-size='s'] b { display: none; }
+.ms-pair { display: flex; padding: calc(4 * var(--u)); border-radius: calc(11 * var(--u)); background: rgba(16, 11, 44, 0.5); }
+.ms-rest[data-size='l'] .ms-face { width: calc(104 * var(--u)); }
+
+/* 끝 장면 */
+.ms.win { background: radial-gradient(circle at 50% 45%, #ffb938, #c9571b 55%, #571c33); }
+.ms.star { background: radial-gradient(circle at 50% 52%, #8a63e8, #3a2090 52%, #170d40); }
+.ms-heroes { display: flex; justify-content: center; align-items: flex-end; }
+.ms-heroes img { width: calc(250 * var(--u)); height: calc(250 * var(--u)); object-fit: contain; animation: ms-pop 0.45s both; }
+.ms.end .ms-heroes img { width: calc(200 * var(--u)); height: calc(200 * var(--u)); }
+.ms-word { font-size: calc(108 * var(--u)); line-height: 1.1; color: var(--gold1); animation: ms-pop 0.45s 0.12s both; }
+.ms.good .ms-word, .ms.end .ms-word { font-size: calc(84 * var(--u)); color: #fff; }
+.ms-sub { max-width: 92vw; font-size: calc(27 * var(--u)); animation: ms-up 0.4s 0.4s both; }
+.ms-spot { position: relative; }
+.ms-spot::before { content: ''; position: absolute; left: 50%; bottom: calc(-6 * var(--u)); width: calc(330 * var(--u)); height: 100vh; margin-left: calc(-165 * var(--u)); clip-path: polygon(38% 0, 62% 0, 100% 100%, 0 100%); background: linear-gradient(180deg, rgba(255, 240, 180, 0), rgba(255, 240, 180, 0.42) 88%, rgba(255, 240, 180, 0)); }
+.ms-spot img { position: relative; width: calc(290 * var(--u)); height: calc(290 * var(--u)); object-fit: contain; animation: ms-pop 0.5s 0.1s both; }
+.ms-name { font-size: calc(48 * var(--u)); animation: ms-pop 0.4s 0.3s both; }
+
+@media (prefers-reduced-motion: reduce) { .ms * { animation: none !important; } }
