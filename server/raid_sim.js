@@ -2618,6 +2618,7 @@ class ClassroomRaidSim {
     const spec = getBossStageSpec(stageNum);
     this.ladder = FloorAttacks.ladderOf(stageNum); // 단계마다 고르게 어려워지게 맞춘 값
     const quizPower = this.settings.quizEnabled ? this.ladder.quiz : this.ladder.off || 1; // 퀴즈를 끄고 하면 역전할 방법이 없으니 그만큼 약하게 둔다
+    this.orbPower = FloorAttacks.PACE.orbHit * (this.settings.quizEnabled ? this.ladder.orbQuiz / this.ladder.quiz : 1); // 보스 탄환 한 발의 피해에 곱하는 값
     const cardPower = 1 + this._cardAvg() * Cards.RULE.bossDamage; // 강화 카드를 모은 만큼 보스도 세진다
     spec.baseDamage = Math.round(spec.baseDamage * this.ladder.power * quizPower * cardPower);
     spec.heavyDamage = Math.round(spec.heavyDamage * this.ladder.power * quizPower * cardPower);
@@ -4044,7 +4045,7 @@ class ClassroomRaidSim {
     const { patternStyle: style, baseDamage, attackColor, attackGlow } = b.spec;
     b.orbTurn = (b.orbTurn || 0) + 1;
     const ring = b.orbTurn % 2 === 1;
-    const n = ring ? 8 + b.phase : 3;
+    const n = ring ? 10 + b.phase * 2 : (b.phase >= 2 ? 5 : 3);
     const target = alive[Math.floor(Math.random() * alive.length)];
     const aim = ring ? (b.spiralAngle += 0.36) : Math.atan2(target.y - b.y, target.x - b.x);
     for (let i = 0; i < n; i++) {
@@ -4129,7 +4130,7 @@ class ClassroomRaidSim {
     } else if (pat === 0) {
       b.castAnimTimer = Math.max(b.castAnimTimer || 0, 0.96);
       this.pushSfx(`bs_${style}_barrage`);
-      const count = { slime: 8, storm: 9, lava: b.phase >= 2 ? 11 : 9, frost: 9 }[style] || 11;
+      const count = { slime: 10, storm: 12, lava: b.phase >= 2 ? 16 : 12, frost: 12 }[style] || 16;
       const offset = b.spiralAngle;
       b.spiralAngle += 0.36;
       fireRing(count, offset, (this.bossStage >= 3 && b.phase >= 2) ? 28 : 0);
@@ -4195,10 +4196,11 @@ class ClassroomRaidSim {
       b.castAnimTimer = Math.max(b.castAnimTimer || 0, 0.96);
       this.pushSfx(`bs_${style}_barrage`);
       const aim = Math.atan2(target.y - b.y, target.x - b.x);
-      for (let k = -1; k <= 1; k++) {
+      const half = style === 'dragon' || style === 'giant' || b.phase >= 3 || (style === 'frost' && b.phase >= 2) ? 2 : 1; // 부채꼴 다섯 발 또는 세 발
+      for (let k = -half; k <= half; k++) {
         this._spawnProjectile({
           owner: null, team: 'red', x: b.x, y: b.y,
-          angle: aim + k * 0.26, speed: (300 + b.phase * 24) * bSpd, range: 650, radius: 12,
+          angle: aim + k * 0.21, speed: (300 + b.phase * 24) * bSpd, range: 650, radius: 12,
           damage: dmgOrb, slowHit: style === 'frost' ? 2.0 : 0,
           color: spec.attackColor, glow: spec.attackGlow, shape: `boss_${style}`, easing: 'in'
         });
@@ -4270,8 +4272,8 @@ class ClassroomRaidSim {
           this.eventsQueue.push({ k: 'scorch', x: Math.round(b.x), y: Math.round(b.y), r: 48, sl: 120 });
         }
         if (ch.spawnHazard) this.spawnHazardZone(b.x, b.y, style === 'dragon' ? 98 : 92, 6.4);
-        // 3단계 2페이즈+: 착지 화염 방사탄 5발 / 5단계: 착지 별빛 방사탄 6발! / 6단계: 착지 번개 방사탄 6발!
-        const burstN = style === 'dragon' || style === 'giant' ? 6 : (style === 'lava' && b.phase >= 2 ? 5 : 0);
+        // 3단계 2페이즈+: 착지 화염 방사탄 6발 / 5단계: 착지 별빛 방사탄 8발! / 6단계: 착지 번개 방사탄 8발!
+        const burstN = style === 'dragon' || style === 'giant' ? 8 : (style === 'lava' && b.phase >= 2 ? 6 : 0);
         if (burstN > 0) {
           const dmgOrb = Math.round(b.spec.baseDamage * diff.bossDmgMult);
           for (let i = 0; i < burstN; i++) {
@@ -5802,7 +5804,7 @@ class ClassroomRaidSim {
 
   _spawnProjectile(opts) {
     const bossOrb = !opts.owner && this.boss && this.ladder;
-    if (bossOrb) opts.damage = Math.round(opts.damage * FloorAttacks.PACE.orbHit);
+    if (bossOrb) opts.damage = Math.round(opts.damage * this.orbPower);
     if (bossOrb && this.ladder.orbs) this.boss.orbWait = this.ladder.orbs * (TEMPOS[this.settings.tempo] || TEMPOS.calm).bossAttackMult / TEMPOS.calm.bossAttackMult; // 보스가 탄환을 쏠 때마다 다시 센다
     if (opts.owner && !opts.rb) opts.radius = (opts.radius || 9) * (1 + this._card(opts.owner, 'bigshot')); // 큰 탄환 카드 (로봇이 쏜 탄은 그대로)
     // 30명 난전 투사체 폭주 방지: 보스 탄막은 분리 카운트해 우선 보장, 아군 상한 초과 시 봇 탄환부터 정리

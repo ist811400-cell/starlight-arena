@@ -20,15 +20,16 @@
   // overlap: 탄환 고리나 바닥 공격과 함께 학생 자리에 떨어뜨리는 동그라미 수(16명 기준, 인원에 맞춰 늘고 준다), save: 처음 갇혔을 때 구조에 걸리는 시간(초)
   // warn: 동그라미, 바닥 공격, 돌진의 예고 시간에 곱하는 값(크면 피하기 쉽다)
   // quiz, hp: 퀴즈를 켜고 할 때 보스 피해와 체력에 더 곱하는 값. 퀴즈를 하나도 안 풀어도 이길 수 있고, 풀면 훨씬 쉬워지게 맞췄다
+  // orbQuiz: 퀴즈를 켜고 할 때 보스 탄환 피해에만 quiz 대신 곱하는 값. 탄환은 세게, 예고가 있는 큰 공격과 특별 공격은 약하게 둔다
   // off: 퀴즈를 끄고 할 때 보스 피해에 곱하는 값(없으면 1)
   // charge: 돌진 예고만 따로 정할 때(없으면 warn과 같다), orbs: 보스 탄환이 끊기는 가장 긴 시간(초). 작을수록 자주 쏜다
   const LADDER = [
-    { power: 1.3, rest: 0.7, more: 0, overlap: 3, save: 4, warn: 1.05, orbs: 4, quiz: 1, hp: 1.5 },
-    { power: 1.12, rest: 0.6, more: 0, overlap: 3, warn: 1, orbs: 3.8, quiz: 1, off: 0.9, hp: 1.85 },
-    { power: 1.2, rest: 0.6, more: 0, overlap: 3, warn: 1, orbs: 3.7, quiz: 0.92, off: 0.82, hp: 1.65 },
-    { power: 1.02, rest: 0.66, more: 1, overlap: 3, warn: 1.1, orbs: 3.6, quiz: 1.3, hp: 1.7 },
-    { power: 0.93, rest: 0.79, more: -1, overlap: 3, warn: 1.1, orbs: 3.5, quiz: 1.5, hp: 1.8 },
-    { power: 0.82, rest: 0.79, more: 1, overlap: 3, warn: 1.08, orbs: 3.4, quiz: 1.2, hp: 1.75 }
+    { power: 1.3, rest: 0.7, more: 0, overlap: 3, save: 4, warn: 1.05, orbs: 4, quiz: 1, orbQuiz: 1.21, hp: 1.5 },
+    { power: 1.12, rest: 0.6, more: 0, overlap: 3, warn: 1, orbs: 3.8, quiz: 1, orbQuiz: 1.28, off: 0.9, hp: 1.85 },
+    { power: 1.2, rest: 0.6, more: 0, overlap: 3, warn: 1, orbs: 3.7, quiz: 0.92, orbQuiz: 1.2, off: 0.82, hp: 1.65 },
+    { power: 1.02, rest: 0.66, more: 1, overlap: 3, warn: 1.1, orbs: 3.6, quiz: 1.3, orbQuiz: 1.78, hp: 1.7 },
+    { power: 0.93, rest: 0.79, more: -1, overlap: 3, warn: 1.1, orbs: 3.5, quiz: 1.5, orbQuiz: 2.17, hp: 1.8 },
+    { power: 0.82, rest: 0.79, more: 1, overlap: 3, warn: 1.08, orbs: 3.4, quiz: 1.2, orbQuiz: 1.69, hp: 1.75 }
   ];
   const ladderOf = (stage) => LADDER[Math.min(LADDER.length, Math.max(1, stage || 1)) - 1];
 
