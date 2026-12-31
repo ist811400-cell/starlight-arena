@@ -26,6 +26,8 @@ const ROYALE_COUNTDOWN_SEC = 3; // 쇼다운 시작 전 카운트다운(초). �
 const ROYALE_TRUCE_SEC = 8; // 쇼다운 시작 후 서로 공격할 수 없는 시간(초). 혼자 하기는 js/config.js의 같은 이름 값을 함께 바꾼다
 // 팀전(별 모으기 / 처치 대결) 규칙
 const TEAM_MIN_PLAYERS = 10; // 이보다 적으면 봇으로 채운다 (5 대 5)
+// 봇으로 채우지 않을 때 인원이 적은 팀의 최대 체력을 올린다. 모드별로 상대가 1배 더 많을 때마다 더하는 비율(봇끼리 겨뤄 반반쯤 이기게 맞췄다), max: 가장 많이 올려도 이만큼
+const SMALL_TEAM = { team_kill: 1.2, team_star: 2.4, team_zone: 2.4, max: 2 };
 const TEAM_MATCH_TIME = { team_star: 180, team_kill: 180, team_zone: 180 }; // 제한 시간(초)
 const TEAM_RESPAWN_SEC = 4.5; // 쓰러진 뒤 다시 나오는 시간(초)
 const TEAM_SPAWN_SHIELD_SEC = 2.5; // 다시 나온 직후의 보호막(초)
@@ -457,6 +459,7 @@ class ClassroomRaidSim {
       startStage: 1, // 협동 레이드를 시작할 보스 단계 (1~6)
       royaleDuo: false, // 쇼다운을 둘씩 한 팀으로 하는지
       emotes: true, // 감정 표현을 쓸 수 있는지
+      fillBots: true, // 쇼다운과 팀전에서 빈자리를 봇으로 채울지
       teamPick: true, // 팀전 대기실에서 학생이 팀을 직접 바꿀 수 있는지
       introMode: 'manual', // manual (교사 직접 넘김) | auto10 (10초 자동) | auto6 (6초 자동)
       mutator: 'none', // none | super_fest | quiz_rush | loot_rain | random_terrain
@@ -496,6 +499,8 @@ class ClassroomRaidSim {
     this.pickupTimer = 9.0;
     this.crateHpMap = new Map();
     this.royaleTotal = 16;
+    this.botsOn = true; // 이번 판의 빈자리를 봇으로 채우는지
+    this.teamHp = { blue: 1, red: 1 }; // 인원이 적은 팀에 곱하는 최대 체력
     this.royaleAlive = 16;
     this.royaleGasDelay = 22.0;
     this.royaleTruce = 0; // 쇼다운 시작 직후 서로 공격할 수 없는 남은 시간
@@ -559,11 +564,22 @@ class ClassroomRaidSim {
     return !!this.duoOn && this.isBattleRoyale();
   }
 
-  // 2인 쇼다운의 짝. 없으면 undefined
+  // 2인 쇼다운의 짝들. 봇 없이 할 때 한 명이 남으면 셋이 한 팀이 되어 둘일 수 있다
+  _matesOf(p) {
+    if (!p.duo || !this.isDuo()) return [];
+    return [...this.players.values()].filter((a) => a !== p && a.duo === p.duo);
+  }
+
+  // 2인 쇼다운의 짝. 둘이면 버티고 있는 쪽을 고른다. 없으면 undefined
   _mateOf(p) {
     if (!p.duo || !this.isDuo()) return undefined;
-    for (const a of this.players.values()) if (a !== p && a.duo === p.duo) return a;
-    return undefined;
+    let down;
+    for (const a of this.players.values()) {
+      if (a === p || a.duo !== p.duo) continue;
+      if (!a.eliminated) return a;
+      down = down || a;
+    }
+    return down;
   }
 
   // 두 팀으로 나누어 싸우는 모드인지 (별 모으기 / 처치 대결)
@@ -893,8 +909,8 @@ class ClassroomRaidSim {
     if (this.isTeamMode() && !isBot && (this.state === 'playing' || this.state === 'paused')) this._joinTeamMidMatch(player);
     if (this.isBattleRoyale() && !isBot && (this.state === 'playing' || this.state === 'paused')) {
       if (this.startCountdown > 0 || this.royaleTruce > 0) { // 서로 공격할 수 없는 동안에는 함께 시작한다
-        if (this.isDuo()) this._joinDuo(player);
-        if (!player.eliminated) {
+        const joined = this.isDuo() && this._joinDuo(player); // 있던 팀에 들어갔으면 팀 수는 그대로다
+        if (!player.eliminated && !joined) {
           this.royaleTotal += 1;
           this.royaleAlive += 1;
         }
@@ -1361,7 +1377,7 @@ class ClassroomRaidSim {
   }
 
   _baseHp(p) {
-    return Math.round(p.char.maxHp * (this.isBattleRoyale() ? ROYALE_HP : 1) * (1 + this._card(p, 'tough') + this._synergy(p).hpBonus));
+    return Math.round(p.char.maxHp * (this.isBattleRoyale() ? ROYALE_HP : this.teamHp[p.team] || 1) * (1 + this._card(p, 'tough') + this._synergy(p).hpBonus));
   }
 
   _maxAmmo(p) {
@@ -1622,6 +1638,7 @@ class ClassroomRaidSim {
     if (patch.startStage !== undefined && this.state === 'lobby') this.settings.startStage = Math.max(1, Math.min(6, Math.round(Number(patch.startStage)) || 1));
     if (typeof patch.royaleDuo === 'boolean') this.settings.royaleDuo = patch.royaleDuo;
     if (typeof patch.emotes === 'boolean') this.settings.emotes = patch.emotes;
+    if (typeof patch.fillBots === 'boolean') this.settings.fillBots = patch.fillBots;
     if (typeof patch.teamPick === 'boolean') this.settings.teamPick = patch.teamPick;
     if (typeof patch.quizEnabled === 'boolean') this.settings.quizEnabled = patch.quizEnabled;
     if (typeof patch.quizSubject === 'string') {
@@ -1704,8 +1721,19 @@ class ClassroomRaidSim {
     if (this.state === 'ended' && this.result && this.result.retryStage) this.startMatch(this.result.retryStage);
   }
 
+  // 봇으로 채우지 않는데 사람이 모자라 시작할 수 없으면 까닭을 돌려준다. 시작할 수 있으면 ''
+  startBlock() {
+    if (this.settings.fillBots || !this.isPvp()) return '';
+    const here = [...this.players.values()].filter((p) => !p.isTempBot && !p.away);
+    const need = this.isBattleRoyale() && this.settings.royaleDuo ? 4 : 2;
+    if (here.length < need) return `봇 없이 하려면 ${need}명 이상 있어야 해요. 지금은 ${here.length}명이에요.`;
+    if (this.isTeamMode() && here.every((p) => p.seat === here[0].seat && p.seatLock)) return '모두 한 팀에 고정돼 있어요. 이름을 눌러 상대 팀으로 옮겨 주세요.';
+    return '';
+  }
+
   startMatch(fromStage) {
     if (this.state !== 'lobby' && this.state !== 'ended') return;
+    if (this.startBlock()) return;
     const from = fromStage || this.settings.startStage;
     this._cleanupTempBots();
     if (this.isPvp() && this.settings.mapVariant === 'auto' && this._pvpMatchesStarted > 0) {
@@ -1724,16 +1752,20 @@ class ClassroomRaidSim {
     this.cb.broadcast({ type: 'map_info', map: this.getStaticMapInfo() });
 
     this.duoOn = !!this.settings.royaleDuo;
+    this.botsOn = this.settings.fillBots; // 경기 도중에 설정을 바꿔도 이번 판은 그대로 간다
+    this.teamHp = { blue: 1, red: 1 };
     if (this.isBattleRoyale()) {
       // 16인 미만 접속 시 빈 자리를 스마트 AI 봇으로 자동 보충 (최대 30명 실접속 그대로 지원!)
       const charIds = Object.keys(CHARACTERS);
-      while (this.players.size < 16 || (this.isDuo() && this.players.size % 2)) {
+      while (this.botsOn && (this.players.size < 16 || (this.isDuo() && this.players.size % 2))) {
         const botId = `bot_${this.nextBotNum++}`;
         const bName = BOT_NAMES[(this.nextBotNum - 2) % BOT_NAMES.length] + '(봇)';
         const cid = charIds[this.players.size % charIds.length];
         const bp = this.addPlayer(botId, bName, cid, true);
         bp.isTempBot = true;
       }
+    } else if (this.isTeamMode() && !this.botsOn) {
+      this._levelSeats();
     } else if (this.isTeamMode()) {
       // 대기실에서 정한 팀 그대로 시작한다. 두 팀이 똑같이 5명 이상이 되도록 적은 쪽에 봇을 더하되 전체 36명 상한 유지
       for (let guard = 0; guard < 36; guard++) {
@@ -1831,7 +1863,7 @@ class ClassroomRaidSim {
     const sides = this.isTeamMode() ? ['blue', 'red'].map((t) => all.filter((p) => p.team === t).map(row))
       : this.isDuo() ? Array.from({ length: this.royaleTotal }, (_, i) => all.filter((p) => p.duo === i + 1).map(row))
         : all.map((p) => [row(p)]);
-    this.cb.broadcast({ type: 'match_intro', gameMode: this.settings.gameMode, duo: this.isDuo(), map: this.activeMapName, goal: this.teamGoal, sides });
+    this.cb.broadcast({ type: 'match_intro', gameMode: this.settings.gameMode, duo: this.isDuo(), map: this.activeMapName, goal: this.teamGoal, sides, hp: this.isTeamMode() ? [this.teamHp.blue, this.teamHp.red] : undefined });
   }
 
   // 감정 표현: 머리 위에 그림을 잠깐 띄운다. 덤불에 숨은 사람 것은 그 사람과 함께 가려진다
@@ -1870,8 +1902,9 @@ class ClassroomRaidSim {
     this._clearArena();
     this.fever = null;
     const spot = { blue: 0, red: 0 };
+    for (const p of this.players.values()) p.team = p.seat;
+    this._sizeTeams();
     for (const p of this.players.values()) {
-      p.team = p.seat;
       this._placeAtBase(p, spot[p.team]++);
       p.quizCooldown = 4.0;
     }
@@ -1960,8 +1993,40 @@ class ClassroomRaidSim {
     this._evenTeams();
   }
 
+  // 봇 없이 시작할 때: 두 팀 인원이 둘 이상 다르면 고정되지 않은 사람을 적은 팀으로 옮긴다
+  _levelSeats() {
+    for (let guard = 0; guard < 36; guard++) {
+      const gap = this._seatCount('blue', false) - this._seatCount('red', false);
+      if (Math.abs(gap) < 2) return;
+      const from = gap > 0 ? 'blue' : 'red';
+      const p = [...this.players.values()].reverse().find((a) => a.seat === from && !a.seatLock);
+      if (!p) return;
+      p.seat = from === 'blue' ? 'red' : 'blue';
+    }
+  }
+
+  // 봇으로 채우지 않는 팀전: 인원이 적은 팀의 최대 체력을 올려 균형을 맞춘다. 지금 체력도 같은 비율로 바뀐다
+  _sizeTeams() {
+    if (this.botsOn) return;
+    const count = (t) => [...this.players.values()].filter((a) => a.team === t).length;
+    const n = { blue: count('blue'), red: count('red') };
+    for (const t of ['blue', 'red']) {
+      const more = n[t] ? n[t === 'blue' ? 'red' : 'blue'] / n[t] - 1 : 0;
+      const next = Math.min(SMALL_TEAM.max, 1 + Math.max(0, more) * SMALL_TEAM[this.settings.gameMode]);
+      const by = next / this.teamHp[t];
+      this.teamHp[t] = next;
+      if (by === 1) continue;
+      for (const a of this.players.values()) {
+        if (a.team !== t) continue;
+        a.maxHp = Math.round(a.maxHp * by);
+        a.hp = a.hp > 0 ? Math.max(1, Math.round(a.hp * by)) : a.hp;
+      }
+    }
+  }
+
   // 두 팀 인원이 다르면 적은 팀에 봇을 넣어 맞춘다
   _evenTeams() {
+    if (!this.botsOn) { this._sizeTeams(); return; }
     const count = (t) => [...this.players.values()].filter((a) => a.team === t).length;
     for (let gap = count('blue') - count('red'); gap !== 0; gap += gap > 0 ? -1 : 1) {
       const bot = this._addTempBot();
@@ -1971,7 +2036,7 @@ class ClassroomRaidSim {
     }
   }
 
-  // 경기 중에 나간 학생: 들고 있던 별을 떨어뜨리고 봇이 대신 들어온다
+  // 경기 중에 나간 학생: 들고 있던 별을 떨어뜨리고, 봇이 대신 들어오거나 남은 친구들의 체력이 오른다
   _fillTeamGap(gone) {
     this._dropStars(gone);
     if ([...this.players.values()].some((a) => !a.isBot)) this._evenTeams();
@@ -2534,18 +2599,28 @@ class ClassroomRaidSim {
   }
 
   // ===== 2인 쇼다운 =====
-  // 판마다 짝을 새로 섞는다. 학생끼리 먼저 짝을 짓고, 한 명이 남으면 봇이 짝이 된다. 팀 수를 돌려준다
+  // 판마다 짝을 새로 섞는다. 학생끼리 먼저 짝을 짓고, 한 명이 남으면 봇이 짝이 된다. 봇 없이 하면 마지막 팀이 셋이 된다. 팀 수를 돌려준다
   _pairUp() {
     if (!this.isDuo()) return 0;
     const order = [...this.players.values()]
       .map((p) => ({ p, k: (p.isBot ? 1 : 0) + Math.random() * 0.9 }))
       .sort((a, b) => a.k - b.k);
-    order.forEach(({ p }, i) => { p.duo = (i >> 1) + 1; });
-    return Math.ceil(order.length / 2);
+    const teams = Math.max(1, order.length >> 1); // 봇으로 채우면 언제나 짝수다
+    order.forEach(({ p }, i) => { p.duo = Math.min(i >> 1, teams - 1) + 1; });
+    return teams;
   }
 
-  // 싸움이 시작되기 전에 늦게 온 학생: 봇과 짝이 되어 함께 시작한다
+  // 싸움이 시작되기 전에 늦게 온 학생: 봇과 짝이 되어 함께 시작한다. 봇 없이 하면 인원이 가장 적은 팀에 들어가고 true를 돌려준다
   _joinDuo(p) {
+    if (!this.botsOn) {
+      const size = new Map();
+      for (const a of this.players.values()) if (a.duo && a !== p) size.set(a.duo, (size.get(a.duo) || 0) + 1);
+      const least = Math.min(...size.values());
+      const open = [...size.keys()].filter((k) => size.get(k) === least);
+      p.duo = open[Math.floor(Math.random() * open.length)];
+      this._standBy(p, this._mateOf(p));
+      return true;
+    }
     if (this.players.size >= MAX_HUMAN_PLAYERS) { p.eliminated = true; return; }
     const mate = this._addTempBot();
     p.duo = mate.duo = this.royaleTotal + 1;
@@ -2578,13 +2653,13 @@ class ClassroomRaidSim {
     const place = this.royaleAlive;
     this.royaleAlive = Math.max(0, this.royaleAlive - 1);
     target.placement = place;
-    const mate = this._mateOf(target);
-    if (!mate) return;
-    mate.placement = place;
-    mate.duoWait = 0;
-    if (mate.comeback > 0) mate.comeback = 0;
-    mate.guessLeft = mate.isBot ? 0 : GUESS_SEC;
-    this._tellOut(mate, attacker);
+    for (const mate of this._matesOf(target)) {
+      mate.placement = place;
+      mate.duoWait = 0;
+      if (mate.comeback > 0) mate.comeback = 0;
+      mate.guessLeft = mate.isBot ? 0 : GUESS_SEC;
+      this._tellOut(mate, attacker);
+    }
   }
 
   // 쓰러진 학생의 화면에 알린다. wait: 짝이 버티고 있어 돌아올 때까지 남은 시간
@@ -2756,6 +2831,7 @@ class ClassroomRaidSim {
 
   returnToLobby() {
     this._cleanupTempBots();
+    this.teamHp = { blue: 1, red: 1 };
     this.state = 'lobby';
     this.time = 0;
     this.globalQuiz = null;
@@ -4913,7 +4989,7 @@ class ClassroomRaidSim {
 
   // 같은 편 (나 포함)
   _mates(p) {
-    if (this.isDuo()) return [p, this._mateOf(p)].filter((a) => a && !a.eliminated);
+    if (this.isDuo()) return [p, ...this._matesOf(p)].filter((a) => !a.eliminated);
     return this.isBattleRoyale() ? [p] : [...this.players.values()].filter((a) => a.team === p.team && !a.eliminated);
   }
 

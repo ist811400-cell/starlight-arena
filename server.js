@@ -502,7 +502,9 @@ function onMessage(client, msg) {
   // 교사 전용 제어 명령 (PIN 인증된 teacher만 허용)
   if (msg.type === 'host_cmd' && client.role === 'teacher') {
     const cmd = msg.cmd;
-    if (cmd === 'start_match') { sim.startMatch(); for (const c of wss.clients) c.needsFullSnap = true; flushLobbyNow(); }
+    const block = cmd === 'start_match' ? sim.startBlock() : '';
+    if (block) client.send({ type: 'toast', message: block });
+    else if (cmd === 'start_match') { sim.startMatch(); for (const c of wss.clients) c.needsFullSnap = true; flushLobbyNow(); }
     else if (cmd === 'retry_stage') { sim.retryStage(); for (const c of wss.clients) c.needsFullSnap = true; flushLobbyNow(); }
     else if (cmd === 'skip_boss_intro') sim.skipBossIntro();
     else if (cmd === 'toggle_pause') { sim.togglePause(); flushLobbyNow(); }

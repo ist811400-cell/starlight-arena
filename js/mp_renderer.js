@@ -74,7 +74,7 @@ window.Starlight.MPRenderer = class MPRenderer {
     this.superBest = 0;
     this._castRec = null;
     this.myTeam = 0;        // 팀전에서 내 팀 (1 파랑, 2 빨강)
-    this.mateId = null;     // 2인 쇼다운에서 내 짝
+    this.mateIds = [];      // 2인 쇼다운에서 내 짝 (셋이 한 팀이면 둘)
     this.cameraZoom = 1.0;
     this.kickX = 0;
     this.kickY = 0;
@@ -169,7 +169,7 @@ window.Starlight.MPRenderer = class MPRenderer {
 
   // 2인 쇼다운에서 내 짝(의 것)인지
   _isMate(id) {
-    return !!this.mateId && id === this.mateId;
+    return this.mateIds.includes(id);
   }
 
   // 팀전에서 상대 팀인지
@@ -1334,8 +1334,8 @@ window.Starlight.MPRenderer = class MPRenderer {
     const pvp = isBR || isTeam; // 학생끼리 겨루는 모드
     const meRow = this.spectateMode ? null : (snap.pl || []).find((p) => p.id === this.myPlayerId);
     this.myTeam = isTeam && meRow ? meRow.tm : 0;
-    const mate = snap.du && meRow && meRow.du ? (snap.pl || []).find((p) => p.du === meRow.du && p.id !== meRow.id) : null;
-    this.mateId = mate ? mate.id : null;
+    const mates = snap.du && meRow && meRow.du ? (snap.pl || []).filter((p) => p.du === meRow.du && p.id !== meRow.id) : [];
+    this.mateIds = mates.map((p) => p.id);
     this.royaleTruce = (snap && snap.tc) || 0;
     const seenIds = new Set();
     let pSeedIdx = 0;
@@ -1605,7 +1605,7 @@ window.Starlight.MPRenderer = class MPRenderer {
         this.lastMyHp = null;
       } else if (isEliminated) {
         // 탈락 후 생존 중인 친구를 따라가며 실시간 관전!
-        if (mySnap.dw && this.mateId) this.spectateTargetId = this.mateId; // 돌아오기를 기다리는 동안에는 짝을 본다
+        if (mySnap.dw && !this._isMate(this.spectateTargetId)) this.spectateTargetId = null; // 돌아오기를 기다리는 동안에는 버티고 있는 짝을 본다
         let followSnap = (snap.pl || []).find((p) => p.id === this.spectateTargetId && !p.el);
         if (!followSnap) {
           followSnap = (snap.pl || []).find((p) => !p.el && this._isMate(p.id)) || (snap.pl || []).find((p) => !p.el);
@@ -1900,7 +1900,8 @@ window.Starlight.MPRenderer = class MPRenderer {
     }
     if (this.superTotal) window.Starlight.FX.drawSuperTotal(ctx, this.width, this.height, this.superTotal);
     if (isTeam && meRow && meRow.el && meRow.rs && this.myFallHold < 0.8) this._drawRespawnNotice(ctx, meRow);
-    if (mate && mate.el && mate.dw && !meRow.el) this._drawMateWait(ctx, mate.dw);
+    const waits = meRow && !meRow.el ? mates.filter((p) => p.el && p.dw).map((p) => p.dw) : [];
+    if (waits.length) this._drawMateWait(ctx, Math.min(...waits));
     this._drawZoneWin(ctx, snap, dt, meRow);
     if (window.Starlight.FX) {
       window.Starlight.FX.drawStartCountdown(ctx, this.width, this.height, snap.st === 'playing' && this.startCd <= 3 ? this.startCd : 0, this.goTimer);
@@ -3318,8 +3319,7 @@ window.Starlight.MPRenderer = class MPRenderer {
       }
     }
     if (snap && snap.gm === 'br' && !this.spectateMode && this.myPlayerId) {
-      const mate = this.mateId && (snap.pl || []).find((p) => p.id === this.mateId && !p.el);
-      if (mate) targets.push({ x: mate.x, y: mate.y, color: '#4ade80', icon: '짝' });
+      for (const p of snap.pl || []) if (!p.el && this._isMate(p.id)) targets.push({ x: p.x, y: p.y, color: '#4ade80', icon: '짝' });
       const me = this.interpPlayers.get(this.myPlayerId);
       const { worldWidth, worldHeight, tileSize } = this.mapInfo;
       if (me) {

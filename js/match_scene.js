@@ -40,7 +40,7 @@
     if (msg.gameMode !== 'battle_royale') {
       const side = (i) => {
         const team = [...sides[i]].sort((a, b) => (b.id === myId) - (a.id === myId));
-        return `<section class="ms-side ${i ? 'red' : 'blue'}" data-size="${team.length > 9 ? 's' : team.length > 4 ? 'm' : 'l'}"><h3 class="sl-ink">${i ? '빨강' : '파랑'} 팀${mine === i ? '<small>우리 팀</small>' : ''}</h3><div class="ms-faces">${team.map((p) => face(p, p.id === myId ? 'me' : '')).join('')}</div></section>`;
+        return `<section class="ms-side ${i ? 'red' : 'blue'}" data-size="${team.length > 9 ? 's' : team.length > 4 ? 'm' : 'l'}"><h3 class="sl-ink">${i ? '빨강' : '파랑'} 팀${mine === i ? '<small>우리 팀</small>' : ''}${msg.hp && msg.hp[i] > 1.005 ? `<small>인원이 적어 체력 +${Math.round((msg.hp[i] - 1) * 100)}%</small>` : ''}</h3><div class="ms-faces">${team.map((p) => face(p, p.id === myId ? 'me' : '')).join('')}</div></section>`;
       };
       body = `<div class="ms-versus">${side(0)}<b class="ms-vs sl-ink">VS</b>${side(1)}</div>`;
     } else {

@@ -69,8 +69,8 @@ window.Starlight.AutoAim = (() => {
       out.push({ id, x, y, r, d, score, blocked, crate: tier === 1000 });
     };
     const duo = !!(snap.du && me.du); // 2인 쇼다운
-    const mateId = duo ? ((snap.pl || []).find((p) => p.du === me.du && p.id !== me.id) || {}).id : null;
-    const friend = (p) => (snap.gm === 'team' ? p.tm === me.tm : duo && p.id === mateId);
+    const friend = (p) => (snap.gm === 'team' ? p.tm === me.tm : duo && p.du === me.du);
+    const mateIds = duo ? (snap.pl || []).filter(friend).map((p) => p.id) : [];
     const hurt = duo ? HURT.team : HURT[snap.gm];
     const truce = snap.gm === 'br' && snap.tc > 0; // 공격 금지 시간에는 상자를 겨눈다
     if (snap.gm === 'raid') {
@@ -81,7 +81,7 @@ window.Starlight.AutoAim = (() => {
         if (p.id === me.id || p.el || p.tr || p.sb || p.lt || friend(p) || !w.visible(p)) continue;
         add(p.id, p.x, p.y, 20, 0, w.range + FAR);
       }
-      for (const b of snap.rb || []) if (b.h && b.ow !== me.id && !(duo && b.ow === mateId) && (snap.gm !== 'team' || b.tm !== me.tm)) add(`r${b.id}`, b.x, b.y, 20, 400, w.range);
+      for (const b of snap.rb || []) if (b.h && b.ow !== me.id && !mateIds.includes(b.ow) && (snap.gm !== 'team' || b.tm !== me.tm)) add(`r${b.id}`, b.x, b.y, 20, 400, w.range);
     }
     if (snap.gm !== 'raid') {
       const near = snap.gm === 'team' ? Math.min(130, w.range) : w.range; // 팀전에서는 길을 막은 상자만

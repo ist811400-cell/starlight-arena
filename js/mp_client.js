@@ -1309,7 +1309,7 @@
     const isBR = currentGameMode === 'battle_royale';
     const teamLabel = { team_star: '별 모으기 팀전', team_kill: '처치 대결 팀전', team_zone: '별빛 거점 점령전' }[currentGameMode];
     const mutTag = lobby.settings && MUTATOR_NAMES[lobby.settings.mutator] ? ` · ${MUTATOR_NAMES[lobby.settings.mutator]}` : '';
-    el.modeLabel.textContent = (teamLabel || (isBR ? (lobby.settings.royaleDuo ? '2인 별빛 쇼다운' : '16인 별빛 쇼다운') : '학급 협동 레이드')) + mutTag;
+    el.modeLabel.textContent = (teamLabel || (isBR ? (lobby.settings.royaleDuo ? '2인 별빛 쇼다운' : lobby.settings.fillBots === false ? '별빛 쇼다운' : '16인 별빛 쇼다운') : '학급 협동 레이드')) + mutTag;
     const list = lobby.roster || [];
     el.rosterCount.textContent = String(list.length);
     el.rosterPills.classList.toggle('many', list.length > 8);

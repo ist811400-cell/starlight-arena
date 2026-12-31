@@ -158,6 +158,7 @@
     tsMutator: document.getElementById('ts-mutator'),
     tsMapVariant: document.getElementById('ts-map-variant'),
     tsEmotes: document.getElementById('ts-emotes'),
+    tsFillBots: document.getElementById('ts-fill-bots'),
     quizCount: document.getElementById('t-quiz-count'),
     quizList: document.getElementById('t-quiz-list'),
     tqSubject: document.getElementById('tq-subject'),
@@ -396,22 +397,25 @@
       b.dataset.cleared = classLog.clearedBosses.includes(stg) ? '1' : '0';
     });
     const mutTxt = MUTATOR_LABELS[currentSettings.mutator] ? ` · ${MUTATOR_LABELS[currentSettings.mutator]}` : '';
-    el.modeLabel.textContent = ({ battle_royale: currentSettings.royaleDuo ? '2인 별빛 쇼다운' : '16인 별빛 쇼다운', team_star: '별 모으기 팀전', team_kill: '처치 대결 팀전', team_zone: '별빛 거점 점령전' }[currentSettings.gameMode] || '학급 협동 레이드') + mutTxt;
+    el.modeLabel.textContent = ({ battle_royale: currentSettings.royaleDuo ? '2인 별빛 쇼다운' : currentSettings.fillBots === false ? '별빛 쇼다운' : '16인 별빛 쇼다운', team_star: '별 모으기 팀전', team_kill: '처치 대결 팀전', team_zone: '별빛 거점 점령전' }[currentSettings.gameMode] || '학급 협동 레이드') + mutTxt;
 
     const teamRule = currentSettings.gameMode === 'team_star'
       ? '가운데에서 나오는 별을 모아 끝까지 지키는 팀이 이겨요'
       : currentSettings.gameMode === 'team_zone'
       ? '거점에 우리 팀만 있으면 점령도가 올라가고, 먼저 100%를 채우면 이겨요'
       : '상대를 쓰러뜨려 점수를 모아요. 막판 30초에는 점수가 두 배, 앞선 팀의 왕관을 잡으면 현상금! 끝날 때 앞선 팀이 이겨요';
-    el.scaleHint.textContent = isTeam
-      ? `${teamRule}. 이름을 누르면 다른 팀으로 옮기고 고정해요. 두 팀 인원이 다르면 봇이 채워요.`
+    const noFill = currentSettings.fillBots === false;
+    const bots = roster.filter((p) => p.isBot).length;
+    const botHint = noFill && bots && (isTeam || isBR) ? ` 지금은 연습 봇이 ${bots}명 있어요. 학생끼리만 하려면 [봇 비우기]를 눌러 주세요.` : '';
+    el.scaleHint.textContent = (isTeam
+      ? `${teamRule}. 이름을 누르면 다른 팀으로 옮기고 고정해요. ${noFill ? '봇 없이 해요. 한 팀이 한 명 적으면 그 팀 체력을 올려 줘요.' : '두 팀 인원이 다르면 봇이 채워요.'}`
       : isBR && currentSettings.royaleDuo
-      ? '둘이 한 팀이에요. 짝은 판마다 저절로 섞이고, 한 명이 남으면 봇이 짝이 돼요. 쓰러져도 짝이 버티면 15초 뒤 (퀴즈를 맞히면 바로) 돌아와요.'
+      ? `둘이 한 팀이에요. 짝은 판마다 저절로 섞이고, ${noFill ? '봇 없이 해서 한 명이 남으면 한 팀만 셋이 돼요' : '한 명이 남으면 봇이 짝이 돼요'}. 쓰러져도 짝이 버티면 15초 뒤 (퀴즈를 맞히면 바로) 돌아와요.`
       : isBR
-      ? '마지막까지 남는 한 명이 이겨요. 16명보다 적으면 빈자리는 봇이 채워요.'
+      ? `마지막까지 남는 한 명이 이겨요. ${noFill ? '봇 없이 지금 있는 사람끼리 해요.' : '16명보다 적으면 빈자리는 봇이 채워요.'}`
       : (n > 0
         ? `${n}명에 맞춘 ${startStage}단계 보스 체력은 ${(lobby.firstBossHp || 0).toLocaleString()}, 협동 퀴즈는 ${Math.max(1, Math.ceil(n * (currentSettings.coopPassRate / 100)))}명이 맞히면 통과해요.${startStage > 1 ? ' 앞 단계 투표 보상을 받고 시작하고, 최고 기록에는 남지 않아요.' : ' 아래 보스를 누르면 그 단계부터 시작해요.'}`
-        : '인원수에 맞춰 보스 체력과 패턴이 저절로 맞춰져요.');
+        : '인원수에 맞춰 보스 체력과 패턴이 저절로 맞춰져요.')) + botHint;
 
     const qLogSuffix = classLog.totalQuizzes > 0 ? ` · 누적 퀴즈 ${classLog.totalQuizzes.toLocaleString()}정답` : '';
     if (lobby.bestRecord && lobby.bestRecord.clearedStages > 0) {
@@ -431,6 +435,7 @@
       ['book', currentSettings.quizEnabled ? `퀴즈 켬 (${esc(currentSettings.quizSubject)})` : '퀴즈 끔']
     ];
     if (MUTATOR_LABELS[currentSettings.mutator]) chips.push(['star', MUTATOR_LABELS[currentSettings.mutator]]);
+    if (noFill && (isTeam || isBR)) chips.push(['people', '봇 없이']);
     if (isTeam || isBR) chips.push(['screen', MAP_LABELS[String(currentSettings.mapVariant || 'auto')] || '맵 자동']);
     el.settingsChips.innerHTML = chips.map(([ic, t]) => `<span>${icon(ic)}${t}</span>`).join('');
 
@@ -1150,6 +1155,7 @@
     el.tsPassRate.value = String(currentSettings.coopPassRate);
     el.tsQuizOn.checked = currentSettings.quizEnabled;
     el.tsEmotes.checked = currentSettings.emotes !== false;
+    el.tsFillBots.checked = currentSettings.fillBots !== false;
     el.tsIntroMode.value = currentSettings.introMode || 'manual';
     if (el.tsMutator) el.tsMutator.value = currentSettings.mutator || 'none';
     if (el.tsMapVariant) el.tsMapVariant.value = String(currentSettings.mapVariant ?? 'auto');
@@ -1167,6 +1173,7 @@
         quizSubject: el.tsSubject.value || '전체',
         quizEnabled: el.tsQuizOn.checked,
         emotes: el.tsEmotes.checked,
+        fillBots: el.tsFillBots.checked,
         introMode: el.tsIntroMode.value || 'manual',
         mutator: el.tsMutator ? el.tsMutator.value : 'none',
         mapVariant: el.tsMapVariant ? el.tsMapVariant.value : 'auto'
